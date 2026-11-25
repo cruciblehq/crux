@@ -2,6 +2,10 @@ package httpx
 
 // HTTP header names.
 const (
-	HeaderContentType = "Content-Type" // Media type of the message body.
-	HeaderAccept      = "Accept"       // Media types the client accepts in the response.
+	HeaderContentType   = "Content-Type"  // Media type of the message body.
+	HeaderAccept        = "Accept"        // Media types the client accepts in the response.
+	HeaderAuthorization = "Authorization" // Credentials that authenticate the client.
 )
+
+// Authorization scheme for bearer tokens (RFC 6750).
+const AuthSchemeBearer = "Bearer"
