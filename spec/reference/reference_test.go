@@ -1,6 +1,9 @@
 package reference
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestParse(t *testing.T) {
 	ref, err := Parse("namespace/name 1.0.0", "template")
@@ -34,13 +37,13 @@ func TestParse_BareName(t *testing.T) {
 }
 
 func TestParse_RegistryNamespaceName(t *testing.T) {
-	ref, err := Parse("hub.example.com/namespace/name 1.0.0", "template")
+	ref, err := Parse("https://hub.example.com/namespace/name 1.0.0", "template")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if ref.Registry() != "hub.example.com" {
-		t.Errorf("expected registry %q, got %q", "hub.example.com", ref.Registry())
+	if ref.Registry() != "https://hub.example.com" {
+		t.Errorf("expected registry %q, got %q", "https://hub.example.com", ref.Registry())
 	}
 	if ref.Namespace() != "namespace" {
 		t.Errorf("expected namespace %q, got %q", "namespace", ref.Namespace())
@@ -70,10 +73,10 @@ func TestReference_WithDefaults(t *testing.T) {
 		t.Errorf("expected empty namespace, got %q", ref.Namespace())
 	}
 
-	resolved := ref.WithDefaults("hub.example.com", "official")
+	resolved := ref.WithDefaults("https://hub.example.com", "official")
 
-	if resolved.Registry() != "hub.example.com" {
-		t.Errorf("expected registry %q, got %q", "hub.example.com", resolved.Registry())
+	if resolved.Registry() != "https://hub.example.com" {
+		t.Errorf("expected registry %q, got %q", "https://hub.example.com", resolved.Registry())
 	}
 	if resolved.Namespace() != "official" {
 		t.Errorf("expected namespace %q, got %q", "official", resolved.Namespace())
@@ -88,15 +91,15 @@ func TestReference_WithDefaults(t *testing.T) {
 }
 
 func TestReference_WithDefaults_NoOverwrite(t *testing.T) {
-	ref, err := Parse("hub.example.com/myteam/widget 1.0.0", "template")
+	ref, err := Parse("https://hub.example.com/myteam/widget 1.0.0", "template")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	resolved := ref.WithDefaults("other.registry.com", "other-namespace")
+	resolved := ref.WithDefaults("https://other.registry.com", "other-namespace")
 
-	if resolved.Registry() != "hub.example.com" {
-		t.Errorf("expected registry %q, got %q", "hub.example.com", resolved.Registry())
+	if resolved.Registry() != "https://hub.example.com" {
+		t.Errorf("expected registry %q, got %q", "https://hub.example.com", resolved.Registry())
 	}
 	if resolved.Namespace() != "myteam" {
 		t.Errorf("expected namespace %q, got %q", "myteam", resolved.Namespace())
@@ -168,5 +171,37 @@ func TestReference_String_WithDigest(t *testing.T) {
 	s := ref.String()
 	if s == "" {
 		t.Error("expected non-empty string")
+	}
+}
+
+func TestNew_NilIdentifier(t *testing.T) {
+	_, err := New(nil, "1.0.0", nil)
+	if !errors.Is(err, ErrInvalidReference) || !errors.Is(err, ErrEmptyReference) {
+		t.Errorf("New() = %v, want %v and %v", err, ErrInvalidReference, ErrEmptyReference)
+	}
+}
+
+func TestNew_InvalidDigest(t *testing.T) {
+	id, err := NewIdentifier("service", "", "acme", "api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = New(id, "1.0.0", &Digest{Algorithm: "sha256"})
+	if !errors.Is(err, ErrEmptyDigestHash) {
+		t.Errorf("New() = %v, want %v", err, ErrEmptyDigestHash)
+	}
+}
+
+func TestReference_String_RoundTrip(t *testing.T) {
+	ref, err := Parse("https://hub.example.com/acme/api >=1.0.0 <2.0.0 sha256:abcd1234", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Parse(ref.String(), "service")
+	if err != nil {
+		t.Fatalf("Parse(%q) = %v, want nil", ref.String(), err)
+	}
+	if again.String() != ref.String() {
+		t.Errorf("String() = %q, want %q", again.String(), ref.String())
 	}
 }

@@ -4,6 +4,7 @@ import "github.com/cruciblehq/utils-go/crex"
 
 var (
 	ErrInvalidIdentifier         = crex.New("invalid identifier")
+	ErrInvalidType               = crex.New("invalid resource type")
 	ErrInvalidReference          = crex.New("invalid reference")
 	ErrInvalidVersion            = crex.New("invalid version")
 	ErrInvalidDigest             = crex.New("invalid digest")

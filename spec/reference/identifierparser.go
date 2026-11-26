@@ -1,20 +1,15 @@
 package reference
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/utils-go/httpx"
 )
 
-var (
-
-	// Type: lowercase alphabetic only.
-	typePattern = regexp.MustCompile(`^[a-z]+$`)
-
-	// Name: lowercase alphanumeric with hyphens, starting with letter.
-	namePattern = regexp.MustCompile(`^[a-z]([a-z0-9-]{0,126}[a-z0-9])?$`)
-)
+// Fewest slash separated parts of a location with a registry: the scheme, the
+// empty part after it, the host, the namespace, and the name.
+const minRegistryParts = 5
 
 // Whitespace-tokenized identifier string parser.
 type identifierParser struct {
@@ -24,8 +19,8 @@ type identifierParser struct {
 
 // Parses the tokens into an Identifier.
 func (p *identifierParser) parse(contextType string) (*Identifier, error) {
-	if !typePattern.MatchString(contextType) {
-		return nil, crex.Wrap(ErrInvalidIdentifier, ErrInvalidContextType)
+	if err := validateType(contextType); err != nil {
+		return nil, crex.Wrap(ErrInvalidIdentifier, crex.Tag(err, ErrInvalidContextType))
 	}
 
 	if len(p.tokens) == 0 {
@@ -97,7 +92,9 @@ func (p *identifierParser) parseType(id *Identifier, contextType string) error {
 
 // Parses the resource location.
 //
-// More than 3 segments is an error. Registry and namespace may be empty in
+// A location with a registry starts with its URL, so everything before the
+// namespace and name belongs to the registry. Without a registry, the location
+// is a name or a namespace and name. Registry and namespace may be empty in
 // the parsed result; callers are expected to apply defaults when needed.
 func (p *identifierParser) parseLocation(id *Identifier) error {
 	tok, ok := p.next()
@@ -106,43 +103,35 @@ func (p *identifierParser) parseLocation(id *Identifier) error {
 	}
 
 	parts := strings.Split(tok, "/")
+	n := len(parts)
 
-	switch len(parts) {
-	case 1:
-		// name
-		if !namePattern.MatchString(parts[0]) {
-			return crex.Wrap(ErrInvalidIdentifier, ErrInvalidName)
+	switch {
+	case strings.Contains(tok, schemeSeparator):
+		if n < minRegistryParts {
+			return crex.Wrap(ErrInvalidIdentifier, crex.Newf(ErrInvalidPath, "location %q has a registry but no namespace and name", tok))
 		}
-		id.name = parts[0]
-
-	case 2:
-		// namespace/name
-		if !namePattern.MatchString(parts[0]) {
-			return crex.Wrap(ErrInvalidIdentifier, ErrInvalidNamespace)
+		id.registry = strings.Join(parts[:n-2], "/")
+		id.namespace = parts[n-2]
+		id.name = parts[n-1]
+		if err := ValidateRegistry(id.registry); err != nil {
+			return crex.Wrap(ErrInvalidIdentifier, err)
 		}
-		if !namePattern.MatchString(parts[1]) {
-			return crex.Wrap(ErrInvalidIdentifier, ErrInvalidName)
-		}
+	case n == 2:
 		id.namespace = parts[0]
 		id.name = parts[1]
-
-	case 3:
-		// registry/namespace/name
-		if parts[0] == "" {
-			return crex.Wrap(ErrInvalidIdentifier, ErrInvalidRegistry)
-		}
-		if !namePattern.MatchString(parts[1]) {
-			return crex.Wrap(ErrInvalidIdentifier, ErrInvalidNamespace)
-		}
-		if !namePattern.MatchString(parts[2]) {
-			return crex.Wrap(ErrInvalidIdentifier, ErrInvalidName)
-		}
-		id.registry = parts[0]
-		id.namespace = parts[1]
-		id.name = parts[2]
-
+	case n == 1:
+		id.name = parts[0]
 	default:
-		return crex.Wrap(ErrInvalidIdentifier, ErrInvalidPath)
+		return crex.Wrap(ErrInvalidIdentifier, crex.Newf(ErrInvalidPath, "location %q has more than a namespace and name, and a registry must start with %s%s or %s%s", tok, httpx.SchemeHTTPS, schemeSeparator, httpx.SchemeHTTP, schemeSeparator))
+	}
+
+	if n >= 2 {
+		if err := validateNamespace(id.namespace); err != nil {
+			return crex.Wrap(ErrInvalidIdentifier, err)
+		}
+	}
+	if err := validateName(id.name); err != nil {
+		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
 
 	return nil

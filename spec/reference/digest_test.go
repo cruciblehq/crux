@@ -1,6 +1,9 @@
 package reference
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func mustParseDigest(t *testing.T, s string) *Digest {
 	t.Helper()
@@ -176,5 +179,17 @@ func TestDigest_Equal_RightNil(t *testing.T) {
 	var d2 *Digest
 	if d1.Equal(d2) {
 		t.Error("expected non-nil and nil digests to not be equal")
+	}
+}
+
+func TestDigest_Validate(t *testing.T) {
+	if err := (&Digest{Algorithm: "sha256", Hash: "abc"}).Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+	if err := (&Digest{Hash: "abc"}).Validate(); !errors.Is(err, ErrEmptyDigestAlgorithm) {
+		t.Errorf("Validate() = %v, want %v", err, ErrEmptyDigestAlgorithm)
+	}
+	if err := (&Digest{Algorithm: "sha256"}).Validate(); !errors.Is(err, ErrEmptyDigestHash) {
+		t.Errorf("Validate() = %v, want %v", err, ErrEmptyDigestHash)
 	}
 }

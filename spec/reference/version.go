@@ -47,18 +47,16 @@ func ParseVersion(version string) (*Version, error) {
 	if idx := strings.Index(s, "+"); idx != -1 {
 		v.Build = s[idx+1:]
 		s = s[:idx]
-
-		if v.Build == "" || !buildPattern.MatchString(v.Build) {
+		if v.Build == "" {
 			return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidBuildMetadata)
 		}
 	}
 
-	// Extract and validate prerelease
+	// Extract prerelease
 	if idx := strings.Index(s, "-"); idx != -1 {
 		v.Prerelease = s[idx+1:]
 		s = s[:idx]
-
-		if !prereleasePattern.MatchString(v.Prerelease) {
+		if v.Prerelease == "" {
 			return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidPrereleaseFormat)
 		}
 	}
@@ -70,19 +68,42 @@ func ParseVersion(version string) (*Version, error) {
 	}
 
 	var err error
-	if v.Major, err = strconv.Atoi(parts[0]); err != nil || v.Major < 0 {
+	if v.Major, err = strconv.Atoi(parts[0]); err != nil {
 		return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidMajorVersion)
 	}
 
-	if v.Minor, err = strconv.Atoi(parts[1]); err != nil || v.Minor < 0 {
+	if v.Minor, err = strconv.Atoi(parts[1]); err != nil {
 		return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidMinorVersion)
 	}
 
-	if v.Patch, err = strconv.Atoi(parts[2]); err != nil || v.Patch < 0 {
+	if v.Patch, err = strconv.Atoi(parts[2]); err != nil {
 		return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidPatchVersion)
 	}
 
+	if err := v.Validate(); err != nil {
+		return nil, err
+	}
 	return v, nil
+}
+
+// Validates the version numbers, prerelease and build metadata.
+//
+// The numbers must not be negative. The prerelease and build metadata may be
+// empty, and must follow their formats when set.
+func (v *Version) Validate() error {
+	switch {
+	case v.Major < 0:
+		return crex.Wrap(ErrInvalidVersion, ErrInvalidMajorVersion)
+	case v.Minor < 0:
+		return crex.Wrap(ErrInvalidVersion, ErrInvalidMinorVersion)
+	case v.Patch < 0:
+		return crex.Wrap(ErrInvalidVersion, ErrInvalidPatchVersion)
+	case v.Prerelease != "" && !prereleasePattern.MatchString(v.Prerelease):
+		return crex.Wrap(ErrInvalidVersion, ErrInvalidPrereleaseFormat)
+	case v.Build != "" && !buildPattern.MatchString(v.Build):
+		return crex.Wrap(ErrInvalidVersion, ErrInvalidBuildMetadata)
+	}
+	return nil
 }
 
 // Returns the canonical string representation (e.g., "1.2.3-alpha.1+001").

@@ -1,6 +1,9 @@
 package reference
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func mustParseVersion(t *testing.T, s string) *Version {
 	t.Helper()
@@ -621,5 +624,20 @@ func TestVersion_IsPrerelease_Rc(t *testing.T) {
 	v := mustParseVersion(t, "1.2.3-rc.1")
 	if !v.IsPrerelease() {
 		t.Error("expected rc version to be prerelease")
+	}
+}
+
+func TestVersion_Validate(t *testing.T) {
+	if err := (&Version{Major: 1, Prerelease: "rc.1", Build: "001"}).Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+	if err := (&Version{Minor: -1}).Validate(); !errors.Is(err, ErrInvalidMinorVersion) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidMinorVersion)
+	}
+	if err := (&Version{Prerelease: "rc"}).Validate(); !errors.Is(err, ErrInvalidPrereleaseFormat) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPrereleaseFormat)
+	}
+	if err := (&Version{Build: "a..b"}).Validate(); !errors.Is(err, ErrInvalidBuildMetadata) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidBuildMetadata)
 	}
 }

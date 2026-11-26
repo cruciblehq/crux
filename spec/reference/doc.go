@@ -1,18 +1,20 @@
 // Package reference defines the structure and parsing of Crucible resource
 // references.
 //
-// A resource reference is a symbolic string that encapsulates the information
-// needed to fetch and verify a resource. Its general shape is an optional
-// resource type, a location, a version constraint, and an optional digest,
-// written for example as "widget official/my-widget ^1.2.0
-// sha256:3a7bd3e2360a3d80c1...". The location is one token of up to three
-// segments, registry/namespace/name. The namespace groups related resources
-// and the name identifies one within that namespace. The registry may be
-// omitted, and the namespace may be omitted only when the registry is also
-// omitted. Omitted segments stay empty after parsing, and callers fill them
-// with [Reference.WithDefaults]. As a result, the references "my-widget",
-// "official/my-widget", and "registry.crucible.net/official/my-widget" all
-// denote the same resource when the defaults match.
+// A reference is a symbolic string that encapsulates the information needed to
+// fetch and verify a resource. Its general shape is an optional resource type,
+// a location, a version constraint, and an optional digest, written as "widget
+// official/my-widget ^1.2.0 sha256:3a7bd3e2360a3d80c1...". The location is one
+// token, written registry/namespace/name. The registry is a URL starting with
+// https:// or http:// and may have a path of its own; the last two segments are
+// always the namespace and name. The namespace groups related resources and the
+// name identifies one within that namespace. The registry may be omitted, and
+// the namespace may be omitted only when the registry is also omitted. Omitted
+// parts stay empty, and callers fill them with [Reference.WithDefaults]. As a
+// result, the references "https://registry.crucible.net/official/my-widget",
+// "my-widget", and "official/my-widget" all denote the same resource when the
+// defaults match. [Reference.String] writes a reference that parses back to the
+// same reference.
 //
 // Versioning follows semantic versioning with a small number of deliberate
 // deviations. The version segment accepts the operators that semver libraries

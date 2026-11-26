@@ -64,7 +64,7 @@ func TestReferenceParser_Parse_WithExplicitType(t *testing.T) {
 
 func TestReferenceParser_Parse_RegistryNamespaceNameAndVersion(t *testing.T) {
 	p := &referenceParser{
-		tokens: []string{"hub.example.com/namespace/name", "1.0.0"},
+		tokens: []string{"https://hub.example.com/namespace/name", "1.0.0"},
 	}
 
 	ref, err := p.parse("template")
@@ -72,8 +72,8 @@ func TestReferenceParser_Parse_RegistryNamespaceNameAndVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if ref.Registry() != "hub.example.com" {
-		t.Errorf("expected registry %q, got %q", "hub.example.com", ref.Registry())
+	if ref.Registry() != "https://hub.example.com" {
+		t.Errorf("expected registry %q, got %q", "https://hub.example.com", ref.Registry())
 	}
 	if ref.Namespace() != "namespace" {
 		t.Errorf("expected namespace %q, got %q", "namespace", ref.Namespace())

@@ -26,13 +26,12 @@ type Reference struct {
 // expected string format is [<type>] [[[registry/]namespace/]name]
 // <version-constraint> [<digest>]. The type is optional and must be lowercase
 // alphabetic. When omitted, the context type is used. When present, it must
-// match the context type exactly. The location is a single token with up to
-// three slash-separated segments (registry/namespace/name). When segments are
-// omitted, the corresponding fields are empty. Callers apply defaults where
-// needed. A version constraint is required and may span multiple tokens
-// (e.g., ">=1.0.0 <2.0.0"). The digest is optional and follows the format
-// algorithm:hash (e.g., "sha256:abcd1234"). When present, it freezes the
-// reference to a specific content version.
+// match the context type exactly. The location is a single token, described
+// in [ParseIdentifier]. When parts of it are omitted, the corresponding fields
+// are empty. Callers apply defaults where needed. A version constraint is
+// required and may span multiple tokens (e.g., ">=1.0.0 <2.0.0"). The digest
+// is optional and follows the format algorithm:hash (e.g., "sha256:abcd1234").
+// When present, it freezes the reference to a specific content version.
 func Parse(s, contextType string) (*Reference, error) {
 	p := &referenceParser{
 		tokens: strings.Fields(s),
@@ -59,11 +58,31 @@ func New(id *Identifier, version string, digest *Digest) (*Reference, error) {
 		return nil, crex.Wrap(ErrInvalidReference, err)
 	}
 
-	return &Reference{
+	r := &Reference{
 		Identifier: *id,
 		version:    vc,
 		digest:     digest,
-	}, nil
+	}
+	if err := r.Validate(); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// Validates the identifier, the version constraint and the digest, if any.
+func (r *Reference) Validate() error {
+	if err := r.Identifier.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidReference, err)
+	}
+	if r.version == nil {
+		return crex.Wrap(ErrInvalidReference, ErrMissingVersion)
+	}
+	if r.digest != nil {
+		if err := r.digest.Validate(); err != nil {
+			return crex.Wrap(ErrInvalidReference, err)
+		}
+	}
+	return nil
 }
 
 // Returns a copy of this reference with defaults applied for any empty fields.
@@ -94,13 +113,11 @@ func (r *Reference) IsFrozen() bool {
 	return r.digest != nil
 }
 
-// Returns a string representation of the reference.
+// Returns the reference as a string that parses back to the same reference,
+// given its type as the context type.
 //
-// Includes only the fields that are set. Registry and namespace appear only
-// when present on the underlying identifier. The version constraint is included
-// when set, and digest is appended if present. This is not necessarily a
-// canonical form that parses back to the same reference. A reference parsed
-// without applying defaults may omit the registry and namespace.
+// Registry and namespace appear only when set. The digest is appended if
+// present.
 func (r *Reference) String() string {
 	if r == nil {
 		return ""

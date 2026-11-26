@@ -46,7 +46,7 @@ func TestIdentifierParser_Parse_NamespaceAndName(t *testing.T) {
 
 func TestIdentifierParser_Parse_RegistryNamespaceAndName(t *testing.T) {
 	p := &identifierParser{
-		tokens: []string{"hub.example.com/namespace/name"},
+		tokens: []string{"https://hub.example.com/namespace/name"},
 	}
 
 	id, err := p.parse("template")
@@ -54,8 +54,8 @@ func TestIdentifierParser_Parse_RegistryNamespaceAndName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.registry != "hub.example.com" {
-		t.Errorf("expected registry %q, got %q", "hub.example.com", id.registry)
+	if id.registry != "https://hub.example.com" {
+		t.Errorf("expected registry %q, got %q", "https://hub.example.com", id.registry)
 	}
 	if id.namespace != "namespace" {
 		t.Errorf("expected namespace %q, got %q", "namespace", id.namespace)
@@ -338,7 +338,7 @@ func TestIdentifierParser_ParseLocation_NamespaceAndName(t *testing.T) {
 
 func TestIdentifierParser_ParseLocation_RegistryNamespaceAndName(t *testing.T) {
 	p := &identifierParser{
-		tokens: []string{"hub.example.com/namespace/name"},
+		tokens: []string{"https://hub.example.com/namespace/name"},
 	}
 
 	id := &Identifier{}
@@ -346,8 +346,8 @@ func TestIdentifierParser_ParseLocation_RegistryNamespaceAndName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.registry != "hub.example.com" {
-		t.Errorf("expected registry %q, got %q", "hub.example.com", id.registry)
+	if id.registry != "https://hub.example.com" {
+		t.Errorf("expected registry %q, got %q", "https://hub.example.com", id.registry)
 	}
 	if id.namespace != "namespace" {
 		t.Errorf("expected namespace %q, got %q", "namespace", id.namespace)

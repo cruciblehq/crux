@@ -32,21 +32,25 @@ func ParseDigest(s string) (*Digest, error) {
 		return nil, crex.Wrap(ErrInvalidDigest, ErrMissingDigestColon)
 	}
 
-	algorithm := strings.ToLower(s[:colonIdx])
-	hash := strings.ToLower(s[colonIdx+1:])
-
-	if algorithm == "" {
-		return nil, crex.Wrap(ErrInvalidDigest, ErrEmptyDigestAlgorithm)
+	d := &Digest{
+		Algorithm: strings.ToLower(s[:colonIdx]),
+		Hash:      strings.ToLower(s[colonIdx+1:]),
 	}
-
-	if hash == "" {
-		return nil, crex.Wrap(ErrInvalidDigest, ErrEmptyDigestHash)
+	if err := d.Validate(); err != nil {
+		return nil, err
 	}
+	return d, nil
+}
 
-	return &Digest{
-		Algorithm: algorithm,
-		Hash:      hash,
-	}, nil
+// Validates that the algorithm and hash are both set.
+func (d *Digest) Validate() error {
+	if d.Algorithm == "" {
+		return crex.Wrap(ErrInvalidDigest, ErrEmptyDigestAlgorithm)
+	}
+	if d.Hash == "" {
+		return crex.Wrap(ErrInvalidDigest, ErrEmptyDigestHash)
+	}
+	return nil
 }
 
 // Returns the canonical string representation (algorithm:hash).
