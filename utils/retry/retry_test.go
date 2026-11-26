@@ -11,7 +11,7 @@ var errNotYet = errors.New("not yet")
 
 func TestPollSucceeds(t *testing.T) {
 	calls := 0
-	err := Poll(context.Background(), time.Second, time.Millisecond, func(context.Context) error {
+	err := Poll(context.Background(), time.Second, testConstant(t, time.Millisecond), func(context.Context) error {
 		calls++
 		if calls < 3 {
 			return errNotYet
@@ -27,7 +27,7 @@ func TestPollSucceeds(t *testing.T) {
 }
 
 func TestPollTimeout(t *testing.T) {
-	err := Poll(context.Background(), 20*time.Millisecond, 5*time.Millisecond, func(context.Context) error {
+	err := Poll(context.Background(), 20*time.Millisecond, testConstant(t, 5*time.Millisecond), func(context.Context) error {
 		return errNotYet
 	})
 	if !errors.Is(err, ErrTimeout) {
@@ -43,7 +43,7 @@ func TestPollCancelled(t *testing.T) {
 	cancel()
 
 	calls := 0
-	err := Poll(ctx, time.Second, time.Millisecond, func(context.Context) error {
+	err := Poll(ctx, time.Second, testConstant(t, time.Millisecond), func(context.Context) error {
 		calls++
 		return errNotYet
 	})
@@ -59,7 +59,7 @@ func TestPollCancelledWhileWaiting(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 
-	err := Poll(ctx, time.Minute, time.Second, func(context.Context) error {
+	err := Poll(ctx, time.Minute, testConstant(t, time.Second), func(context.Context) error {
 		return errNotYet
 	})
 	if !errors.Is(err, context.DeadlineExceeded) {
