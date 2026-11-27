@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/utils-go/codec"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
@@ -14,25 +15,31 @@ import (
 
 // HTTP client for interacting with the registry.
 //
-// Implements the [Registry] interface over HTTP, providing a remote client for
-// registry operations. Handles request serialization, response parsing, and
-// error handling according to the registry API conventions.
+// Implements the [Registry] interface over HTTP, providing a remote client
+// for registry operations. Handles request serialization, response parsing,
+// and error handling according to the registry API conventions.
 type Client struct {
-	baseURL    string       // Base URL of the registry.
-	credential string       // Credential sent as a bearer token; empty for none.
-	httpClient *http.Client // HTTP client used to execute requests.
+	registry    reference.Registry // Registry the requests go to.
+	credentials Credentials        // Supplies the bearer token sent to the registry; nil for none.
+	httpClient  *http.Client       // HTTP client used to execute requests.
 }
 
 // Creates a new registry client.
 //
-// The base URL should point to the registry. A non-empty credential is sent
-// with every request as a bearer token. http.DefaultClient is used if
-// httpClient is nil. Returns a new Client instance.
-func NewClient(baseURL, credential string, httpClient *http.Client) *Client {
+// Each request carries the credential credentials gives for registry, as a
+// bearer token. credentials may be nil, and then no credential is sent.
+// http.DefaultClient is used if httpClient is nil. Returns an error wrapping
+// [ErrMissingRegistry] when registry is zero.
+func NewClient(registry reference.Registry, credentials Credentials, httpClient *http.Client) (*Client, error) {
+	if registry.IsZero() {
+		return nil, crex.ProgrammingError("missing registry", "a registry is required").
+			Cause(ErrMissingRegistry).
+			Err()
+	}
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
-	return &Client{baseURL: baseURL, credential: credential, httpClient: httpClient}
+	return &Client{registry: registry, credentials: credentials, httpClient: httpClient}, nil
 }
 
 // Creates a new namespace.
@@ -323,14 +330,22 @@ func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, versi
 	return resp.Body, nil
 }
 
-// Creates an HTTP request with the given method, path, and body.
+// Creates an HTTP request with the given method, path, and body, and attaches
+// the registry's credential if available.
 func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
-	req, err := httpx.NewRequest(ctx, method, c.baseURL, path, nil, body)
+	req, err := httpx.NewRequest(ctx, method, c.registry.String(), path, nil, body)
 	if err != nil {
 		return nil, crex.Wrap(ErrHTTPRequest, err)
 	}
-	if c.credential != "" {
-		req.Header.Set(httpx.HeaderAuthorization, fmt.Sprintf("%s %s", httpx.AuthSchemeBearer, c.credential))
+	if c.credentials == nil {
+		return req, nil
+	}
+	credential, err := c.credentials.Credential(ctx, c.registry)
+	if err != nil {
+		return nil, err
+	}
+	if credential != "" {
+		req.Header.Set(httpx.HeaderAuthorization, fmt.Sprintf("%s %s", httpx.AuthSchemeBearer, credential))
 	}
 	return req, nil
 }

@@ -24,7 +24,10 @@ func (s Source) Push(ctx context.Context, name, resourceType, version string, ar
 		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
 
-	client := NewClient(s.Registry, s.Credential, nil)
+	client, err := NewClient(s.registry, s.credentials, nil)
+	if err != nil {
+		return err
+	}
 
 	if err := verifyNamespace(ctx, client, id.Namespace()); err != nil {
 		return err
@@ -38,7 +41,7 @@ func (s Source) Push(ctx context.Context, name, resourceType, version string, ar
 		return err
 	}
 
-	return uploadPackage(ctx, client, s.Cache, id.Namespace(), id.Name(), version, archive)
+	return uploadPackage(ctx, client, s.cache, id.Namespace(), id.Name(), version, archive)
 }
 
 // Checks that the namespace exists in the registry.

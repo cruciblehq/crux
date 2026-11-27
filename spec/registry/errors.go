@@ -33,7 +33,7 @@ var (
 	ErrDownload            = crex.New("failed to download archive")
 	ErrCacheOperation      = crex.New("cache operation failed")
 	ErrMissingOption       = crex.New("missing required option")
-	ErrMissingRegistry     = crex.New("default registry is required")
+	ErrMissingRegistry     = crex.New("registry is required")
 	ErrMissingNamespace    = crex.New("default namespace is required")
 	ErrMissingCache        = crex.New("cache directory is required")
 	ErrFileSystemOperation = crex.New("file system operation failed")

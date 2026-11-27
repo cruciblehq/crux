@@ -7,30 +7,20 @@ import (
 	"github.com/cruciblehq/spec/reference"
 )
 
-// Maximum length of a name, in bytes.
-const maxNameLength = 63
-
-var (
-
-	// Valid name pattern.
-	namePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
-	// Valid digest pattern (algorithm:hex).
-	digestPattern = regexp.MustCompile(`^[a-z0-9]+:[a-f0-9]+$`)
-)
+// Valid digest pattern (algorithm:hex).
+var digestPattern = regexp.MustCompile(`^[a-z0-9]+:[a-f0-9]+$`)
 
 // Checks that a name is valid for a namespace or resource.
 //
-// Names may include lowercase letters, digits, and hyphens, must start and end
-// with an alphanumeric character, and must not exceed 63 characters.
+// A name must be a label ([reference.IsLabel]).
 func ValidateName(name string) error {
 	if name == "" {
 		return ErrNameEmpty
 	}
-	if len(name) > maxNameLength {
+	if len(name) > reference.MaxLabelLength {
 		return ErrNameTooLong
 	}
-	if !namePattern.MatchString(name) {
+	if !reference.IsLabel(name) {
 		return ErrNameInvalid
 	}
 	return nil
