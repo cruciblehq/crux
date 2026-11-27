@@ -35,12 +35,12 @@ func VerifyClient(chains [][]*x509.Certificate, crl *x509.RevocationList) error 
 	return crex.Newf(ErrInvalidChain, "client certificate is not signed by an issuer")
 }
 
-// Checks the chains crypto/tls verified for an agent certificate.
+// Checks an agent certificate beyond what crypto/tls verifies.
 //
-// TLS has already checked that each chain reaches the root, names the machine,
+// TLS has already checked that each chain reaches the root, names the instance,
 // and is for server authentication. This adds the rules TLS does not know: the
 // leaf is an Ed25519 key signed by the root directly, and it is not listed in
-// crl. Agent certificates last for the life of their machine, so revocation is
+// crl. Agent certificates last for the life of their instance, so revocation is
 // the only way to withdraw one. Call it from [tls.Config.VerifyConnection]
 // with the connection's verified chains.
 func VerifyServer(chains [][]*x509.Certificate, crl *x509.RevocationList) error {

@@ -12,12 +12,12 @@ func enrollSession(t *testing.T) (session, ed25519.PrivateKey) {
 	t.Helper()
 	ca := newTestCA(t)
 	client, clientKey := ca.client(t)
-	machine := selfSigned(t)
-	s := handshake(t, serverConfig(ca, machine, ca.crl(t, 1)), EnrollConfig(tlsCert(clientKey, client, ca.issuer)))
+	instance := selfSigned(t)
+	s := handshake(t, serverConfig(ca, instance, ca.crl(t, 1)), EnrollConfig(tlsCert(clientKey, client, ca.issuer)))
 	if s.serverErr != nil || s.clientErr != nil {
 		t.Fatalf("handshake = (%v, %v), want (nil, nil)", s.serverErr, s.clientErr)
 	}
-	return s, machine.PrivateKey.(ed25519.PrivateKey)
+	return s, instance.PrivateKey.(ed25519.PrivateKey)
 }
 
 func TestExporter(t *testing.T) {

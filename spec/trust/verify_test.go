@@ -14,7 +14,7 @@ import (
 
 var testNow = time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
 
-const testMachine = MachineID("0123456789abcdef0123456789abcdef")
+const testInstance = InstanceID("0123456789abcdef0123456789abcdef")
 
 type testCA struct {
 	root      *x509.Certificate
@@ -55,10 +55,10 @@ func (ca testCA) client(t *testing.T) (*x509.Certificate, ed25519.PrivateKey) {
 	return createCert(t, leafTemplate(x509.ExtKeyUsageClientAuth, nil), ca.issuer, pub, ca.issuerKey), key
 }
 
-func (ca testCA) machine(t *testing.T) (*x509.Certificate, ed25519.PrivateKey) {
+func (ca testCA) instance(t *testing.T) (*x509.Certificate, ed25519.PrivateKey) {
 	t.Helper()
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
-	tmpl := leafTemplate(x509.ExtKeyUsageServerAuth, []string{testMachine.Name()})
+	tmpl := leafTemplate(x509.ExtKeyUsageServerAuth, []string{testInstance.Name()})
 	tmpl.NotAfter = testNow.Add(RootLifetime)
 	return createCert(t, tmpl, ca.root, pub, ca.rootKey), key
 }
@@ -74,7 +74,7 @@ func TestVerifyClient(t *testing.T) {
 
 func TestVerifyClientSignedByRoot(t *testing.T) {
 	ca := newTestCA(t)
-	leaf, _ := ca.machine(t)
+	leaf, _ := ca.instance(t)
 
 	if err := VerifyClient([][]*x509.Certificate{{leaf, ca.root}}, ca.crl(t, 1)); !errors.Is(err, ErrInvalidChain) {
 		t.Errorf("VerifyClient() = %v, want %v", err, ErrInvalidChain)
@@ -113,7 +113,7 @@ func TestVerifyClientNoChains(t *testing.T) {
 
 func TestVerifyServer(t *testing.T) {
 	ca := newTestCA(t)
-	leaf, _ := ca.machine(t)
+	leaf, _ := ca.instance(t)
 
 	if err := VerifyServer([][]*x509.Certificate{{leaf, ca.root}}, ca.crl(t, 1)); err != nil {
 		t.Errorf("VerifyServer() = %v, want nil", err)
@@ -131,7 +131,7 @@ func TestVerifyServerSignedByIssuer(t *testing.T) {
 
 func TestVerifyServerRevoked(t *testing.T) {
 	ca := newTestCA(t)
-	leaf, _ := ca.machine(t)
+	leaf, _ := ca.instance(t)
 
 	if err := VerifyServer([][]*x509.Certificate{{leaf, ca.root}}, ca.crl(t, 2, leaf)); !errors.Is(err, ErrRevoked) {
 		t.Errorf("VerifyServer() = %v, want %v", err, ErrRevoked)

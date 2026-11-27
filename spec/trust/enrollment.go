@@ -8,25 +8,25 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Data the client gives a new machine so its agent can enroll.
+// Data the client gives a new agent so it can enroll.
 //
 // The token is used once. After enrollment, the agent keeps the root and CRL
 // and discards the token, and later trust changes arrive only as newer
 // revocation lists over mutual TLS.
 type Enrollment struct {
-	Machine     MachineID `codec:"machine"`     // Identifier the client assigned to the machine.
-	Root        []byte    `codec:"root"`        // DER encoded root certificate.
-	Revocations []byte    `codec:"revocations"` // DER encoded CRL signed by the root.
-	Token       []byte    `codec:"token"`       // Enrollment token, used once.
+	Instance    InstanceID `codec:"instance"`    // Identifier the client assigned to the instance.
+	Root        []byte     `codec:"root"`        // DER encoded root certificate.
+	Revocations []byte     `codec:"revocations"` // DER encoded CRL signed by the root.
+	Token       []byte     `codec:"token"`       // Enrollment token, used once.
 }
 
 // Validates the enrollment and returns the parsed root and revocation list.
 //
-// The machine identifier must be valid, the token must have the expected
+// The instance identifier must be valid, the token must have the expected
 // size, the root must hold an Ed25519 key, and the revocation list must be
 // signed by the root.
 func (e Enrollment) Verify() (*x509.Certificate, *x509.RevocationList, error) {
-	if err := e.Machine.Validate(); err != nil {
+	if err := e.Instance.Validate(); err != nil {
 		return nil, nil, err
 	}
 	if len(e.Token) != tokenSize {

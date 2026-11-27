@@ -41,13 +41,13 @@ func ServerConfig(cert func() *tls.Certificate, root *x509.Certificate, crl func
 	return cfg
 }
 
-// Returns the TLS settings for a client connecting to the agent on machine id.
+// Returns the TLS settings for a client connecting to the agent on instance id.
 //
 // The client presents cert, its client certificate followed by its issuer. The
 // agent must present a certificate that TLS verifies against root and the name
 // of id, and that passes [VerifyServer] with crl. The name is checked instead
 // of the address the client dials.
-func ClientConfig(cert tls.Certificate, root *x509.Certificate, crl *x509.RevocationList, id MachineID) *tls.Config {
+func ClientConfig(cert tls.Certificate, root *x509.Certificate, crl *x509.RevocationList, id InstanceID) *tls.Config {
 	roots := x509.NewCertPool()
 	roots.AddCert(root)
 
@@ -61,7 +61,7 @@ func ClientConfig(cert tls.Certificate, root *x509.Certificate, crl *x509.Revoca
 	return cfg
 }
 
-// Returns the TLS settings for a client enrolling the agent on a new machine.
+// Returns the TLS settings for a client enrolling the agent on a new instance.
 //
 // An agent that has not enrolled presents a certificate it signed itself, so
 // TLS cannot verify it. The client instead trusts the agent through the token

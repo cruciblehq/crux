@@ -18,24 +18,24 @@ const exporterLabel = "EXPORTER-crucible-enrollment"
 // Number of bytes exported from the TLS session for channel binding.
 const exporterSize = 32
 
-// Kind of evidence an agent offers to prove it runs on the machine the client
+// Type of evidence an agent offers to prove it runs on the instance the client
 // created.
 type ProofType string
 
 // Known proof types.
 const (
 
-	// Proof made with the enrollment token the client placed on the machine.
+	// Proof made with the enrollment token the client placed on the instance.
 	ProofToken ProofType = "token"
 )
 
-// Evidence that an agent runs on the machine the client created.
+// Evidence that an agent runs on the instance the client created.
 //
 // The proof is bound to the TLS session it is sent over through a TLS exporter
 // ([Exporter]), so it cannot be replayed on another connection or moved to
 // another agent key.
 type Proof struct {
-	Type  ProofType `codec:"type"`  // Kind of evidence.
+	Type  ProofType `codec:"type"`  // Type of evidence.
 	Value []byte    `codec:"value"` // Evidence, interpreted according to Type.
 }
 

@@ -68,7 +68,7 @@ func tlsCert(key ed25519.PrivateKey, chain ...*x509.Certificate) tls.Certificate
 func selfSigned(t *testing.T) tls.Certificate {
 	t.Helper()
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
-	return tlsCert(key, createCert(t, LeafTemplate("machine", validFor(ClientLifetime), x509.ExtKeyUsageServerAuth), nil, pub, key))
+	return tlsCert(key, createCert(t, LeafTemplate("instance", validFor(ClientLifetime), x509.ExtKeyUsageServerAuth), nil, pub, key))
 }
 
 func serverConfig(ca testCA, cert tls.Certificate, crl *x509.RevocationList) *tls.Config {
@@ -87,13 +87,13 @@ func TestBaseConfig(t *testing.T) {
 
 func TestServerAndClientConfig(t *testing.T) {
 	ca := newTestCA(t)
-	machine, machineKey := ca.machine(t)
+	instance, instanceKey := ca.instance(t)
 	client, clientKey := ca.client(t)
 	crl := ca.crl(t, 1)
 
 	s := handshake(t,
-		serverConfig(ca, tlsCert(machineKey, machine), crl),
-		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, crl, testMachine),
+		serverConfig(ca, tlsCert(instanceKey, instance), crl),
+		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, crl, testInstance),
 	)
 	if s.serverErr != nil || s.clientErr != nil {
 		t.Fatalf("handshake = (%v, %v), want (nil, nil)", s.serverErr, s.clientErr)
@@ -108,12 +108,12 @@ func TestServerAndClientConfig(t *testing.T) {
 
 func TestServerConfigRevokedIssuer(t *testing.T) {
 	ca := newTestCA(t)
-	machine, machineKey := ca.machine(t)
+	instance, instanceKey := ca.instance(t)
 	client, clientKey := ca.client(t)
 
 	s := handshake(t,
-		serverConfig(ca, tlsCert(machineKey, machine), ca.crl(t, 2, ca.issuer)),
-		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, ca.crl(t, 1), testMachine),
+		serverConfig(ca, tlsCert(instanceKey, instance), ca.crl(t, 2, ca.issuer)),
+		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, ca.crl(t, 1), testInstance),
 	)
 	if !errors.Is(s.serverErr, ErrRevoked) {
 		t.Errorf("server handshake = %v, want %v", s.serverErr, ErrRevoked)
@@ -122,14 +122,14 @@ func TestServerConfigRevokedIssuer(t *testing.T) {
 
 func TestServerConfigClientSignedByRoot(t *testing.T) {
 	ca := newTestCA(t)
-	machine, machineKey := ca.machine(t)
+	instance, instanceKey := ca.instance(t)
 	pub, clientKey, _ := ed25519.GenerateKey(rand.Reader)
 	client := createCert(t, leafTemplate(x509.ExtKeyUsageClientAuth, nil), ca.root, pub, ca.rootKey)
 	crl := ca.crl(t, 1)
 
 	s := handshake(t,
-		serverConfig(ca, tlsCert(machineKey, machine), crl),
-		ClientConfig(tlsCert(clientKey, client), ca.root, crl, testMachine),
+		serverConfig(ca, tlsCert(instanceKey, instance), crl),
+		ClientConfig(tlsCert(clientKey, client), ca.root, crl, testInstance),
 	)
 	if !errors.Is(s.serverErr, ErrInvalidChain) {
 		t.Errorf("server handshake = %v, want %v", s.serverErr, ErrInvalidChain)
@@ -139,13 +139,13 @@ func TestServerConfigClientSignedByRoot(t *testing.T) {
 func TestServerConfigClientFromOtherRoot(t *testing.T) {
 	ca := newTestCA(t)
 	other := newTestCA(t)
-	machine, machineKey := ca.machine(t)
+	instance, instanceKey := ca.instance(t)
 	client, clientKey := other.client(t)
 	crl := ca.crl(t, 1)
 
 	s := handshake(t,
-		serverConfig(ca, tlsCert(machineKey, machine), crl),
-		ClientConfig(tlsCert(clientKey, client, other.issuer), ca.root, crl, testMachine),
+		serverConfig(ca, tlsCert(instanceKey, instance), crl),
+		ClientConfig(tlsCert(clientKey, client, other.issuer), ca.root, crl, testInstance),
 	)
 	if s.serverErr == nil {
 		t.Error("server handshake = nil, want an error")
@@ -154,56 +154,56 @@ func TestServerConfigClientFromOtherRoot(t *testing.T) {
 
 func TestServerConfigNoClientCertificate(t *testing.T) {
 	ca := newTestCA(t)
-	machine, machineKey := ca.machine(t)
+	instance, instanceKey := ca.instance(t)
 	crl := ca.crl(t, 1)
-	clientCfg := ClientConfig(tls.Certificate{}, ca.root, crl, testMachine)
+	clientCfg := ClientConfig(tls.Certificate{}, ca.root, crl, testInstance)
 	clientCfg.Certificates = nil
 
-	s := handshake(t, serverConfig(ca, tlsCert(machineKey, machine), crl), clientCfg)
+	s := handshake(t, serverConfig(ca, tlsCert(instanceKey, instance), crl), clientCfg)
 	if s.serverErr == nil {
 		t.Error("server handshake = nil, want an error")
 	}
 }
 
-func TestClientConfigRevokedMachine(t *testing.T) {
+func TestClientConfigRevokedInstance(t *testing.T) {
 	ca := newTestCA(t)
-	machine, machineKey := ca.machine(t)
+	instance, instanceKey := ca.instance(t)
 	client, clientKey := ca.client(t)
 
 	s := handshake(t,
-		serverConfig(ca, tlsCert(machineKey, machine), ca.crl(t, 1)),
-		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, ca.crl(t, 2, machine), testMachine),
+		serverConfig(ca, tlsCert(instanceKey, instance), ca.crl(t, 1)),
+		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, ca.crl(t, 2, instance), testInstance),
 	)
 	if !errors.Is(s.clientErr, ErrRevoked) {
 		t.Errorf("client handshake = %v, want %v", s.clientErr, ErrRevoked)
 	}
 }
 
-func TestClientConfigOtherMachine(t *testing.T) {
+func TestClientConfigOtherInstance(t *testing.T) {
 	ca := newTestCA(t)
-	machine, machineKey := ca.machine(t)
+	instance, instanceKey := ca.instance(t)
 	client, clientKey := ca.client(t)
 	crl := ca.crl(t, 1)
 
 	s := handshake(t,
-		serverConfig(ca, tlsCert(machineKey, machine), crl),
-		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, crl, MachineID("fedcba9876543210fedcba9876543210")),
+		serverConfig(ca, tlsCert(instanceKey, instance), crl),
+		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, crl, InstanceID("fedcba9876543210fedcba9876543210")),
 	)
 	if s.clientErr == nil {
 		t.Error("client handshake = nil, want an error")
 	}
 }
 
-func TestClientConfigMachineSignedByIssuer(t *testing.T) {
+func TestClientConfigInstanceSignedByIssuer(t *testing.T) {
 	ca := newTestCA(t)
-	pub, machineKey, _ := ed25519.GenerateKey(rand.Reader)
-	machine := createCert(t, leafTemplate(x509.ExtKeyUsageServerAuth, []string{testMachine.Name()}), ca.issuer, pub, ca.issuerKey)
+	pub, instanceKey, _ := ed25519.GenerateKey(rand.Reader)
+	instance := createCert(t, leafTemplate(x509.ExtKeyUsageServerAuth, []string{testInstance.Name()}), ca.issuer, pub, ca.issuerKey)
 	client, clientKey := ca.client(t)
 	crl := ca.crl(t, 1)
 
 	s := handshake(t,
-		serverConfig(ca, tlsCert(machineKey, machine, ca.issuer), crl),
-		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, crl, testMachine),
+		serverConfig(ca, tlsCert(instanceKey, instance, ca.issuer), crl),
+		ClientConfig(tlsCert(clientKey, client, ca.issuer), ca.root, crl, testInstance),
 	)
 	if !errors.Is(s.clientErr, ErrInvalidChain) {
 		t.Errorf("client handshake = %v, want %v", s.clientErr, ErrInvalidChain)

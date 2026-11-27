@@ -11,14 +11,14 @@ import (
 
 func certificateRequest(t *testing.T, key ed25519.PrivateKey) []byte {
 	t.Helper()
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{testMachine.Name()}}, key)
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{testInstance.Name()}}, key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return der
 }
 
-func machineProof(t *testing.T, s session, token []byte) Proof {
+func instanceProof(t *testing.T, s session, token []byte) Proof {
 	t.Helper()
 	ekm, err := Exporter(s.server)
 	if err != nil {
@@ -31,19 +31,19 @@ func TestVerifyEnrollment(t *testing.T) {
 	s, key := enrollSession(t)
 	token := NewToken()
 
-	csr, err := VerifyEnrollment(s.client, certificateRequest(t, key), machineProof(t, s, token), token)
+	csr, err := VerifyEnrollment(s.client, certificateRequest(t, key), instanceProof(t, s, token), token)
 	if err != nil {
 		t.Fatalf("VerifyEnrollment() = %v, want nil", err)
 	}
 	if !key.Public().(ed25519.PublicKey).Equal(csr.PublicKey) {
-		t.Error("request key does not match the machine key")
+		t.Error("request key does not match the instance key")
 	}
 }
 
 func TestVerifyEnrollmentWrongToken(t *testing.T) {
 	s, key := enrollSession(t)
 
-	if _, err := VerifyEnrollment(s.client, certificateRequest(t, key), machineProof(t, s, NewToken()), NewToken()); !errors.Is(err, ErrInvalidProof) {
+	if _, err := VerifyEnrollment(s.client, certificateRequest(t, key), instanceProof(t, s, NewToken()), NewToken()); !errors.Is(err, ErrInvalidProof) {
 		t.Errorf("VerifyEnrollment() = %v, want %v", err, ErrInvalidProof)
 	}
 }
@@ -53,7 +53,7 @@ func TestVerifyEnrollmentOtherKey(t *testing.T) {
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
 	token := NewToken()
 
-	if _, err := VerifyEnrollment(s.client, certificateRequest(t, other), machineProof(t, s, token), token); !errors.Is(err, ErrInvalidEnrollment) {
+	if _, err := VerifyEnrollment(s.client, certificateRequest(t, other), instanceProof(t, s, token), token); !errors.Is(err, ErrInvalidEnrollment) {
 		t.Errorf("VerifyEnrollment() = %v, want %v", err, ErrInvalidEnrollment)
 	}
 }
@@ -63,7 +63,7 @@ func TestVerifyEnrollmentOtherSession(t *testing.T) {
 	other, _ := enrollSession(t)
 	token := NewToken()
 
-	if _, err := VerifyEnrollment(s.client, certificateRequest(t, key), machineProof(t, other, token), token); !errors.Is(err, ErrInvalidProof) {
+	if _, err := VerifyEnrollment(s.client, certificateRequest(t, key), instanceProof(t, other, token), token); !errors.Is(err, ErrInvalidProof) {
 		t.Errorf("VerifyEnrollment() = %v, want %v", err, ErrInvalidProof)
 	}
 }
@@ -72,7 +72,7 @@ func TestVerifyEnrollmentMalformedRequest(t *testing.T) {
 	s, _ := enrollSession(t)
 	token := NewToken()
 
-	if _, err := VerifyEnrollment(s.client, []byte("not a request"), machineProof(t, s, token), token); !errors.Is(err, ErrInvalidEnrollment) {
+	if _, err := VerifyEnrollment(s.client, []byte("not a request"), instanceProof(t, s, token), token); !errors.Is(err, ErrInvalidEnrollment) {
 		t.Errorf("VerifyEnrollment() = %v, want %v", err, ErrInvalidEnrollment)
 	}
 }
@@ -87,7 +87,7 @@ func validEnrollment(t *testing.T) (Enrollment, testCA) {
 	t.Helper()
 	ca := newTestCA(t)
 	return Enrollment{
-		Machine:     testMachine,
+		Instance:    testInstance,
 		Root:        ca.root.Raw,
 		Revocations: ca.revocations(t, 1),
 		Token:       NewToken(),
@@ -109,12 +109,12 @@ func TestEnrollmentVerify(t *testing.T) {
 	}
 }
 
-func TestEnrollmentVerifyBadMachine(t *testing.T) {
+func TestEnrollmentVerifyBadInstance(t *testing.T) {
 	e, _ := validEnrollment(t)
-	e.Machine = "bad"
+	e.Instance = "bad"
 
-	if _, _, err := e.Verify(); !errors.Is(err, ErrInvalidMachineID) {
-		t.Errorf("Verify() = %v, want %v", err, ErrInvalidMachineID)
+	if _, _, err := e.Verify(); !errors.Is(err, ErrInvalidInstanceID) {
+		t.Errorf("Verify() = %v, want %v", err, ErrInvalidInstanceID)
 	}
 }
 
