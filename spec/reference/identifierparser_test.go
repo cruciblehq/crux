@@ -54,7 +54,7 @@ func TestIdentifierParser_Parse_RegistryNamespaceAndName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.registry != "https://hub.example.com" {
+	if id.registry.String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", id.registry)
 	}
 	if id.namespace != "namespace" {
@@ -307,7 +307,7 @@ func TestIdentifierParser_ParseLocation_NameOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.registry != "" {
+	if !id.registry.IsZero() {
 		t.Errorf("expected empty registry, got %q", id.registry)
 	}
 	if id.namespace != "" {
@@ -346,7 +346,7 @@ func TestIdentifierParser_ParseLocation_RegistryNamespaceAndName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.registry != "https://hub.example.com" {
+	if id.registry.String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", id.registry)
 	}
 	if id.namespace != "namespace" {

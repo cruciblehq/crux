@@ -42,7 +42,7 @@ func TestParse_RegistryNamespaceName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if ref.Registry() != "https://hub.example.com" {
+	if ref.Registry().String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", ref.Registry())
 	}
 	if ref.Namespace() != "namespace" {
@@ -66,23 +66,23 @@ func TestReference_WithDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if ref.Registry() != "" {
+	if !ref.Registry().IsZero() {
 		t.Errorf("expected empty registry, got %q", ref.Registry())
 	}
 	if ref.Namespace() != "" {
 		t.Errorf("expected empty namespace, got %q", ref.Namespace())
 	}
 
-	resolved := ref.WithDefaults("https://hub.example.com", "official")
+	resolved := ref.WithDefaults(MustParseRegistry("https://hub.example.com"), "official")
 
-	if resolved.Registry() != "https://hub.example.com" {
+	if resolved.Registry().String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", resolved.Registry())
 	}
 	if resolved.Namespace() != "official" {
 		t.Errorf("expected namespace %q, got %q", "official", resolved.Namespace())
 	}
 
-	if ref.Registry() != "" {
+	if !ref.Registry().IsZero() {
 		t.Errorf("original registry should still be empty, got %q", ref.Registry())
 	}
 	if ref.Namespace() != "" {
@@ -96,9 +96,9 @@ func TestReference_WithDefaults_NoOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resolved := ref.WithDefaults("https://other.registry.com", "other-namespace")
+	resolved := ref.WithDefaults(MustParseRegistry("https://other.registry.com"), "other-namespace")
 
-	if resolved.Registry() != "https://hub.example.com" {
+	if resolved.Registry().String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", resolved.Registry())
 	}
 	if resolved.Namespace() != "myteam" {
@@ -182,7 +182,7 @@ func TestNew_NilIdentifier(t *testing.T) {
 }
 
 func TestNew_InvalidDigest(t *testing.T) {
-	id, err := NewIdentifier("service", "", "acme", "api")
+	id, err := NewIdentifier("service", Registry{}, "acme", "api")
 	if err != nil {
 		t.Fatal(err)
 	}

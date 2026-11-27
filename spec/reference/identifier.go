@@ -2,17 +2,11 @@ package reference
 
 import (
 	"fmt"
-	"net/url"
 	"regexp"
 	"strings"
-	"unicode"
 
 	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
 )
-
-// Separates a URL's scheme from the rest.
-const schemeSeparator = "://"
 
 // Lowercase letters only.
 var typePattern = regexp.MustCompile(`^[a-z]+$`)
@@ -22,10 +16,10 @@ var typePattern = regexp.MustCompile(`^[a-z]+$`)
 // An identifier locates a resource without specifying a particular version.
 // Use [ParseIdentifier] to construct valid identifiers.
 type Identifier struct {
-	typ       string // Resource type (e.g., "widget"). Lowercase alphabetic only.
-	registry  string // Registry URL (e.g., "https://hub.cruciblehq.xyz"). Empty when not specified.
-	namespace string // Resource namespace. Empty when not specified.
-	name      string // Resource name.
+	typ       string   // Resource type (e.g., "widget"). Lowercase alphabetic only.
+	registry  Registry // Registry (e.g., "https://hub.cruciblehq.xyz"). Zero when not specified.
+	namespace string   // Resource namespace. Empty when not specified.
+	name      string   // Resource name.
 }
 
 // Parses an identifier string.
@@ -70,10 +64,10 @@ func MustParseIdentifier(s, contextType string) *Identifier {
 
 // Creates an identifier from its fields.
 //
-// The type and name are required. The registry and namespace may be empty,
-// since callers apply defaults. Returns the validation error of
+// The type and name are required. The registry may be zero and the namespace
+// empty, since callers apply defaults. Returns the validation error of
 // [Identifier.Validate] when a field is not valid.
-func NewIdentifier(typ, registry, namespace, name string) (*Identifier, error) {
+func NewIdentifier(typ string, registry Registry, namespace, name string) (*Identifier, error) {
 	id := &Identifier{
 		typ:       typ,
 		registry:  registry,
@@ -88,16 +82,12 @@ func NewIdentifier(typ, registry, namespace, name string) (*Identifier, error) {
 
 // Validates the identifier's fields.
 //
-// The type and name are required. The registry and namespace may be empty,
-// since callers apply defaults, but must be valid when set.
+// The type and name are required. The namespace may be empty, since callers
+// apply defaults, but must be valid when set. The registry is valid by
+// construction.
 func (id *Identifier) Validate() error {
 	if err := validateType(id.typ); err != nil {
 		return crex.Wrap(ErrInvalidIdentifier, err)
-	}
-	if id.registry != "" {
-		if err := ValidateRegistry(id.registry); err != nil {
-			return crex.Wrap(ErrInvalidIdentifier, err)
-		}
 	}
 	if id.namespace != "" {
 		if err := validateNamespace(id.namespace); err != nil {
@@ -114,28 +104,6 @@ func (id *Identifier) Validate() error {
 func validateType(typ string) error {
 	if !typePattern.MatchString(typ) {
 		return crex.Newf(ErrInvalidType, "resource type %q must contain only lowercase letters", typ)
-	}
-	return nil
-}
-
-// Checks that registry is an HTTPS or HTTP URL with a host.
-//
-// The scheme is always written out, so plain HTTP is never chosen without
-// asking for it. The URL may have a path, but no credentials, query, fragment
-// or trailing slash.
-func ValidateRegistry(registry string) error {
-	u, err := url.Parse(registry)
-	switch {
-	case err != nil || strings.ContainsFunc(registry, unicode.IsSpace):
-		return crex.Newf(ErrInvalidRegistry, "registry %q is not a URL", registry)
-	case u.Scheme != httpx.SchemeHTTPS && u.Scheme != httpx.SchemeHTTP:
-		return crex.Newf(ErrInvalidRegistry, "registry %q must start with %s%s or %s%s", registry, httpx.SchemeHTTPS, schemeSeparator, httpx.SchemeHTTP, schemeSeparator)
-	case u.Host == "":
-		return crex.Newf(ErrInvalidRegistry, "registry %q has no host", registry)
-	case u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "":
-		return crex.Newf(ErrInvalidRegistry, "registry %q must not have credentials, a query, or a fragment", registry)
-	case strings.HasSuffix(u.Path, "/"):
-		return crex.Newf(ErrInvalidRegistry, "registry %q must not end with a slash", registry)
 	}
 	return nil
 }
@@ -158,12 +126,12 @@ func validateName(name string) error {
 
 // Returns a copy of this identifier with defaults applied for any empty fields.
 //
-// If the registry is empty and defaultRegistry is non-empty, the registry is
-// set. If the namespace is empty and defaultNamespace is non-empty, the
-// namespace is set. Fields that are already populated are never overwritten.
-func (id *Identifier) WithDefaults(defaultRegistry, defaultNamespace string) *Identifier {
+// If the registry is zero, it is set to defaultRegistry. If the namespace is
+// empty and defaultNamespace is non-empty, the namespace is set. Fields that
+// are already populated are never overwritten.
+func (id *Identifier) WithDefaults(defaultRegistry Registry, defaultNamespace string) *Identifier {
 	clone := *id
-	if clone.registry == "" && defaultRegistry != "" {
+	if clone.registry.IsZero() {
 		clone.registry = defaultRegistry
 	}
 	if clone.namespace == "" && defaultNamespace != "" {
@@ -177,8 +145,8 @@ func (id *Identifier) Type() string {
 	return id.typ
 }
 
-// Registry URL. Empty when not specified in the parsed string.
-func (id *Identifier) Registry() string {
+// Registry. Zero when not specified in the parsed string.
+func (id *Identifier) Registry() Registry {
 	return id.registry
 }
 
@@ -208,7 +176,7 @@ func (id *Identifier) Path() string {
 //
 // Registry and namespace are included only when set.
 func (id *Identifier) String() string {
-	if id.registry != "" {
+	if !id.registry.IsZero() {
 		return fmt.Sprintf("%s/%s", id.registry, id.Path())
 	}
 	return id.Path()

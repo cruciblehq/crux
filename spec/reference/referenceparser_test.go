@@ -72,7 +72,7 @@ func TestReferenceParser_Parse_RegistryNamespaceNameAndVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if ref.Registry() != "https://hub.example.com" {
+	if ref.Registry().String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", ref.Registry())
 	}
 	if ref.Namespace() != "namespace" {

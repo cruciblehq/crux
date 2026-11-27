@@ -87,10 +87,10 @@ func (r *Reference) Validate() error {
 
 // Returns a copy of this reference with defaults applied for any empty fields.
 //
-// If the registry is empty and defaultRegistry is non-empty, the registry is
-// set. If the namespace is empty and defaultNamespace is non-empty, the
-// namespace is set. Fields that are already populated are never overwritten.
-func (r *Reference) WithDefaults(defaultRegistry, defaultNamespace string) *Reference {
+// If the registry is zero, it is set to defaultRegistry. If the namespace is
+// empty and defaultNamespace is non-empty, the namespace is set. Fields that
+// are already populated are never overwritten.
+func (r *Reference) WithDefaults(defaultRegistry Registry, defaultNamespace string) *Reference {
 	clone := *r
 	clone.Identifier = *clone.Identifier.WithDefaults(defaultRegistry, defaultNamespace)
 	return &clone

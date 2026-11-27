@@ -28,7 +28,7 @@ func TestParseIdentifier_BareName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.Registry() != "" {
+	if !id.Registry().IsZero() {
 		t.Errorf("expected empty registry, got %q", id.Registry())
 	}
 	if id.Namespace() != "" {
@@ -45,7 +45,7 @@ func TestParseIdentifier_RegistryNamespaceName(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.Registry() != "https://hub.example.com" {
+	if id.Registry().String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", id.Registry())
 	}
 	if id.Namespace() != "namespace" {
@@ -87,23 +87,23 @@ func TestIdentifier_WithDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if id.Registry() != "" {
+	if !id.Registry().IsZero() {
 		t.Errorf("expected empty registry, got %q", id.Registry())
 	}
 	if id.Namespace() != "" {
 		t.Errorf("expected empty namespace, got %q", id.Namespace())
 	}
 
-	resolved := id.WithDefaults("https://hub.example.com", "official")
+	resolved := id.WithDefaults(MustParseRegistry("https://hub.example.com"), "official")
 
-	if resolved.Registry() != "https://hub.example.com" {
+	if resolved.Registry().String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", resolved.Registry())
 	}
 	if resolved.Namespace() != "official" {
 		t.Errorf("expected namespace %q, got %q", "official", resolved.Namespace())
 	}
 
-	if id.Registry() != "" {
+	if !id.Registry().IsZero() {
 		t.Errorf("original registry should still be empty, got %q", id.Registry())
 	}
 	if id.Namespace() != "" {
@@ -117,9 +117,9 @@ func TestIdentifier_WithDefaults_NoOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	resolved := id.WithDefaults("https://other.registry.com", "other-namespace")
+	resolved := id.WithDefaults(MustParseRegistry("https://other.registry.com"), "other-namespace")
 
-	if resolved.Registry() != "https://hub.example.com" {
+	if resolved.Registry().String() != "https://hub.example.com" {
 		t.Errorf("expected registry %q, got %q", "https://hub.example.com", resolved.Registry())
 	}
 	if resolved.Namespace() != "myteam" {
@@ -165,25 +165,24 @@ func TestIdentifier_String_WithoutRegistry(t *testing.T) {
 }
 
 func TestNewIdentifier(t *testing.T) {
-	if _, err := NewIdentifier("service", "https://hub.example.com", "acme", "api"); err != nil {
+	if _, err := NewIdentifier("service", MustParseRegistry("https://hub.example.com"), "acme", "api"); err != nil {
 		t.Errorf("NewIdentifier() = %v, want nil", err)
 	}
-	if _, err := NewIdentifier("service", "", "", "api"); err != nil {
+	if _, err := NewIdentifier("service", Registry{}, "", "api"); err != nil {
 		t.Errorf("NewIdentifier() without registry and namespace = %v, want nil", err)
 	}
 }
 
 func TestNewIdentifier_Invalid(t *testing.T) {
-	cases := [][4]string{
-		{"", "", "acme", "api"},
-		{"Service", "", "acme", "api"},
-		{"service", "hub.example.com", "acme", "api"},
-		{"service", "", "Acme", "api"},
-		{"service", "", "acme", ""},
-		{"service", "", "acme", "api/v2"},
+	cases := [][3]string{
+		{"", "acme", "api"},
+		{"Service", "acme", "api"},
+		{"service", "Acme", "api"},
+		{"service", "acme", ""},
+		{"service", "acme", "api/v2"},
 	}
 	for _, c := range cases {
-		if _, err := NewIdentifier(c[0], c[1], c[2], c[3]); !errors.Is(err, ErrInvalidIdentifier) {
+		if _, err := NewIdentifier(c[0], Registry{}, c[1], c[2]); !errors.Is(err, ErrInvalidIdentifier) {
 			t.Errorf("NewIdentifier(%q) = %v, want %v", c, err, ErrInvalidIdentifier)
 		}
 	}
@@ -194,7 +193,7 @@ func TestParseIdentifier_RegistryWithPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id.Registry() != "http://localhost:8080/registry" {
+	if id.Registry().String() != "http://localhost:8080/registry" {
 		t.Errorf("expected registry %q, got %q", "http://localhost:8080/registry", id.Registry())
 	}
 	if id.Namespace() != "acme" || id.Name() != "api" {

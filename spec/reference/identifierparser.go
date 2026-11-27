@@ -110,12 +110,13 @@ func (p *identifierParser) parseLocation(id *Identifier) error {
 		if n < minRegistryParts {
 			return crex.Wrap(ErrInvalidIdentifier, crex.Newf(ErrInvalidPath, "location %q has a registry but no namespace and name", tok))
 		}
-		id.registry = strings.Join(parts[:n-2], "/")
-		id.namespace = parts[n-2]
-		id.name = parts[n-1]
-		if err := ValidateRegistry(id.registry); err != nil {
+		registry, err := ParseRegistry(strings.Join(parts[:n-2], "/"))
+		if err != nil {
 			return crex.Wrap(ErrInvalidIdentifier, err)
 		}
+		id.registry = registry
+		id.namespace = parts[n-2]
+		id.name = parts[n-1]
 	case n == 2:
 		id.namespace = parts[0]
 		id.name = parts[1]
