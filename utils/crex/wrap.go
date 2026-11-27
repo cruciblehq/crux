@@ -67,7 +67,7 @@ func Tag(err error, tags ...error) error {
 
 // A single step in an error's structural position path.
 type segment struct {
-	label string // What kind of location this step names, for example "section".
+	label string // What type of location this step names, for example "section".
 	value string // Which one, the rendered position token.
 	quote bool   // Whether the value renders quoted, for name-like identifiers.
 }

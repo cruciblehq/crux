@@ -90,8 +90,8 @@ func (m *MultipartWriter) Write(v any, dataType mediatype.MediaType, data io.Rea
 // cannot be decoded. The returned reader reads the data part from body, so
 // body must stay open until the data part is read.
 func ReadMultipart(contentType string, body io.Reader, mt mediatype.MediaType, f codec.Format, v any, dataType mediatype.MediaType) (io.Reader, error) {
-	kind, params, err := mime.ParseMediaType(contentType)
-	if err != nil || kind != multipartRelated || params[boundaryParam] == "" {
+	bodyType, params, err := mime.ParseMediaType(contentType)
+	if err != nil || bodyType != multipartRelated || params[boundaryParam] == "" {
 		return nil, crex.Newf(ErrUnexpectedContentType, "%q is not a multipart body", contentType)
 	}
 	expected := mt.With(f)
