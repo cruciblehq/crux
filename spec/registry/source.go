@@ -8,17 +8,18 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Configures the registry used when resolving references.
+// Represents a registry used when resolving references.
 //
 // When a reference string omits the registry or the namespace, the source's
 // is applied by [Source.Parse] before the reference is passed to any pull or
 // push operation. Each request carries the source's [Credentials] give for
 // the registry it goes to.
 type Source struct {
-	registry    reference.Registry // Registry used when a reference names none.
-	namespace   string             // Namespace used when a reference names none.
-	cache       string             // Directory of the local archive cache.
-	credentials Credentials        // Supplies the credential of each registry; nil for none.
+	registry         reference.Registry // Registry used when a reference names none.
+	namespace        string             // Namespace used when a reference names none.
+	cache            string             // Directory of the local archive cache.
+	credentials      Credentials        // Supplies the credential of each registry; nil for none.
+	noLocalResources bool               // Whether local resources are refused.
 }
 
 // Creates a new [Source] with the given registry, namespace, cache directory,
@@ -51,6 +52,24 @@ func (s Source) Registry() reference.Registry {
 	return s.registry
 }
 
+// Returns a copy of the source that refuses local resources.
+//
+// A local resource is read from a file on this machine, so a source that
+// serves requests it does not fully trust refuses them ([Source.Admit]).
+func (s Source) WithoutLocalResources() Source {
+	s.noLocalResources = true
+	return s
+}
+
+// Returns an error wrapping [ErrLocalResource] when the source refuses ref
+// because it is a local resource.
+func (s Source) Admit(ref *reference.Reference) error {
+	if s.noLocalResources && ref.IsLocal() {
+		return crex.Newf(ErrLocalResource, "%q is a local resource, which this source refuses", ref)
+	}
+	return nil
+}
+
 // Parses a resource reference string for the given type.
 //
 // Applies the source's registry and namespace when those components are
@@ -63,14 +82,17 @@ func (s Source) Parse(resourceType, ref string) (*reference.Reference, error) {
 	return parsed.WithDefaults(s.registry, s.namespace), nil
 }
 
-// Pulls a resource from the registry and extracts it locally.
+// Pulls a resource and extracts it locally, as [Pull] does.
 //
 // The source's registry and namespace apply when ref names none, as with
-// [Source.Parse]. Checks the local cache first. Only downloads on cache miss
-// or if the cached version is invalid or its digest does not match. Returns a
-// [PullResult] containing the local extraction directory, digest, and version
-// metadata. The request carries the registry's credential, if any.
+// [Source.Parse]. A resource in a registry is pulled through a client that
+// carries the registry's credential, if any. A local package archive is
+// copied into the cache without a client, unless the source refuses local
+// resources ([Source.Admit]).
 func (s Source) Pull(ctx context.Context, ref *reference.Reference) (*PullResult, error) {
+	if err := s.Admit(ref); err != nil {
+		return nil, err
+	}
 	ref = ref.WithDefaults(s.registry, s.namespace)
 
 	localCache, err := cache.Open(s.cache)
@@ -79,9 +101,11 @@ func (s Source) Pull(ctx context.Context, ref *reference.Reference) (*PullResult
 	}
 	defer localCache.Close()
 
-	client, err := NewClient(ref.Registry(), s.credentials, nil)
-	if err != nil {
-		return nil, err
+	var client *Client
+	if !ref.IsLocal() {
+		if client, err = NewClient(ref.Registry(), s.credentials, nil); err != nil {
+			return nil, err
+		}
 	}
 	return Pull(ctx, client, localCache, ref)
 }

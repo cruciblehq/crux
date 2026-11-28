@@ -1,11 +1,8 @@
 package cache
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,134 +11,100 @@ import (
 )
 
 func TestOpenFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "file.txt")
+	path := filepath.Join(t.TempDir(), "file.txt")
 	if err := os.WriteFile(path, []byte("data"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
 	f, err := openFile(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("openFile() = %v, want nil", err)
 	}
 	f.Close()
 }
 
-func TestOpenFileNotFound(t *testing.T) {
-	_, err := openFile(filepath.Join(t.TempDir(), "missing"))
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
+func TestOpenFile_NotFound(t *testing.T) {
+	if _, err := openFile(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("openFile() = %v, want %v", err, ErrNotFound)
 	}
 }
 
 func TestReadMeta(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "meta.json")
-
-	archiveStr := "archive.tar.zst"
-	size := int64(42)
-	digest := "sha256:abc"
-	ver := Version{
-		Namespace: "ns",
-		Resource:  "res",
-		String:    "1.0.0",
-		Archive:   &archiveStr,
-		Size:      &size,
-		Digest:    &digest,
-		CreatedAt: 1000,
-		UpdatedAt: 2000,
+	path := filepath.Join(t.TempDir(), "meta.json")
+	data, err := json.Marshal(Entry{Digest: "sha256:abc", Size: 42, Reference: "acme/api 1.0.0", CreatedAt: 1000})
+	if err != nil {
+		t.Fatal(err)
 	}
-	data, _ := json.Marshal(ver)
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		t.Fatal(err)
 	}
 
 	got, err := readMeta(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("readMeta() = %v, want nil", err)
 	}
-	if got.Namespace != "ns" || got.Resource != "res" || got.String != "1.0.0" {
-		t.Fatalf("unexpected version: %+v", got)
-	}
-	if *got.Digest != digest {
-		t.Fatalf("expected digest %q, got %q", digest, *got.Digest)
+	if got.Digest != "sha256:abc" || got.Size != 42 || got.Reference != "acme/api 1.0.0" || got.CreatedAt != 1000 {
+		t.Errorf("readMeta() = %+v, want the written entry", got)
 	}
 }
 
-func TestReadMetaNotFound(t *testing.T) {
-	_, err := readMeta(filepath.Join(t.TempDir(), "missing.json"))
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
+func TestReadMeta_NotFound(t *testing.T) {
+	if _, err := readMeta(filepath.Join(t.TempDir(), "missing.json")); !errors.Is(err, ErrNotFound) {
+		t.Errorf("readMeta() = %v, want %v", err, ErrNotFound)
 	}
 }
 
-func TestReadMetaInvalidJSON(t *testing.T) {
+func TestReadMeta_InvalidJSON(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "bad.json")
 	if err := os.WriteFile(path, []byte("{invalid"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := readMeta(path)
-	if err == nil {
-		t.Fatal("expected error for invalid JSON")
+	if _, err := readMeta(path); err == nil {
+		t.Error("readMeta() = nil, want an error")
 	}
 }
 
 func TestWriteMeta(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "meta.json")
+	path := filepath.Join(t.TempDir(), "meta.json")
+	entry := &Entry{Digest: "sha256:def", Size: 99, Reference: "acme/api 2.0.0", CreatedAt: 5}
 
-	ver, err := writeMeta(path, "ns", "res", "2.0.0", "sha256:def", 99)
-	if err != nil {
-		t.Fatal(err)
+	if err := writeMeta(path, entry); err != nil {
+		t.Fatalf("writeMeta() = %v, want nil", err)
 	}
-
-	if ver.Namespace != "ns" || ver.Resource != "res" || ver.String != "2.0.0" {
-		t.Fatalf("unexpected version: %+v", ver)
-	}
-	if *ver.Size != 99 {
-		t.Fatalf("expected size 99, got %d", *ver.Size)
-	}
-	if *ver.Digest != "sha256:def" {
-		t.Fatalf("expected digest sha256:def, got %s", *ver.Digest)
-	}
-	if *ver.Archive != archiveFilename {
-		t.Fatalf("expected archive %s, got %s", archiveFilename, *ver.Archive)
-	}
-	if ver.CreatedAt == 0 || ver.UpdatedAt == 0 {
-		t.Fatal("expected non-zero timestamps")
-	}
-
 	got, err := readMeta(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Namespace != ver.Namespace || got.String != ver.String {
-		t.Fatal("readMeta round-trip mismatch")
+	if *got != *entry {
+		t.Errorf("readMeta() = %+v, want %+v", got, entry)
 	}
 }
 
-func TestWriteMetaBadPath(t *testing.T) {
-	_, err := writeMeta(filepath.Join(t.TempDir(), "no", "such", "dir", "meta.json"), "ns", "res", "1.0.0", "sha256:abc", 1)
-	if err == nil {
-		t.Fatal("expected error writing to non-existent directory")
+func TestWriteMeta_BadPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "no", "such", "dir", "meta.json")
+	if err := writeMeta(path, &Entry{}); err == nil {
+		t.Error("writeMeta() = nil, want an error")
 	}
 }
 
-func TestWriteArchive(t *testing.T) {
+func TestStageArchive(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "out.bin")
 	content := "hello world"
 
-	digest, size, err := writeArchive(strings.NewReader(content), dest)
+	staged, digest, size, err := stageArchive(strings.NewReader(content), dir)
 	if err != nil {
-		t.Fatalf("writeArchive() = %v, want nil", err)
+		t.Fatalf("stageArchive() = %v, want nil", err)
 	}
 	if size != int64(len(content)) {
 		t.Errorf("size = %d, want %d", size, len(content))
 	}
-	h := sha256.Sum256([]byte(content))
-	if want := fmt.Sprintf("sha256:%s", hex.EncodeToString(h[:])); digest != want {
+	if want := testDigest(t, []byte(content)); digest != want {
 		t.Errorf("digest = %s, want %s", digest, want)
+	}
+
+	dest := filepath.Join(dir, "out.bin")
+	if err := staged.Commit(dest); err != nil {
+		t.Fatal(err)
 	}
 	data, err := os.ReadFile(dest)
 	if err != nil {
@@ -152,15 +115,11 @@ func TestWriteArchive(t *testing.T) {
 	}
 }
 
-func TestWriteArchiveReadError(t *testing.T) {
+func TestStageArchive_ReadError(t *testing.T) {
 	dir := t.TempDir()
-	dest := filepath.Join(dir, "out.bin")
 
-	if _, _, err := writeArchive(iotest.ErrReader(os.ErrClosed), dest); !errors.Is(err, os.ErrClosed) {
-		t.Fatalf("writeArchive() = %v, want %v", err, os.ErrClosed)
-	}
-	if _, err := os.Stat(dest); !os.IsNotExist(err) {
-		t.Errorf("destination exists after a failed write, stat = %v", err)
+	if _, _, _, err := stageArchive(iotest.ErrReader(os.ErrClosed), dir); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("stageArchive() = %v, want %v", err, os.ErrClosed)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

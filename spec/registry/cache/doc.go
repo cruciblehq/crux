@@ -1,25 +1,28 @@
-// Package cache provides a local cache for downloaded resources, guarded by a
-// file lock.
+// Package cache provides a local cache of package archives, keyed by digest
+// and guarded by a file lock.
 //
-// The cache stores downloaded resource archives locally, avoiding redundant
-// downloads from remote registries. All operations are protected by a file
-// lock across processes and a mutex within the process.
+// The cache stores package archives locally, avoiding redundant downloads
+// from remote registries and holding local package archives a deployment
+// uses. Each archive is stored under its digest, so identical content is
+// stored once. All operations are protected by a file lock across processes
+// and a mutex within the process.
 //
 // The caller chooses the cache root (<cache-root> below) and passes it to
-// [Open].
+// [Open]. A digest "<algorithm>:<hash>" is split into the algorithm, the first
+// two characters of the hash, and the rest of the hash.
 //
 //	<cache-root>/
 //	  cache.lock                                  File lock
-//	  archives/                                   Downloaded archives
-//	    <namespace>/<resource>/<version>/
-//	      meta.json                               Version metadata (JSON)
+//	  archives/                                   Stored archives
+//	    <algorithm>/<hash[:2]>/<hash[2:]>/
+//	      meta.json                               Entry metadata (JSON)
 //	      archive.tar.zst                         Compressed archive
 //	  extracted/                                  Extracted contents (on demand)
-//	    <namespace>/<resource>/<version>/
+//	    <algorithm>/<hash[:2]>/<hash[2:]>/
 //	      ...                                     Archive contents
 //
 // Archives and extracted contents are stored in parallel trees. Removing an
-// entry via [Cache.Delete] or [Cache.Clear] removes both the archive and any
+// entry with [Cache.Delete] or [Cache.Clear] removes both the archive and any
 // extracted contents.
 //
 // Opening the cache and storing an archive:
@@ -30,9 +33,9 @@
 //	}
 //	defer c.Close()
 //
-//	ver, err := c.Put("my-namespace", "my-resource", "1.0.0", archiveReader)
+//	entry, err := c.Put("acme/api 1.0.0", archiveReader)
 //
 // Extracting cached contents:
 //
-//	dir, err := c.Extract("my-namespace", "my-resource", "1.0.0")
+//	dir, err := c.Extract(entry.Digest)
 package cache

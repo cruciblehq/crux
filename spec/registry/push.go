@@ -24,6 +24,15 @@ func (s Source) Push(ctx context.Context, name, resourceType, version string, ar
 		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
 
+	pushedID, err := reference.NewIdentifier(id.Type(), s.registry, id.Namespace(), id.Name())
+	if err != nil {
+		return crex.Wrap(ErrInvalidIdentifier, err)
+	}
+	pushed, err := reference.New(pushedID, version, nil)
+	if err != nil {
+		return crex.Wrap(ErrInvalidVersion, err)
+	}
+
 	client, err := NewClient(s.registry, s.credentials, nil)
 	if err != nil {
 		return err
@@ -41,7 +50,7 @@ func (s Source) Push(ctx context.Context, name, resourceType, version string, ar
 		return err
 	}
 
-	return uploadPackage(ctx, client, s.cache, id.Namespace(), id.Name(), version, archive)
+	return uploadPackage(ctx, client, s.cache, pushed, version, archive)
 }
 
 // Checks that the namespace exists in the registry.
@@ -114,11 +123,12 @@ func ensureVersion(ctx context.Context, client *Client, namespace, resource, ver
 
 // Uploads the package archive to the registry.
 //
-// Uploads archive to the specified resource version in the registry. Returns
+// Uploads archive as the version of the resource that ref names. Returns
 // [ErrVersionPublic] if the version is public. After a successful upload,
-// rewinds archive and adds it to the local cache in cacheDir.
-func uploadPackage(ctx context.Context, client *Client, cacheDir, namespace, resource, version string, archive io.ReadSeeker) error {
-	uploaded, err := client.UploadArchive(ctx, namespace, resource, version, archive)
+// rewinds archive and adds it to the local cache in cacheDir, recorded for
+// ref.
+func uploadPackage(ctx context.Context, client *Client, cacheDir string, ref *reference.Reference, version string, archive io.ReadSeeker) error {
+	uploaded, err := client.UploadArchive(ctx, ref.Namespace(), ref.Name(), version, archive)
 	var regErr *Error
 	if errors.As(err, &regErr) && regErr.Code == ErrorCodeVersionPublic {
 		return crex.Wrap(ErrVersionPublic, err)
@@ -127,7 +137,7 @@ func uploadPackage(ctx context.Context, client *Client, cacheDir, namespace, res
 		return crex.Wrap(ErrRegistryOperation, err)
 	}
 
-	if err := updateLocalCache(cacheDir, namespace, resource, version, archive, uploaded.Digest); err != nil {
+	if err := updateLocalCache(cacheDir, ref.String(), archive, uploaded.Digest); err != nil {
 		// Cache errors are just logged, since the upload succeeded.
 		slog.Error("failed to update local cache", "error", err)
 	}
@@ -137,10 +147,10 @@ func uploadPackage(ctx context.Context, client *Client, cacheDir, namespace, res
 
 // Adds the pushed package to the local cache in cacheDir.
 //
-// Reads archive from its start and stores it under the given
-// namespace/resource/version with digest verification, keeping the local
-// cache in sync with the remote so a subsequent pull does not download it again.
-func updateLocalCache(cacheDir, namespace, resource, version string, archive io.ReadSeeker, digest *string) error {
+// Reads archive from its start and stores it for the reference ref, checking
+// digest when the registry reported one. This keeps the local cache in sync
+// with the registry, so a later pull does not download it again.
+func updateLocalCache(cacheDir, ref string, archive io.ReadSeeker, digest *string) error {
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
 		return crex.Wrap(ErrFileSystemOperation, err)
 	}
@@ -152,9 +162,9 @@ func updateLocalCache(cacheDir, namespace, resource, version string, archive io.
 	defer localCache.Close()
 
 	if digest != nil && *digest != "" {
-		_, err = localCache.PutWithDigest(namespace, resource, version, *digest, archive)
+		_, err = localCache.PutWithDigest(ref, *digest, archive)
 	} else {
-		_, err = localCache.Put(namespace, resource, version, archive)
+		_, err = localCache.Put(ref, archive)
 	}
 	if err != nil {
 		return crex.Wrap(ErrCacheOperation, err)

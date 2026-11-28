@@ -1,7 +1,6 @@
 package cache
 
 import (
-	"archive/tar"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,42 +9,24 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/cruciblehq/utils-go/archive"
 )
 
-func testArchive(t *testing.T, files map[string]string) *bytes.Reader {
+func testArchive(t *testing.T, files map[string]string) []byte {
 	t.Helper()
-
-	var buf bytes.Buffer
-	zw, err := archive.Compress(&buf, archive.Zstd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw := tar.NewWriter(zw)
-
+	src := t.TempDir()
 	for name, content := range files {
-		if err := tw.WriteHeader(&tar.Header{
-			Name: name,
-			Mode: 0644,
-			Size: int64(len(content)),
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tw.Write([]byte(content)); err != nil {
+		if err := os.WriteFile(filepath.Join(src, name), []byte(content), 0644); err != nil {
 			t.Fatal(err)
 		}
 	}
-
-	if err := tw.Close(); err != nil {
+	var buf bytes.Buffer
+	if err := archive.Write(&buf, src, "", archive.Zstd); err != nil {
 		t.Fatal(err)
 	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return bytes.NewReader(buf.Bytes())
+	return buf.Bytes()
 }
 
 func testDigest(t *testing.T, data []byte) string {
@@ -56,13 +37,21 @@ func testDigest(t *testing.T, data []byte) string {
 
 func testOpen(t *testing.T) *Cache {
 	t.Helper()
-	dir := t.TempDir()
-	c, err := Open(dir)
+	c, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
 	return c
+}
+
+func testPut(t *testing.T, c *Cache, ref string, data []byte) *Entry {
+	t.Helper()
+	entry, err := c.Put(ref, bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entry
 }
 
 func TestOpen(t *testing.T) {
@@ -71,18 +60,15 @@ func TestOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	lockPath := filepath.Join(dir, lockFilename)
-	if _, err := os.Stat(lockPath); err != nil {
-		t.Fatalf("lock file not created: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, lockFilename)); err != nil {
+		t.Errorf("lock file stat = %v, want nil", err)
 	}
-
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestOpenCreatesDirectory(t *testing.T) {
+func TestOpen_CreatesDirectory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "nested", "cache")
 	c, err := Open(dir)
 	if err != nil {
@@ -91,674 +77,324 @@ func TestOpenCreatesDirectory(t *testing.T) {
 	defer c.Close()
 
 	if _, err := os.Stat(dir); err != nil {
-		t.Fatalf("cache directory not created: %v", err)
+		t.Errorf("cache directory stat = %v, want nil", err)
 	}
 }
 
-func TestCloseIdempotent(t *testing.T) {
+func TestClose_Idempotent(t *testing.T) {
 	c := testOpen(t)
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Close(); err != nil {
-		t.Fatal(err)
+		t.Errorf("second Close() = %v, want nil", err)
 	}
 }
 
-func TestPutAndGet(t *testing.T) {
+func TestPut(t *testing.T) {
 	c := testOpen(t)
+	data := testArchive(t, map[string]string{"hello.txt": "world"})
 
-	archive := testArchive(t, map[string]string{"hello.txt": "world"})
+	entry := testPut(t, c, "acme/api 1.0.0", data)
 
-	ver, err := c.Put("ns", "res", "1.0.0", archive)
-	if err != nil {
-		t.Fatal(err)
+	if entry.Digest != testDigest(t, data) {
+		t.Errorf("Digest = %q, want %q", entry.Digest, testDigest(t, data))
 	}
-
-	if ver.Namespace != "ns" || ver.Resource != "res" || ver.String != "1.0.0" {
-		t.Fatalf("unexpected version: %+v", ver)
+	if entry.Size != int64(len(data)) {
+		t.Errorf("Size = %d, want %d", entry.Size, len(data))
 	}
-	if ver.Digest == nil || !strings.HasPrefix(*ver.Digest, "sha256:") {
-		t.Fatalf("expected sha256 digest, got %v", ver.Digest)
+	if entry.Reference != "acme/api 1.0.0" {
+		t.Errorf("Reference = %q, want %q", entry.Reference, "acme/api 1.0.0")
 	}
-	if ver.Size == nil || *ver.Size == 0 {
-		t.Fatal("expected non-zero size")
-	}
-
-	got, err := c.Get("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Namespace != "ns" || got.Resource != "res" || got.String != "1.0.0" {
-		t.Fatalf("Get returned wrong version: %+v", got)
-	}
-	if *got.Digest != *ver.Digest {
-		t.Fatalf("digest mismatch: %s != %s", *got.Digest, *ver.Digest)
+	if entry.CreatedAt == 0 {
+		t.Error("CreatedAt = 0, want the time of storage")
 	}
 }
 
-func TestPutReplaces(t *testing.T) {
+func TestPut_Layout(t *testing.T) {
 	c := testOpen(t)
+	data := []byte("content")
+	digest := testDigest(t, data)
 
-	a1 := testArchive(t, map[string]string{"a.txt": "first"})
-	v1, err := c.Put("ns", "res", "1.0.0", a1)
+	testPut(t, c, "", data)
+
+	hash := digest[len("sha256:"):]
+	path := filepath.Join(c.root, archivesDir, "sha256", hash[:2], hash[2:], archiveFilename)
+	got, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("ReadFile(%q) = %v, want nil", path, err)
 	}
-
-	a2 := testArchive(t, map[string]string{"b.txt": "second"})
-	v2, err := c.Put("ns", "res", "1.0.0", a2)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if *v1.Digest == *v2.Digest {
-		t.Fatal("expected different digests after replacement")
-	}
-
-	got, err := c.Get("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if *got.Digest != *v2.Digest {
-		t.Fatal("Get should return the replacement version")
+	if !bytes.Equal(got, data) {
+		t.Errorf("stored archive = %q, want %q", got, data)
 	}
 }
 
-func TestPutInvalidatesExtraction(t *testing.T) {
+func TestGet(t *testing.T) {
 	c := testOpen(t)
+	entry := testPut(t, c, "acme/api 1.0.0", []byte("content"))
 
-	a1 := testArchive(t, map[string]string{"old.txt": "old"})
-	if _, err := c.Put("ns", "res", "1.0.0", a1); err != nil {
-		t.Fatal(err)
-	}
-
-	dir, err := c.Extract("ns", "res", "1.0.0")
+	got, err := c.Get(entry.Digest)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Get() = %v, want nil", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "old.txt")); err != nil {
-		t.Fatal("expected old.txt after first extraction")
-	}
-
-	// Replace the archive — extraction should be removed.
-	a2 := testArchive(t, map[string]string{"new.txt": "new"})
-	if _, err := c.Put("ns", "res", "1.0.0", a2); err != nil {
-		t.Fatal(err)
-	}
-
-	ok, _ := c.HasExtracted("ns", "res", "1.0.0")
-	if ok {
-		t.Fatal("expected HasExtracted=false after Put replacement")
-	}
-
-	dir2, err := c.Extract("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir2, "new.txt")); err != nil {
-		t.Fatal("expected new.txt after re-extraction")
+	if *got != *entry {
+		t.Errorf("Get() = %+v, want %+v", got, entry)
 	}
 }
 
-func TestPutWithDigestMismatchPrunes(t *testing.T) {
+func TestGet_NotFound(t *testing.T) {
 	c := testOpen(t)
-
-	archive := testArchive(t, map[string]string{"f": "data"})
-
-	_, err := c.PutWithDigest("ns", "res", "1.0.0", "sha256:bad", archive)
-	if !errors.Is(err, ErrDigestMismatch) {
-		t.Fatalf("expected ErrDigestMismatch, got %v", err)
-	}
-
-	nsDir, _ := safeJoin(c.archivesRoot(), "ns")
-	if _, err := os.Stat(nsDir); !os.IsNotExist(err) {
-		t.Fatal("expected namespace directory to be pruned after digest mismatch")
+	if _, err := c.Get(testDigest(t, []byte("absent"))); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Get() = %v, want %v", err, ErrNotFound)
 	}
 }
 
-func TestHas(t *testing.T) {
+func TestPut_SameContentTwice(t *testing.T) {
 	c := testOpen(t)
+	data := []byte("content")
 
-	ok, err := c.Has("ns", "res", "1.0.0")
+	first := testPut(t, c, "acme/api 1.0.0", data)
+	second := testPut(t, c, "acme/api 1.0.1", data)
+
+	if second.Digest != first.Digest || second.CreatedAt != first.CreatedAt {
+		t.Errorf("second Put() = %+v, want the first entry kept", second)
+	}
+	if second.Reference != "acme/api 1.0.1" {
+		t.Errorf("Reference = %q, want %q", second.Reference, "acme/api 1.0.1")
+	}
+	entries, err := c.List()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok {
-		t.Fatal("expected Has=false for missing entry")
-	}
-
-	archive := testArchive(t, map[string]string{"f": "data"})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
-	}
-
-	ok, err = c.Has("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok {
-		t.Fatal("expected Has=true after Put")
+	if len(entries) != 1 {
+		t.Errorf("List() has %d entries, want 1", len(entries))
 	}
 }
 
-func TestGetNotFound(t *testing.T) {
+func TestPut_SameContentEmptyReference(t *testing.T) {
 	c := testOpen(t)
-	_, err := c.Get("ns", "res", "1.0.0")
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
-	}
-}
+	data := []byte("content")
 
-func TestOpenArchive(t *testing.T) {
-	c := testOpen(t)
+	testPut(t, c, "acme/api 1.0.0", data)
+	second := testPut(t, c, "", data)
 
-	data := testArchive(t, map[string]string{"test": "content"})
-	raw, _ := io.ReadAll(io.NewSectionReader(data, 0, data.Size()))
-	data.Seek(0, io.SeekStart)
-
-	if _, err := c.Put("ns", "res", "1.0.0", data); err != nil {
-		t.Fatal(err)
-	}
-
-	rc, err := c.OpenArchive("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rc.Close()
-
-	got, err := io.ReadAll(rc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(got, raw) {
-		t.Fatal("archive content mismatch")
-	}
-}
-
-func TestOpenArchiveNotFound(t *testing.T) {
-	c := testOpen(t)
-	_, err := c.OpenArchive("ns", "res", "1.0.0")
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
+	if second.Reference != "acme/api 1.0.0" {
+		t.Errorf("Reference = %q, want %q", second.Reference, "acme/api 1.0.0")
 	}
 }
 
 func TestPutWithDigest(t *testing.T) {
 	c := testOpen(t)
+	data := []byte("content")
 
-	data := testArchive(t, map[string]string{"f": "data"})
-	raw, _ := io.ReadAll(io.NewSectionReader(data, 0, data.Size()))
-	data.Seek(0, io.SeekStart)
-
-	expected := testDigest(t, raw)
-
-	ver, err := c.PutWithDigest("ns", "res", "1.0.0", expected, data)
+	entry, err := c.PutWithDigest("acme/api 1.0.0", testDigest(t, data), bytes.NewReader(data))
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("PutWithDigest() = %v, want nil", err)
 	}
-	if *ver.Digest != expected {
-		t.Fatalf("digest mismatch: %s != %s", *ver.Digest, expected)
+	if entry.Digest != testDigest(t, data) {
+		t.Errorf("Digest = %q, want %q", entry.Digest, testDigest(t, data))
 	}
 }
 
-func TestPutWithDigestMismatch(t *testing.T) {
+func TestPutWithDigest_Mismatch(t *testing.T) {
 	c := testOpen(t)
+	data := []byte("content")
 
-	archive := testArchive(t, map[string]string{"f": "data"})
-
-	_, err := c.PutWithDigest("ns", "res", "1.0.0", "sha256:bad", archive)
+	_, err := c.PutWithDigest("acme/api 1.0.0", testDigest(t, []byte("other")), bytes.NewReader(data))
 	if !errors.Is(err, ErrDigestMismatch) {
-		t.Fatalf("expected ErrDigestMismatch, got %v", err)
+		t.Fatalf("PutWithDigest() = %v, want %v", err, ErrDigestMismatch)
 	}
-
-	ok, _ := c.Has("ns", "res", "1.0.0")
-	if ok {
-		t.Fatal("entry should have been removed after digest mismatch")
+	if has, _ := c.Has(testDigest(t, data)); has {
+		t.Error("Has() = true after a mismatch, want false")
 	}
-}
-
-func TestDelete(t *testing.T) {
-	c := testOpen(t)
-
-	archive := testArchive(t, map[string]string{"f": "data"})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := c.Delete("ns", "res", "1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-
-	ok, _ := c.Has("ns", "res", "1.0.0")
-	if ok {
-		t.Fatal("entry should be gone after Delete")
-	}
-}
-
-func TestDeleteIdempotent(t *testing.T) {
-	c := testOpen(t)
-	if err := c.Delete("ns", "res", "1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestDeletePrunesEmptyDirs(t *testing.T) {
-	c := testOpen(t)
-
-	archive := testArchive(t, map[string]string{"f": "data"})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := c.Delete("ns", "res", "1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-
-	nsDir, _ := safeJoin(c.archivesRoot(), "ns")
-	if _, err := os.Stat(nsDir); !os.IsNotExist(err) {
-		t.Fatal("expected namespace directory to be pruned")
-	}
-}
-
-func TestDeleteRemovesExtracted(t *testing.T) {
-	c := testOpen(t)
-
-	archive := testArchive(t, map[string]string{"hello.txt": "world"})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
-	}
-
-	dir, err := c.Extract("ns", "res", "1.0.0")
+	entries, err := os.ReadDir(filepath.Join(c.root, archivesDir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(dir); err != nil {
-		t.Fatalf("extracted dir should exist: %v", err)
-	}
-
-	if err := c.Delete("ns", "res", "1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatal("extracted directory should be removed by Delete")
+	if len(entries) != 0 {
+		t.Errorf("archives directory has %d entries after a mismatch, want 0", len(entries))
 	}
 }
 
-func TestList(t *testing.T) {
+func TestPutWithDigest_InvalidDigest(t *testing.T) {
 	c := testOpen(t)
-
-	entries := []struct{ ns, res, ver string }{
-		{"ns1", "res1", "1.0.0"},
-		{"ns1", "res2", "2.0.0"},
-		{"ns2", "res1", "0.1.0"},
-	}
-	for _, e := range entries {
-		a := testArchive(t, map[string]string{"f": e.ver})
-		if _, err := c.Put(e.ns, e.res, e.ver, a); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	versions, err := c.List()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(versions) != 3 {
-		t.Fatalf("expected 3 versions, got %d", len(versions))
+	if _, err := c.PutWithDigest("", "sha256:../../x", bytes.NewReader([]byte("content"))); !errors.Is(err, ErrInvalidDigest) {
+		t.Errorf("PutWithDigest() = %v, want %v", err, ErrInvalidDigest)
 	}
 }
 
-func TestListEmpty(t *testing.T) {
+func TestHas(t *testing.T) {
 	c := testOpen(t)
-	versions, err := c.List()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if versions != nil {
-		t.Fatalf("expected nil for empty cache, got %v", versions)
+	entry := testPut(t, c, "", []byte("content"))
+
+	has, err := c.Has(entry.Digest)
+	if err != nil || !has {
+		t.Errorf("Has() = %v, %v, want true, nil", has, err)
 	}
 }
 
-func TestClear(t *testing.T) {
+func TestHas_Absent(t *testing.T) {
 	c := testOpen(t)
 
-	a := testArchive(t, map[string]string{"f": "data"})
-	if _, err := c.Put("ns", "res", "1.0.0", a); err != nil {
-		t.Fatal(err)
+	has, err := c.Has(testDigest(t, []byte("absent")))
+	if err != nil || has {
+		t.Errorf("Has() = %v, %v, want false, nil", has, err)
 	}
+}
 
-	// Also extract so we can verify Clear removes both trees.
-	if _, err := c.Extract("ns", "res", "1.0.0"); err != nil {
-		t.Fatal(err)
+func TestOpenArchive(t *testing.T) {
+	c := testOpen(t)
+	data := []byte("content")
+	entry := testPut(t, c, "", data)
+
+	rc, err := c.OpenArchive(entry.Digest)
+	if err != nil {
+		t.Fatalf("OpenArchive() = %v, want nil", err)
 	}
-
-	if err := c.Clear(); err != nil {
-		t.Fatal(err)
-	}
-
-	versions, err := c.List()
+	got, err := io.ReadAll(rc)
+	rc.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if versions != nil {
-		t.Fatal("expected empty cache after Clear")
+	if !bytes.Equal(got, data) {
+		t.Errorf("archive = %q, want %q", got, data)
 	}
+}
 
-	if _, err := os.Stat(c.archivesRoot()); !os.IsNotExist(err) {
-		t.Fatal("archives directory should not exist after Clear")
-	}
-	if _, err := os.Stat(c.extractedRoot()); !os.IsNotExist(err) {
-		t.Fatal("extracted directory should not exist after Clear")
+func TestOpenArchive_NotFound(t *testing.T) {
+	c := testOpen(t)
+	if _, err := c.OpenArchive(testDigest(t, []byte("absent"))); !errors.Is(err, ErrNotFound) {
+		t.Errorf("OpenArchive() = %v, want %v", err, ErrNotFound)
 	}
 }
 
 func TestExtract(t *testing.T) {
 	c := testOpen(t)
+	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
 
-	archive := testArchive(t, map[string]string{
-		"hello.txt":      "world",
-		"sub/nested.txt": "nested content",
-	})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
+	dir, err := c.Extract(entry.Digest)
+	if err != nil {
+		t.Fatalf("Extract() = %v, want nil", err)
 	}
-
-	dir, err := c.Extract("ns", "res", "1.0.0")
+	got, err := os.ReadFile(filepath.Join(dir, "hello.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	content, err := os.ReadFile(filepath.Join(dir, "hello.txt"))
-	if err != nil {
-		t.Fatalf("expected hello.txt in extracted dir: %v", err)
-	}
-	if string(content) != "world" {
-		t.Fatalf("unexpected content: %q", content)
-	}
-
-	nested, err := os.ReadFile(filepath.Join(dir, "sub", "nested.txt"))
-	if err != nil {
-		t.Fatalf("expected sub/nested.txt in extracted dir: %v", err)
-	}
-	if string(nested) != "nested content" {
-		t.Fatalf("unexpected nested content: %q", nested)
-	}
-
-	if !strings.Contains(dir, extractedDir) {
-		t.Fatalf("expected extracted path to contain %q, got %q", extractedDir, dir)
+	if string(got) != "world" {
+		t.Errorf("hello.txt = %q, want %q", got, "world")
 	}
 }
 
-func TestExtractIdempotent(t *testing.T) {
+func TestExtract_Once(t *testing.T) {
 	c := testOpen(t)
+	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
 
-	archive := testArchive(t, map[string]string{"f.txt": "data"})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
-	}
-
-	dir1, err := c.Extract("ns", "res", "1.0.0")
+	first, err := c.Extract(entry.Digest)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	dir2, err := c.Extract("ns", "res", "1.0.0")
-	if err != nil {
+	marker := filepath.Join(first, "marker")
+	if err := os.WriteFile(marker, nil, 0644); err != nil {
 		t.Fatal(err)
 	}
 
-	if dir1 != dir2 {
-		t.Fatalf("Extract should return same path: %q != %q", dir1, dir2)
+	second, err := c.Extract(entry.Digest)
+	if err != nil {
+		t.Fatalf("second Extract() = %v, want nil", err)
+	}
+	if second != first {
+		t.Errorf("second Extract() = %q, want %q", second, first)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Errorf("marker stat = %v, want nil since the archive is extracted only once", err)
 	}
 }
 
-func TestExtractNotFound(t *testing.T) {
+func TestExtract_NotFound(t *testing.T) {
 	c := testOpen(t)
-	_, err := c.Extract("ns", "res", "1.0.0")
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
+	if _, err := c.Extract(testDigest(t, []byte("absent"))); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Extract() = %v, want %v", err, ErrNotFound)
 	}
 }
 
-func TestHasExtracted(t *testing.T) {
+func TestDelete(t *testing.T) {
 	c := testOpen(t)
-
-	ok, err := c.HasExtracted("ns", "res", "1.0.0")
+	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
+	dir, err := c.Extract(entry.Digest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok {
-		t.Fatal("expected HasExtracted=false before extraction")
-	}
 
-	archive := testArchive(t, map[string]string{"f": "data"})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
+	if err := c.Delete(entry.Digest); err != nil {
+		t.Fatalf("Delete() = %v, want nil", err)
 	}
-
-	// Still false — Put does not extract.
-	ok, err = c.HasExtracted("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
+	if has, _ := c.Has(entry.Digest); has {
+		t.Error("Has() = true after Delete, want false")
 	}
-	if ok {
-		t.Fatal("expected HasExtracted=false before Extract call")
-	}
-
-	if _, err := c.Extract("ns", "res", "1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-
-	ok, err = c.HasExtracted("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !ok {
-		t.Fatal("expected HasExtracted=true after Extract")
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("extracted directory stat = %v, want not exist", err)
 	}
 }
 
-func TestExtractedInParallelTree(t *testing.T) {
+func TestDelete_Idempotent(t *testing.T) {
 	c := testOpen(t)
-
-	archive := testArchive(t, map[string]string{"f": "data"})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
-	}
-
-	dir, err := c.Extract("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if strings.Contains(dir, archivesDir) {
-		t.Fatalf("extracted path should not be under %q: %s", archivesDir, dir)
-	}
-	if !strings.Contains(dir, extractedDir) {
-		t.Fatalf("extracted path should be under %q: %s", extractedDir, dir)
+	if err := c.Delete(testDigest(t, []byte("absent"))); err != nil {
+		t.Errorf("Delete() = %v, want nil", err)
 	}
 }
 
-func TestDirectoryLayout(t *testing.T) {
+func TestList(t *testing.T) {
 	c := testOpen(t)
+	a := testPut(t, c, "acme/a 1.0.0", []byte("a"))
+	b := testPut(t, c, "acme/b 1.0.0", []byte("b"))
 
-	archive := testArchive(t, map[string]string{"f": "data"})
-	if _, err := c.Put("ns", "res", "1.0.0", archive); err != nil {
-		t.Fatal(err)
-	}
-
-	metPath, err := c.metaPath("ns", "res", "1.0.0")
+	entries, err := c.List()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("List() = %v, want nil", err)
 	}
-	if _, err := os.Stat(metPath); err != nil {
-		t.Fatalf("meta.json should exist: %v", err)
+	if len(entries) != 2 {
+		t.Fatalf("List() has %d entries, want 2", len(entries))
 	}
-
-	archPath, err := c.archivePath("ns", "res", "1.0.0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(archPath); err != nil {
-		t.Fatalf("archive.tar.zst should exist: %v", err)
-	}
-
-	vDir, _ := c.versionDir("ns", "res", "1.0.0")
-	expected := filepath.Join(c.root, archivesDir, "ns", "res", "1.0.0")
-	if vDir != expected {
-		t.Fatalf("unexpected versionDir: %s", vDir)
-	}
-
-	eDir, _ := c.extractedVersionDir("ns", "res", "1.0.0")
-	expectedExtracted := filepath.Join(c.root, extractedDir, "ns", "res", "1.0.0")
-	if eDir != expectedExtracted {
-		t.Fatalf("unexpected extractedVersionDir: %s", eDir)
-	}
-}
-
-func TestMultipleNamespacesAndResources(t *testing.T) {
-	c := testOpen(t)
-
-	entries := []struct{ ns, res, ver string }{
-		{"alpha", "widget", "1.0.0"},
-		{"alpha", "widget", "2.0.0"},
-		{"alpha", "service", "1.0.0"},
-		{"beta", "widget", "1.0.0"},
-	}
-
+	found := map[string]bool{}
 	for _, e := range entries {
-		a := testArchive(t, map[string]string{"id": fmt.Sprintf("%s/%s@%s", e.ns, e.res, e.ver)})
-		if _, err := c.Put(e.ns, e.res, e.ver, a); err != nil {
-			t.Fatal(err)
-		}
+		found[e.Digest] = true
 	}
-
-	versions, err := c.List()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(versions) != 4 {
-		t.Fatalf("expected 4 versions, got %d", len(versions))
-	}
-
-	if err := c.Delete("alpha", "widget", "1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-
-	versions, err = c.List()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(versions) != 3 {
-		t.Fatalf("expected 3 versions after Delete, got %d", len(versions))
-	}
-
-	// The resource dir should still exist (widget 2.0.0 remains).
-	rDir, _ := safeJoin(c.archivesRoot(), "alpha", "widget")
-	if _, err := os.Stat(rDir); err != nil {
-		t.Fatal("resource dir should still exist for remaining version")
+	if !found[a.Digest] || !found[b.Digest] {
+		t.Errorf("List() = %+v, want %q and %q", entries, a.Digest, b.Digest)
 	}
 }
 
-func TestDeletePrunesOnlyEmptyDirs(t *testing.T) {
+func TestList_Empty(t *testing.T) {
 	c := testOpen(t)
-
-	for _, ver := range []string{"1.0.0", "2.0.0"} {
-		a := testArchive(t, map[string]string{"f": ver})
-		if _, err := c.Put("ns", "res", ver, a); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if err := c.Delete("ns", "res", "1.0.0"); err != nil {
-		t.Fatal(err)
-	}
-
-	// Resource dir should still exist because 2.0.0 remains.
-	rDir, _ := safeJoin(c.archivesRoot(), "ns", "res")
-	if _, err := os.Stat(rDir); err != nil {
-		t.Fatal("resource dir should not be pruned while versions remain")
-	}
-
-	if err := c.Delete("ns", "res", "2.0.0"); err != nil {
-		t.Fatal(err)
-	}
-
-	nsDir, _ := safeJoin(c.archivesRoot(), "ns")
-	if _, err := os.Stat(nsDir); !os.IsNotExist(err) {
-		t.Fatal("namespace dir should be pruned when empty")
+	entries, err := c.List()
+	if err != nil || len(entries) != 0 {
+		t.Errorf("List() = %v, %v, want no entries, nil", entries, err)
 	}
 }
 
-func TestValidatePathComponent(t *testing.T) {
-	cases := []struct {
-		name    string
-		input   string
-		wantErr bool
-	}{
-		{"valid", "my-resource", false},
-		{"valid with dots", "1.0.0", false},
-		{"empty", "", true},
-		{"dot", ".", true},
-		{"dotdot", "..", true},
-		{"slash", "ns/evil", true},
-		{"backslash", "res\\evil", true},
-		{"path traversal", "../../etc", true},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := validatePathComponent(tc.input)
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("validatePathComponent(%q) error = %v, wantErr = %v",
-					tc.input, err, tc.wantErr)
-			}
-		})
-	}
-}
-
-func TestValidationRejectsBeforeLock(t *testing.T) {
+func TestClear(t *testing.T) {
 	c := testOpen(t)
-
-	_, err := c.Has("", "res", "1.0.0")
-	if err == nil {
-		t.Fatal("expected validation error for empty namespace")
+	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
+	if _, err := c.Extract(entry.Digest); err != nil {
+		t.Fatal(err)
 	}
 
-	_, err = c.Get("ns", "..", "1.0.0")
-	if err == nil {
-		t.Fatal("expected validation error for dotdot resource")
+	if err := c.Clear(); err != nil {
+		t.Fatalf("Clear() = %v, want nil", err)
 	}
-
-	_, err = c.OpenArchive("ns/bad", "res", "1.0.0")
-	if err == nil {
-		t.Fatal("expected validation error for slash in namespace")
+	if has, _ := c.Has(entry.Digest); has {
+		t.Error("Has() = true after Clear, want false")
 	}
-
-	_, err = c.HasExtracted("ns", "res", "")
-	if err == nil {
-		t.Fatal("expected validation error for empty version")
+	if _, err := os.Stat(filepath.Join(c.root, extractedDir)); !os.IsNotExist(err) {
+		t.Errorf("extracted tree stat = %v, want not exist", err)
 	}
+}
 
-	_, err = c.Extract(".", "res", "1.0.0")
-	if err == nil {
-		t.Fatal("expected validation error for dot namespace")
-	}
-
-	_, err = c.Put("ns", "res\\bad", "1.0.0", strings.NewReader("data"))
-	if err == nil {
-		t.Fatal("expected validation error for backslash in resource")
-	}
-
-	_, err = c.PutWithDigest("..", "res", "1.0.0", "sha256:abc", strings.NewReader("data"))
-	if err == nil {
-		t.Fatal("expected validation error for dotdot namespace")
-	}
-
-	err = c.Delete("ns", "res", "../../etc")
-	if err == nil {
-		t.Fatal("expected validation error for path traversal in version")
+func TestInvalidDigest(t *testing.T) {
+	c := testOpen(t)
+	for _, digest := range []string{"", "sha256", "sha256:", ":abc", "sha256:../../x", "SHA256:AB", "sha256:ABC", "sha256:zz", "sha256:ab", " sha256:abc", "sha-256:abc", "sha256:ab/cd"} {
+		if _, err := c.Has(digest); !errors.Is(err, ErrInvalidDigest) {
+			t.Errorf("Has(%q) = %v, want %v", digest, err, ErrInvalidDigest)
+		}
 	}
 }

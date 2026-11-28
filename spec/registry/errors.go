@@ -34,6 +34,8 @@ var (
 	ErrCacheOperation      = crex.New("cache operation failed")
 	ErrMissingOption       = crex.New("missing required option")
 	ErrMissingRegistry     = crex.New("registry is required")
+	ErrLocalResource       = crex.New("local resources are refused")
+	ErrMissingClient       = crex.New("registry client is required")
 	ErrMissingNamespace    = crex.New("default namespace is required")
 	ErrMissingCache        = crex.New("cache directory is required")
 	ErrFileSystemOperation = crex.New("file system operation failed")

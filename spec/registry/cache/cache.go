@@ -2,36 +2,57 @@ package cache
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"sync"
+	"time"
 
+	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/utils-go/archive"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
 )
 
 const (
-	lockFilename    = "cache.lock"      // The lock filename within the cache directory.
-	archivesDir     = "archives"        // The archives subdirectory within the cache directory.
-	extractedDir    = "extracted"       // The extracted subdirectory within the cache directory.
-	metaFilename    = "meta.json"       // Metadata filename within each version directory.
-	archiveFilename = "archive.tar.zst" // Archive filename within each version directory.
+	lockFilename    = "cache.lock"      // Lock file within the cache root.
+	archivesDir     = "archives"        // Tree of stored archives within the cache root.
+	extractedDir    = "extracted"       // Tree of extracted archives within the cache root.
+	metaFilename    = "meta.json"       // Metadata file within each entry directory.
+	archiveFilename = "archive.tar.zst" // Archive file within each entry directory.
+
+	// Fewest characters in a digest hash, so the hash splits into a two
+	// character directory and the rest.
+	minHashLength = 3
 )
 
-// Local cache, safe to use from many goroutines and processes.
+const (
+	descCannotReadCache  = "cannot read cache"
+	descCannotWriteCache = "cannot write to cache"
+	recoveryClearCache   = "Clear the cache and try again."
+	recoveryFreeSpace    = "Free up disk space, then try again."
+)
+
+var (
+	algorithmPattern = regexp.MustCompile(`^[a-z0-9]+$`)                                 // Digest algorithm: lowercase letters and digits.
+	hashPattern      = regexp.MustCompile(fmt.Sprintf(`^[0-9a-f]{%d,}$`, minHashLength)) // Digest hash: lowercase hex.
+)
+
+// Local cache of package archives, keyed by digest.
 //
-// Stores cached artifacts as files organized into <namespace>/<resource>/<version>
-// directories. Operations are protected by a mutex within the process and by a
-// file lock across processes. The cache must be closed when no longer needed to
+// Each archive is stored under its digest, so identical content is stored
+// once. Operations are protected by a mutex within the process and by a file
+// lock across processes. The cache must be closed when no longer needed to
 // release the file lock.
 type Cache struct {
-	root string       // Cache root directory
-	lock *os.File     // File lock handle
-	mu   sync.RWMutex // Mutex for in-process synchronization
+	root string       // Cache root directory.
+	lock *os.File     // File lock handle.
+	mu   sync.RWMutex // Mutex for synchronization within the process.
 }
 
 // Opens the cache at root, creating it if necessary.
@@ -88,44 +109,44 @@ func (c *Cache) Close() error {
 	return nil
 }
 
-// Whether an entry exists in the cache.
-func (c *Cache) Has(namespace, resource, version string) (bool, error) {
-	meta, err := c.metaPath(namespace, resource, version)
+// Whether the cache holds the archive with digest.
+func (c *Cache) Has(digest string) (bool, error) {
+	dir, _, err := c.entryPaths(digest)
 	if err != nil {
 		return false, err
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return file.PathExists(meta)
+	return file.PathExists(filepath.Join(dir, metaFilename))
 }
 
-// Retrieves version metadata from the cache.
+// Returns the entry of the archive with digest.
 //
-// Returns [ErrNotFound] if no entry exists.
-func (c *Cache) Get(namespace, resource, version string) (*Version, error) {
-	meta, err := c.metaPath(namespace, resource, version)
+// Returns [ErrNotFound] if the cache does not hold it.
+func (c *Cache) Get(digest string) (*Entry, error) {
+	dir, _, err := c.entryPaths(digest)
 	if err != nil {
 		return nil, err
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return readMeta(meta)
+	return readMeta(filepath.Join(dir, metaFilename))
 }
 
-// Returns a reader for a cached archive.
+// Returns a reader for the archive with digest.
 //
 // The caller is responsible for closing the returned reader. The cache's read
 // lock is held until the reader is closed, preventing concurrent writes from
-// modifying the archive during the read. Returns [ErrNotFound] if no archive
-// exists for the given namespace/resource/version.
-func (c *Cache) OpenArchive(namespace, resource, version string) (io.ReadCloser, error) {
-	path, err := c.archivePath(namespace, resource, version)
+// modifying the archive during the read. Returns [ErrNotFound] if the cache
+// does not hold the archive.
+func (c *Cache) OpenArchive(digest string) (io.ReadCloser, error) {
+	dir, _, err := c.entryPaths(digest)
 	if err != nil {
 		return nil, err
 	}
 	c.mu.RLock()
 
-	f, err := openFile(path)
+	f, err := openFile(filepath.Join(dir, archiveFilename))
 	if err != nil {
 		c.mu.RUnlock()
 		return nil, err
@@ -133,236 +154,139 @@ func (c *Cache) OpenArchive(namespace, resource, version string) (io.ReadCloser,
 	return &lockedReadCloser{file: f, unlock: c.mu.RUnlock}, nil
 }
 
-// Whether an entry has been extracted.
-func (c *Cache) HasExtracted(namespace, resource, version string) (bool, error) {
-	dir, err := c.extractedVersionDir(namespace, resource, version)
+// Returns the directory holding the extracted contents of the archive with
+// digest.
+//
+// The archive is extracted on the first call, atomically, and later calls
+// return the same directory. The archive is assumed to be a tar archive
+// compressed with Zstandard (tar.zst). Returns [ErrNotFound] if the cache does
+// not hold the archive.
+func (c *Cache) Extract(digest string) (string, error) {
+	dir, dest, err := c.entryPaths(digest)
 	if err != nil {
-		return false, err
+		return "", err
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	exists, err := file.PathExists(dest)
+	if err != nil {
+		return "", crex.SystemError(descCannotReadCache, "failed to check the extracted cache entry").
+			Recovery(recoveryClearCache).
+			Cause(err).
+			Err()
+	}
+	if exists {
+		return dest, nil
+	}
+
+	f, err := openFile(filepath.Join(dir, archiveFilename))
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	if err := archive.Extract(f, dest, archive.Zstd); err != nil {
+		return "", crex.SystemError("cannot extract cache entry", "failed to extract the cached archive").
+			Recovery("The cache may be corrupt. Clear the cache and try again.").
+			Cause(err).
+			Err()
+	}
+	return dest, nil
+}
+
+// Stores archive under its digest, computed while writing.
+//
+// ref is the reference the archive is stored for, and may be empty. When the
+// cache already holds the digest, the stored archive is kept, since its
+// content is identical, and its reference becomes ref when ref is not empty.
+func (c *Cache) Put(ref string, archive io.Reader) (*Entry, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.put(ref, "", archive)
+}
+
+// Stores archive like [Cache.Put], and checks that its digest is
+// expectedDigest.
+//
+// Returns an error wrapping [ErrDigestMismatch] when the digests differ, and
+// then nothing is kept.
+func (c *Cache) PutWithDigest(ref, expectedDigest string, archive io.Reader) (*Entry, error) {
+	if _, err := digestPath(expectedDigest); err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.put(ref, expectedDigest, archive)
+}
+
+// Removes the archive with digest, its metadata, and its extracted contents.
+//
+// Deleting a digest the cache does not hold is not an error. Returns an error
+// wrapping [ErrInvalidDigest] when digest is not valid. Directories left empty
+// are removed on a best effort basis.
+func (c *Cache) Delete(digest string) error {
+	dir, extracted, err := c.entryPaths(digest)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	err = errors.Join(
+		os.RemoveAll(dir),
+		os.RemoveAll(extracted),
+	)
+	if err != nil {
+		err = crex.SystemError("cannot remove cache entry", "failed to delete cached files").
+			Recoveryf("Make sure you can modify %s, then try again.", c.root).
+			Cause(err).
+			Err()
+	}
+
+	// Best effort removal of the directories left empty.
+	for _, pair := range [][2]string{
+		{filepath.Dir(dir), c.archivesRoot()},
+		{filepath.Dir(extracted), c.extractedRoot()},
+	} {
+		if pErr := file.RemoveEmptyParents(pair[0], pair[1]); pErr != nil {
+			slog.Error("failed to prune empty directory", "dir", pair[0], "error", pErr)
+		}
+	}
+
+	return err
+}
+
+// Returns the entries of all stored archives.
+//
+// Entries whose metadata cannot be read are logged and skipped.
+func (c *Cache) List() ([]*Entry, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return file.PathExists(dir)
-}
 
-// Returns the path to the extracted contents of a cached archive.
-//
-// If the archive has already been extracted, the existing path is returned.
-// Otherwise, the archive is extracted atomically into the extracted tree.
-// The archive is assumed to be a tar archive compressed with Zstandard
-// (tar.zst).
-func (c *Cache) Extract(namespace, resource, version string) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.extract(namespace, resource, version)
-}
-
-// Stores an entry in the cache.
-//
-// Creates the directory structure and writes the archive and metadata. If an
-// entry already exists for the same namespace/resource/version, it is removed
-// first (including any extracted contents).
-func (c *Cache) Put(namespace, resource, version string, archive io.Reader) (*Version, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.put(namespace, resource, version, archive)
-}
-
-// Stores an entry in the cache, verifying the digest.
-//
-// Like [Cache.Put], but verifies that the archive's computed digest matches
-// expectedDigest. Returns [ErrDigestMismatch] if they don't match; the
-// partially stored entry is removed before returning.
-func (c *Cache) PutWithDigest(namespace, resource, version, expectedDigest string, archive io.Reader) (*Version, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	ver, err := c.put(namespace, resource, version, archive)
+	root := c.archivesRoot()
+	metas, err := fs.Glob(os.DirFS(root), path.Join("*", "*", "*", metaFilename))
 	if err != nil {
 		return nil, err
 	}
 
-	if *ver.Digest != expectedDigest {
-		if err := c.removeVersion(namespace, resource, version); err != nil {
-			slog.Error("failed to clean up after digest mismatch", "error", err)
+	var entries []*Entry
+	for _, m := range metas {
+		entry, err := readMeta(filepath.Join(root, filepath.FromSlash(m)))
+		if err != nil {
+			slog.Error("failed to read cache metadata", "path", m, "error", err)
+			continue
 		}
-		return nil, ErrDigestMismatch
+		entries = append(entries, entry)
 	}
-
-	return ver, nil
-}
-
-// Removes an entry from the cache, including any extracted contents.
-//
-// Returns nil if the entry doesn't exist (idempotent).
-func (c *Cache) Delete(namespace, resource, version string) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.removeVersion(namespace, resource, version)
-}
-
-// Returns all versions across all namespaces and resources.
-func (c *Cache) List() ([]*Version, error) {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.list()
+	return entries, nil
 }
 
 // Removes all entries from the cache, including extracted contents.
 func (c *Cache) Clear() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.clear()
-}
 
-// Returns the archives root directory path.
-func (c *Cache) archivesRoot() string {
-	return filepath.Join(c.root, archivesDir)
-}
-
-// Returns the extracted root directory path.
-func (c *Cache) extractedRoot() string {
-	return filepath.Join(c.root, extractedDir)
-}
-
-// Returns the archives/<namespace>/<resource>/<version> directory path.
-func (c *Cache) versionDir(namespace, resource, version string) (string, error) {
-	return safeJoin(c.archivesRoot(), namespace, resource, version)
-}
-
-// Returns the extracted/<namespace>/<resource>/<version> directory path.
-func (c *Cache) extractedVersionDir(namespace, resource, version string) (string, error) {
-	return safeJoin(c.extractedRoot(), namespace, resource, version)
-}
-
-// Returns the path to the metadata file for a version.
-func (c *Cache) metaPath(namespace, resource, version string) (string, error) {
-	dir, err := c.versionDir(namespace, resource, version)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, metaFilename), nil
-}
-
-// Returns the path to the archive file for a version.
-func (c *Cache) archivePath(namespace, resource, version string) (string, error) {
-	dir, err := c.versionDir(namespace, resource, version)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, archiveFilename), nil
-}
-
-// Opens the archive file for a version.
-//
-// Returns [ErrNotFound] if the entry doesn't exist or has no archive.
-func (c *Cache) openArchiveFile(namespace, resource, version string) (*os.File, error) {
-	path, err := c.archivePath(namespace, resource, version)
-	if err != nil {
-		return nil, err
-	}
-	return openFile(path)
-}
-
-// Extracts a cached archive into the extracted tree and returns the directory
-// path.
-//
-// If the archive has already been extracted, the existing directory is returned
-// immediately without re-extracting.
-func (c *Cache) extract(namespace, resource, version string) (string, error) {
-	dir, err := c.extractedVersionDir(namespace, resource, version)
-	if err != nil {
-		return "", err
-	}
-
-	// Already extracted.
-	exists, err := file.PathExists(dir)
-	if err != nil {
-		return "", crex.SystemError("cannot read cache", "failed to check the extracted cache entry").
-			Recovery("Clear the cache and try again.").
-			Cause(err).
-			Err()
-	}
-	if exists {
-		return dir, nil
-	}
-
-	// Open the cached archive.
-	f, err := c.openArchiveFile(namespace, resource, version)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	if err := archive.Extract(f, dir, archive.Zstd); err != nil {
-		return "", crex.SystemError("cannot extract cache entry", "failed to extract the cached archive").
-			Recovery("The cache may be corrupt. Clear the cache and try again.").
-			Cause(err).
-			Err()
-	}
-
-	return dir, nil
-}
-
-// Removes any existing entry and writes a new one.
-func (c *Cache) put(namespace, resource, version string, archive io.Reader) (*Version, error) {
-	if err := c.removeVersion(namespace, resource, version); err != nil {
-		return nil, err
-	}
-	return c.writeEntry(namespace, resource, version, archive)
-}
-
-// Returns all cached versions by walking the archives tree.
-func (c *Cache) list() ([]*Version, error) {
-	root := c.archivesRoot()
-
-	namespaces, err := file.ListSubdirs(root)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, crex.SystemError("cannot list cache", "failed to read the cache directory").
-			Recovery("Clear the cache and try again.").
-			Cause(err).
-			Err()
-	}
-
-	var versions []*Version
-	for _, ns := range namespaces {
-		versions = append(versions, listNamespace(root, ns)...)
-	}
-	return versions, nil
-}
-
-// Returns all versions within a single namespace directory.
-func listNamespace(root, ns string) []*Version {
-	resources, err := file.ListSubdirs(filepath.Join(root, ns))
-	if err != nil {
-		slog.Error("failed to list resources", "namespace", ns, "error", err)
-		return nil
-	}
-
-	var versions []*Version
-	for _, res := range resources {
-		versionDirs, err := file.ListSubdirs(filepath.Join(root, ns, res))
-		if err != nil {
-			slog.Error("failed to list versions", "namespace", ns, "resource", res, "error", err)
-			continue
-		}
-		for _, ver := range versionDirs {
-			metPath := filepath.Join(root, ns, res, ver, metaFilename)
-			v, err := readMeta(metPath)
-			if err != nil {
-				slog.Error("failed to read metadata", "namespace", ns, "resource", res, "version", ver, "error", err)
-				continue
-			}
-			versions = append(versions, v)
-		}
-	}
-	return versions
-}
-
-// Removes both the archives and extracted trees.
-func (c *Cache) clear() error {
 	if err := errors.Join(
 		os.RemoveAll(c.archivesRoot()),
 		os.RemoveAll(c.extractedRoot()),
@@ -375,89 +299,109 @@ func (c *Cache) clear() error {
 	return nil
 }
 
-// Creates the directory structure, writes the archive, and stores metadata.
-func (c *Cache) writeEntry(namespace, resource, version string, r io.Reader) (*Version, error) {
-	dir, err := c.versionDir(namespace, resource, version)
+// Returns the archives root directory path.
+func (c *Cache) archivesRoot() string {
+	return filepath.Join(c.root, archivesDir)
+}
+
+// Returns the extracted root directory path.
+func (c *Cache) extractedRoot() string {
+	return filepath.Join(c.root, extractedDir)
+}
+
+// Returns the directory that stores the archive with digest, and the
+// directory it is extracted into.
+//
+// Returns an error wrapping [ErrInvalidDigest] when digest is not safe to use
+// in a path, as [digestPath] checks.
+func (c *Cache) entryPaths(digest string) (string, string, error) {
+	rel, err := digestPath(digest)
+	if err != nil {
+		return "", "", err
+	}
+	return filepath.Join(c.archivesRoot(), rel), filepath.Join(c.extractedRoot(), rel), nil
+}
+
+// Stores archive under its digest and records ref.
+//
+// When expectedDigest is not empty and the archive has another digest,
+// nothing is kept. The caller holds the write lock.
+func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
+	root := c.archivesRoot()
+	if err := os.MkdirAll(root, file.DefaultDirMode); err != nil {
+		return nil, crex.SystemError(descCannotWriteCache, "failed to create the archives directory").
+			Recoveryf("Make sure you have write access to %s, then try again.", root).
+			Cause(err).
+			Err()
+	}
+
+	staged, digest, size, err := stageArchive(r, root)
+	if err != nil {
+		return nil, crex.SystemError(descCannotWriteCache, "failed to write the cached archive").
+			Recovery(recoveryFreeSpace).
+			Cause(err).
+			Err()
+	}
+	defer staged.Abort()
+
+	if expectedDigest != "" && digest != expectedDigest {
+		return nil, crex.Newf(ErrDigestMismatch, "archive has digest %q where %q is expected", digest, expectedDigest)
+	}
+
+	dir, _, err := c.entryPaths(digest)
 	if err != nil {
 		return nil, err
 	}
+	metaPath := filepath.Join(dir, metaFilename)
+
+	existing, err := readMeta(metaPath)
+	if err == nil {
+		if ref == "" || ref == existing.Reference {
+			return existing, nil
+		}
+		existing.Reference = ref
+		if err := writeMeta(metaPath, existing); err != nil {
+			return nil, err
+		}
+		return existing, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+
 	if err := os.MkdirAll(dir, file.DefaultDirMode); err != nil {
-		return nil, crex.SystemError("cannot write to cache", "failed to create the cache entry directory").
+		return nil, crex.SystemError(descCannotWriteCache, "failed to create the cache entry directory").
 			Recoveryf("Make sure you have write access to %s and enough free disk space, then try again.", dir).
 			Cause(err).
 			Err()
 	}
-
-	archPath := filepath.Join(dir, archiveFilename)
-	digest, size, err := writeArchive(r, archPath)
-	if err != nil {
-		return nil, crex.SystemError("cannot write to cache", "failed to write the cached archive").
-			Recovery("Free up disk space, then try again.").
+	if err := staged.Commit(filepath.Join(dir, archiveFilename)); err != nil {
+		return nil, crex.SystemError(descCannotWriteCache, "failed to write the cached archive").
+			Recovery(recoveryFreeSpace).
 			Cause(err).
 			Err()
 	}
 
-	metPath := filepath.Join(dir, metaFilename)
-	return writeMeta(metPath, namespace, resource, version, digest, size)
+	entry := &Entry{Digest: digest, Size: size, Reference: ref, CreatedAt: time.Now().Unix()}
+	if err := writeMeta(metaPath, entry); err != nil {
+		return nil, err
+	}
+	return entry, nil
 }
 
-// Removes a version's archive and extracted contents, pruning empty parent
-// directories afterward.
-func (c *Cache) removeVersion(namespace, resource, version string) error {
-	vDir, err := c.versionDir(namespace, resource, version)
+// Returns the path of digest within the archives and extracted trees: the
+// algorithm, the first two characters of the hash, and the rest of the hash.
+//
+// The algorithm must be lowercase letters and digits, and the hash lowercase
+// hex of at least [minHashLength] characters. Otherwise returns an error
+// wrapping [ErrInvalidDigest].
+func digestPath(digest string) (string, error) {
+	d, err := reference.ParseDigest(digest)
 	if err != nil {
-		return err
+		return "", crex.Wrap(ErrInvalidDigest, err)
 	}
-	eDir, err := c.extractedVersionDir(namespace, resource, version)
-	if err != nil {
-		return err
+	if d.String() != digest || !algorithmPattern.MatchString(d.Algorithm) || !hashPattern.MatchString(d.Hash) {
+		return "", crex.Newf(ErrInvalidDigest, "digest %q must be a lowercase algorithm of letters and digits, a colon, and a lowercase hex hash of at least %d characters", digest, minHashLength)
 	}
-
-	err = errors.Join(
-		os.RemoveAll(vDir),
-		os.RemoveAll(eDir),
-	)
-	if err != nil {
-		err = crex.SystemError("cannot remove cache entry", "failed to delete cached files").
-			Recoveryf("Make sure you can modify %s, then try again.", c.root).
-			Cause(err).
-			Err()
-	}
-
-	// Best-effort parent directory cleanup.
-	for _, pair := range [][2]string{
-		{filepath.Dir(vDir), c.archivesRoot()},
-		{filepath.Dir(eDir), c.extractedRoot()},
-	} {
-		if pErr := file.RemoveEmptyParents(pair[0], pair[1]); pErr != nil {
-			slog.Error("failed to prune empty directory", "dir", pair[0], "error", pErr)
-		}
-	}
-
-	return err
-}
-
-// Joins base with path components, rejecting any that are empty, ".", "..",
-// or contain a path separator.
-func safeJoin(base string, components ...string) (string, error) {
-	for _, c := range components {
-		if err := validatePathComponent(c); err != nil {
-			return "", err
-		}
-	}
-	return filepath.Join(append([]string{base}, components...)...), nil
-}
-
-// Rejects empty strings, ".", "..", and strings containing path separators.
-func validatePathComponent(s string) error {
-	if s == "" {
-		return crex.Newf(ErrInvalidPath, "empty path component")
-	}
-	if s == "." || s == ".." {
-		return crex.Newf(ErrInvalidPath, "%q is reserved", s)
-	}
-	if strings.ContainsAny(s, "/\\") {
-		return crex.Newf(ErrInvalidPath, "%q contains separator", s)
-	}
-	return nil
+	return filepath.Join(d.Algorithm, d.Hash[:2], d.Hash[2:]), nil
 }

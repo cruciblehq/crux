@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"time"
 
 	"github.com/cruciblehq/utils-go/codec"
 	"github.com/cruciblehq/utils-go/crex"
@@ -23,81 +21,65 @@ func openFile(path string) (*os.File, error) {
 	return f, err
 }
 
-// Reads and parses a version metadata file.
-func readMeta(metaPath string) (*Version, error) {
-	const recoveryCacheClear = "Clear the cache and try again."
-
+// Reads and parses an entry metadata file.
+//
+// Returns [ErrNotFound] if the file doesn't exist.
+func readMeta(metaPath string) (*Entry, error) {
 	data, err := os.ReadFile(metaPath)
 	if os.IsNotExist(err) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, crex.SystemError("cannot read cache", "failed to read the cache metadata file").
-			Recovery(recoveryCacheClear).
+		return nil, crex.SystemError(descCannotReadCache, "failed to read the cache metadata file").
+			Recovery(recoveryClearCache).
 			Cause(err).
 			Err()
 	}
 
-	var ver Version
-	if err := codec.Decode(data, &ver, codec.JSON); err != nil {
-		return nil, crex.SystemError("cannot read cache", "the cache metadata file is corrupt").
-			Recovery(recoveryCacheClear).
+	var entry Entry
+	if err := codec.Decode(data, &entry, codec.JSON); err != nil {
+		return nil, crex.SystemError(descCannotReadCache, "the cache metadata file is corrupt").
+			Recovery(recoveryClearCache).
 			Cause(err).
 			Err()
 	}
-	return &ver, nil
+	return &entry, nil
 }
 
-// Builds version metadata and writes it as JSON to metPath.
-func writeMeta(metPath, namespace, resource, version, digest string, size int64) (*Version, error) {
-	now := time.Now().Unix()
-	archiveStr := archiveFilename
-
-	ver := &Version{
-		Namespace: namespace,
-		Resource:  resource,
-		String:    version,
-		Archive:   &archiveStr,
-		Size:      &size,
-		Digest:    &digest,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
-
-	data, err := codec.Encode(ver, codec.JSON)
+// Writes entry as JSON to metaPath atomically.
+func writeMeta(metaPath string, entry *Entry) error {
+	data, err := codec.Encode(entry, codec.JSON)
 	if err != nil {
-		return nil, crex.SystemError("cannot write to cache", "failed to encode the cache metadata").
-			Recovery("Clear the cache and try again.").
+		return crex.SystemError(descCannotWriteCache, "failed to encode the cache metadata").
+			Recovery(recoveryClearCache).
 			Cause(err).
 			Err()
 	}
-	if err := file.WriteFile(metPath, data, file.DefaultFileMode); err != nil {
-		return nil, crex.SystemError("cannot write to cache", "failed to write the cache metadata file").
-			Recovery("Free up disk space, then try again.").
+	if err := file.WriteFile(metaPath, data, file.DefaultFileMode); err != nil {
+		return crex.SystemError(descCannotWriteCache, "failed to write the cache metadata file").
+			Recovery(recoveryFreeSpace).
 			Cause(err).
 			Err()
 	}
-	return ver, nil
+	return nil
 }
 
-// Streams r to path atomically and returns its SHA-256 digest and size.
+// Streams r into a temporary file in dir, and returns the file uncommitted
+// with the digest and size of what it read.
 //
-// The digest is hex encoded with a "sha256:" prefix, the form recorded in the
-// entry metadata.
-func writeArchive(r io.Reader, path string) (string, int64, error) {
-	a, err := file.CreateAtomic(filepath.Dir(path), file.DefaultFileMode)
+// The digest is "sha256:" followed by the hex hash. The caller commits or
+// aborts the file. Nothing is left behind on error.
+func stageArchive(r io.Reader, dir string) (*file.AtomicFile, string, int64, error) {
+	a, err := file.CreateAtomic(dir, file.DefaultFileMode)
 	if err != nil {
-		return "", 0, err
+		return nil, "", 0, err
 	}
-	defer a.Abort()
 
 	h := sha256.New()
 	size, err := io.Copy(io.MultiWriter(a, h), r)
 	if err != nil {
-		return "", 0, err
+		a.Abort()
+		return nil, "", 0, err
 	}
-	if err := a.Commit(path); err != nil {
-		return "", 0, err
-	}
-	return fmt.Sprintf("sha256:%s", hex.EncodeToString(h.Sum(nil))), size, nil
+	return a, fmt.Sprintf("sha256:%s", hex.EncodeToString(h.Sum(nil))), size, nil
 }
