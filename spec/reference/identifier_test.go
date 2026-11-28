@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func TestParseIdentifier_LocalFile(t *testing.T) {
+	id, err := ParseIdentifier("file:dist/api.tar.zst", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !id.IsLocal() || id.LocalPath() != "dist/api.tar.zst" || id.Name() != "" {
+		t.Errorf("ParseIdentifier() = %q, want local file dist/api.tar.zst", id)
+	}
+}
+
+func TestNewLocalIdentifier_InvalidType(t *testing.T) {
+	if _, err := NewLocalIdentifier("Service", "/srv/api.tar.zst"); !errors.Is(err, ErrInvalidType) {
+		t.Errorf("NewLocalIdentifier() = %v, want %v", err, ErrInvalidType)
+	}
+}
+
 func TestParseIdentifier(t *testing.T) {
 	id, err := ParseIdentifier("namespace/name", "template")
 	if err != nil {

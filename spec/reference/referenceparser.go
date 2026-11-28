@@ -42,7 +42,11 @@ func (p *referenceParser) parse(contextType string) (*Reference, error) {
 	// Advance past identifier tokens
 	p.pos = idEnd
 
-	if err := p.parseVersion(ref); err != nil {
+	if ref.IsLocal() {
+		if tok, ok := p.peek(); ok && !digestPattern.MatchString(tok) {
+			return nil, crex.Wrap(ErrInvalidReference, crex.Newf(ErrVersionOnFile, "local file %q has version %q", ref.LocalPath(), tok))
+		}
+	} else if err := p.parseVersion(ref); err != nil {
 		return nil, err
 	}
 
@@ -59,9 +63,13 @@ func (p *referenceParser) parse(contextType string) (*Reference, error) {
 
 // Finds the end position of identifier tokens.
 //
-// The identifier ends when we encounter a version constraint or digest.
+// The identifier ends when we encounter a version constraint or digest. A
+// file URL is always part of the identifier, even when it looks like a digest.
 func (p *referenceParser) findIdentifierEnd() int {
 	for i, tok := range p.tokens {
+		if isFileLocation(tok) {
+			continue
+		}
 		if digestPattern.MatchString(tok) {
 			return i
 		}

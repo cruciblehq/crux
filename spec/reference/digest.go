@@ -1,11 +1,17 @@
 package reference
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/cruciblehq/utils-go/crex"
 )
+
+// Algorithm of the digests Crucible computes.
+const digestSHA256 = "sha256"
 
 // Content-addressable digest for resource verification.
 //
@@ -40,6 +46,17 @@ func ParseDigest(s string) (*Digest, error) {
 		return nil, err
 	}
 	return d, nil
+}
+
+// Reads r to the end and returns the SHA-256 digest of what it read.
+//
+// This is the digest of a package archive, as registries report it.
+func ComputeDigest(r io.Reader) (*Digest, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return nil, err
+	}
+	return &Digest{Algorithm: digestSHA256, Hash: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
 // Validates that the algorithm and hash are both set.

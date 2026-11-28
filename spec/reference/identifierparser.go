@@ -70,10 +70,11 @@ func (p *identifierParser) parseType(id *Identifier, contextType string) error {
 		return nil
 	}
 
-	// Look ahead: if next token contains a slash, current is type not path.
+	// Look ahead: if the next token is a location with a slash or a scheme,
+	// the current one is a type, not a location.
 	if p.pos+1 < len(p.tokens) {
 		next := p.tokens[p.pos+1]
-		if !strings.Contains(next, "/") {
+		if !strings.Contains(next, "/") && !isFileLocation(next) {
 			return nil
 		}
 	} else {
@@ -92,14 +93,24 @@ func (p *identifierParser) parseType(id *Identifier, contextType string) error {
 
 // Parses the resource location.
 //
-// A location with a registry starts with its URL, so everything before the
-// namespace and name belongs to the registry. Without a registry, the location
-// is a name or a namespace and name. Registry and namespace may be empty in
-// the parsed result; callers are expected to apply defaults when needed.
+// A file URL names a local package archive. A location with a registry starts
+// with its URL, so everything before the namespace and name belongs to the
+// registry. Without a registry, the location is a name or a namespace and name.
+// Registry and namespace may be empty in the parsed result; callers are
+// expected to apply defaults when needed.
 func (p *identifierParser) parseLocation(id *Identifier) error {
 	tok, ok := p.next()
 	if !ok {
 		return crex.Wrap(ErrInvalidIdentifier, ErrEmptyIdentifier)
+	}
+
+	if isFileLocation(tok) {
+		file, err := parseFileLocation(tok)
+		if err != nil {
+			return crex.Wrap(ErrInvalidIdentifier, err)
+		}
+		id.file = file
+		return nil
 	}
 
 	parts := strings.Split(tok, "/")

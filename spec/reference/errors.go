@@ -46,4 +46,6 @@ var (
 	ErrMissingDigestColon        = crex.New("digest missing colon separator")
 	ErrEmptyDigestAlgorithm      = crex.New("empty digest algorithm")
 	ErrEmptyDigestHash           = crex.New("empty digest hash")
+	ErrInvalidFileLocation       = crex.New("invalid file location")
+	ErrVersionOnFile             = crex.New("a file location takes no version")
 )

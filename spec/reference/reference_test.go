@@ -205,3 +205,112 @@ func TestReference_String_RoundTrip(t *testing.T) {
 		t.Errorf("String() = %q, want %q", again.String(), ref.String())
 	}
 }
+
+func TestParse_LocalFile(t *testing.T) {
+	ref, err := Parse("file:dist/api.tar.zst", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ref.IsLocal() || ref.LocalPath() != "dist/api.tar.zst" {
+		t.Errorf("LocalPath() = %q, want %q", ref.LocalPath(), "dist/api.tar.zst")
+	}
+	if ref.Version() != nil || ref.IsFrozen() {
+		t.Errorf("Parse() = %q, want no version and no digest", ref)
+	}
+}
+
+func TestParse_LocalFileWithTypeAndDigest(t *testing.T) {
+	ref, err := Parse("service file:///srv/api.tar.zst sha256:abcd1234", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.LocalPath() != "/srv/api.tar.zst" || !ref.IsFrozen() {
+		t.Errorf("Parse() = %q, want local file /srv/api.tar.zst frozen", ref)
+	}
+}
+
+func TestParse_LocalFileLooksLikeDigest(t *testing.T) {
+	ref, err := Parse("file:cafe", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.LocalPath() != "cafe" {
+		t.Errorf("LocalPath() = %q, want %q", ref.LocalPath(), "cafe")
+	}
+}
+
+func TestParse_LocalFileWithVersion(t *testing.T) {
+	_, err := Parse("file:dist/api.tar.zst 1.0.0", "service")
+	if !errors.Is(err, ErrVersionOnFile) {
+		t.Errorf("Parse() = %v, want %v", err, ErrVersionOnFile)
+	}
+}
+
+func TestNew_LocalFile(t *testing.T) {
+	id, err := NewLocalIdentifier("service", "/srv/api.tar.zst")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := New(id, "", &Digest{Algorithm: "sha256", Hash: "abcd1234"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.String() != "file:///srv/api.tar.zst sha256:abcd1234" {
+		t.Errorf("String() = %q, want %q", ref.String(), "file:///srv/api.tar.zst sha256:abcd1234")
+	}
+}
+
+func TestNew_LocalFileWithVersion(t *testing.T) {
+	id, err := NewLocalIdentifier("service", "/srv/api.tar.zst")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(id, "1.0.0", nil); !errors.Is(err, ErrVersionOnFile) {
+		t.Errorf("New() = %v, want %v", err, ErrVersionOnFile)
+	}
+}
+
+func TestReference_Resolve(t *testing.T) {
+	ref, err := Parse("file:../api.tar.zst", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ref.Resolve("/work/blueprint").LocalPath(); got != "/work/api.tar.zst" {
+		t.Errorf("Resolve().LocalPath() = %q, want %q", got, "/work/api.tar.zst")
+	}
+}
+
+func TestReference_ResolveAbsolute(t *testing.T) {
+	ref, err := Parse("file:///srv/api.tar.zst", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ref.Resolve("/work").LocalPath(); got != "/srv/api.tar.zst" {
+		t.Errorf("Resolve().LocalPath() = %q, want %q", got, "/srv/api.tar.zst")
+	}
+}
+
+func TestReference_WithDefaultsLocalFile(t *testing.T) {
+	ref, err := Parse("file:api.tar.zst", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ref.WithDefaults(MustParseRegistry("https://hub.example.com"), "acme")
+	if !got.Registry().IsZero() || got.Namespace() != "" {
+		t.Errorf("WithDefaults() = %q, want the local file unchanged", got)
+	}
+}
+
+func TestReference_String_RoundTripLocalFile(t *testing.T) {
+	ref, err := Parse("file:my%20dist/api.tar.zst sha256:abcd1234", "service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := Parse(ref.String(), "service")
+	if err != nil {
+		t.Fatalf("Parse(%q) = %v, want nil", ref.String(), err)
+	}
+	if again.LocalPath() != "my dist/api.tar.zst" || again.String() != ref.String() {
+		t.Errorf("Parse(%q) = %q, want %q", ref.String(), again, ref)
+	}
+}

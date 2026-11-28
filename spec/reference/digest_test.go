@@ -2,8 +2,19 @@ package reference
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
+
+func TestComputeDigest(t *testing.T) {
+	d, err := ComputeDigest(strings.NewReader("hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.String() != "sha256:2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824" {
+		t.Errorf("ComputeDigest() = %q, want the SHA-256 of %q", d, "hello")
+	}
+}
 
 func mustParseDigest(t *testing.T, s string) *Digest {
 	t.Helper()

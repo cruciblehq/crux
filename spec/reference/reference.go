@@ -10,11 +10,12 @@ import (
 //
 // A reference encapsulates all information needed to locate, identify, and
 // verify a Crucible resource. It combines an [Identifier] with version
-// information. References are immutable once created. Use [Parse] to
-// construct valid references.
+// information. A reference to a local package archive has no version, since
+// the version is whatever the archive holds. References are immutable once
+// created. Use [Parse] to construct valid references.
 type Reference struct {
-	Identifier                    // Resource identifier (registry, namespace, name).
-	version    *VersionConstraint // Semantic version constraint.
+	Identifier                    // Resource identifier (registry, namespace, name, or local file).
+	version    *VersionConstraint // Semantic version constraint. Nil for a local file.
 	digest     *Digest            // Content digest for pinning to an exact version.
 }
 
@@ -29,9 +30,10 @@ type Reference struct {
 // match the context type exactly. The location is a single token, described
 // in [ParseIdentifier]. When parts of it are omitted, the corresponding fields
 // are empty. Callers apply defaults where needed. A version constraint is
-// required and may span multiple tokens (e.g., ">=1.0.0 <2.0.0"). The digest
-// is optional and follows the format algorithm:hash (e.g., "sha256:abcd1234").
-// When present, it freezes the reference to a specific content version.
+// required, except for a local file, which takes none. The constraint may span
+// multiple tokens (e.g., ">=1.0.0 <2.0.0"). The digest is optional and follows
+// the format algorithm:hash (e.g., "sha256:abcd1234"). When present, it freezes
+// the reference to a specific content version.
 func Parse(s, contextType string) (*Reference, error) {
 	p := &referenceParser{
 		tokens: strings.Fields(s),
@@ -45,23 +47,24 @@ func Parse(s, contextType string) (*Reference, error) {
 // Useful for programmatically building references when you already have the
 // parsed components, avoiding the overhead of formatting and re-parsing a
 // reference string. The version parameter is a version constraint string
-// (e.g., "1.2.3", ">=1.0.0 <2.0.0"). The digest parameter is optional. When
-// provided, the reference becomes frozen, pointing to an exact immutable
-// resource version.
+// (e.g., "1.2.3", ">=1.0.0 <2.0.0"), and must be empty for a local file. The
+// digest parameter is optional. When provided, the reference becomes frozen,
+// pointing to an exact immutable resource version.
 func New(id *Identifier, version string, digest *Digest) (*Reference, error) {
 	if id == nil {
 		return nil, crex.Wrap(ErrInvalidReference, ErrEmptyReference)
 	}
 
-	vc, err := ParseVersionConstraint(version)
-	if err != nil {
-		return nil, crex.Wrap(ErrInvalidReference, err)
-	}
-
 	r := &Reference{
 		Identifier: *id,
-		version:    vc,
 		digest:     digest,
+	}
+	if !id.IsLocal() || version != "" {
+		vc, err := ParseVersionConstraint(version)
+		if err != nil {
+			return nil, crex.Wrap(ErrInvalidReference, err)
+		}
+		r.version = vc
 	}
 	if err := r.Validate(); err != nil {
 		return nil, err
@@ -70,11 +73,17 @@ func New(id *Identifier, version string, digest *Digest) (*Reference, error) {
 }
 
 // Validates the identifier, the version constraint and the digest, if any.
+//
+// A version constraint is required, except for a local file, which must have
+// none.
 func (r *Reference) Validate() error {
 	if err := r.Identifier.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidReference, err)
 	}
-	if r.version == nil {
+	switch {
+	case r.IsLocal() && r.version != nil:
+		return crex.Wrap(ErrInvalidReference, crex.Newf(ErrVersionOnFile, "local file %q has version %q", r.LocalPath(), r.version))
+	case !r.IsLocal() && r.version == nil:
 		return crex.Wrap(ErrInvalidReference, ErrMissingVersion)
 	}
 	if r.digest != nil {
@@ -93,6 +102,14 @@ func (r *Reference) Validate() error {
 func (r *Reference) WithDefaults(defaultRegistry Registry, defaultNamespace string) *Reference {
 	clone := *r
 	clone.Identifier = *clone.Identifier.WithDefaults(defaultRegistry, defaultNamespace)
+	return &clone
+}
+
+// Returns a copy of this reference with a relative local file path resolved
+// against base, as [Identifier.Resolve] does.
+func (r *Reference) Resolve(base string) *Reference {
+	clone := *r
+	clone.Identifier = *clone.Identifier.Resolve(base)
 	return &clone
 }
 
@@ -116,8 +133,8 @@ func (r *Reference) IsFrozen() bool {
 // Returns the reference as a string that parses back to the same reference,
 // given its type as the context type.
 //
-// Registry and namespace appear only when set. The digest is appended if
-// present.
+// Registry and namespace appear only when set, and a local file as its file
+// URL. The version and digest are appended if present.
 func (r *Reference) String() string {
 	if r == nil {
 		return ""
