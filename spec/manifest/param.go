@@ -1,6 +1,8 @@
 package manifest
 
 import (
+	"strings"
+
 	"github.com/cruciblehq/utils-go/crex"
 )
 
@@ -34,8 +36,8 @@ func (p *Param) Validate() error {
 	if p.Name == "" {
 		return crex.Wrap(ErrInvalidParam, ErrMissingParamName)
 	}
-	if !isValidName(p.Name) {
-		return crex.Tag(crex.Newf(ErrInvalidParam, "param %q has an invalid name", p.Name), ErrInvalidParamName)
+	if err := validateParamName(p.Name); err != nil {
+		return crex.Wrap(ErrInvalidParam, err)
 	}
 	if p.Default != nil {
 		switch p.Default.(type) {
@@ -46,4 +48,10 @@ func (p *Param) Validate() error {
 		}
 	}
 	return nil
+}
+
+// Returns the name of the environment variable that supplies the param: its
+// name in uppercase, so param "db_url" is supplied by "DB_URL".
+func (p *Param) EnvName() string {
+	return strings.ToUpper(p.Name)
 }

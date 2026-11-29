@@ -44,8 +44,10 @@ func (s *Schema) Validate() error {
 		seen[p.Name] = true
 	}
 
-	if s.Default != "" && !isValidName(s.Default) {
-		return crex.Tag(crex.Newf(ErrInvalidParam, "default %q has an invalid name", s.Default), ErrInvalidParamName)
+	if s.Default != "" {
+		if err := validateParamName(s.Default); err != nil {
+			return crex.Wrapf(ErrInvalidParam, err, "schema default")
+		}
 	}
 
 	if s.Default != "" && !seen[s.Default] {

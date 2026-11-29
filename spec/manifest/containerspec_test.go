@@ -6,28 +6,22 @@ import (
 )
 
 func TestContainerValidate(t *testing.T) {
-	cases := []struct {
-		name string
-		ctr  Container
-		want error
-	}{
-		{"empty network", Container{}, nil},
-		{
-			"valid network",
-			Container{Network: Network{Ingress: []IngressRule{{Protocol: "tcp"}}}},
-			nil,
-		},
-		{
-			"invalid network",
-			Container{Network: Network{Ingress: []IngressRule{{Protocol: "nope"}}}},
-			ErrInvalidContainer,
-		},
+	c := ContainerSpec{}
+	if err := c.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.ctr.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Container.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestContainerValidate_ValidNetwork(t *testing.T) {
+	c := ContainerSpec{Network: Network{Ingress: []IngressRule{{Protocol: "tcp"}}}}
+	if err := c.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestContainerValidate_InvalidNetwork(t *testing.T) {
+	c := ContainerSpec{Network: Network{Ingress: []IngressRule{{Protocol: "nope"}}}}
+	if err := c.Validate(); !errors.Is(err, ErrInvalidContainerSpec) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidContainerSpec)
 	}
 }

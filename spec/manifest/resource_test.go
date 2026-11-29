@@ -6,37 +6,29 @@ import (
 )
 
 func TestResourceValidate(t *testing.T) {
-	cases := []struct {
-		name string
-		res  Resource
-		want error
-	}{
-		{
-			"valid",
-			Resource{Type: TypeService, Name: "cruciblehq/my-api", Version: "1.0.0"},
-			nil,
-		},
-		{
-			"invalid type",
-			Resource{Type: "", Name: "cruciblehq/my-api", Version: "1.0.0"},
-			ErrInvalidResource,
-		},
-		{
-			"missing name",
-			Resource{Type: TypeService, Version: "1.0.0"},
-			ErrMissingName,
-		},
-		{
-			"missing version",
-			Resource{Type: TypeService, Name: "cruciblehq/my-api"},
-			ErrMissingVersion,
-		},
+	r := Resource{Type: TypeService, Name: "cruciblehq/my-api", Version: "1.0.0"}
+	if err := r.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.res.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Resource.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestResourceValidate_InvalidType(t *testing.T) {
+	r := Resource{Type: "", Name: "cruciblehq/my-api", Version: "1.0.0"}
+	if err := r.Validate(); !errors.Is(err, ErrInvalidResource) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidResource)
+	}
+}
+
+func TestResourceValidate_MissingName(t *testing.T) {
+	r := Resource{Type: TypeService, Version: "1.0.0"}
+	if err := r.Validate(); !errors.Is(err, ErrMissingName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingName)
+	}
+}
+
+func TestResourceValidate_MissingVersion(t *testing.T) {
+	r := Resource{Type: TypeService, Name: "cruciblehq/my-api"}
+	if err := r.Validate(); !errors.Is(err, ErrMissingVersion) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingVersion)
 	}
 }

@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/utils-go/crex"
 )
 
@@ -13,9 +14,9 @@ type Blueprint struct {
 
 	// Services to deploy.
 	//
-	// Each entry names a service from the registry. Services carry only
-	// an ID and a reference; the service manifest fetched during the build
-	// provides the remaining configuration.
+	// Each entry names a service, in a registry or as a local package archive.
+	// Services carry only an ID and a reference; the service manifest provides
+	// the remaining configuration.
 	Services []Ref `codec:"services"`
 
 	// Gateway routing configuration.
@@ -139,22 +140,32 @@ func (b *Blueprint) Validate() error {
 	return b.validateEnvironments()
 }
 
-// Validates all service entries.
+// Checks that the blueprint can be used on any machine.
 //
-// Each service must have a valid ref and a non-empty, unique ID.
+// A blueprint that is packed or pushed must name every service in a registry.
+// A service named by local file works only where that file exists, so it is
+// refused with an error wrapping [ErrNotPortable].
+func (b *Blueprint) ValidatePortable() error {
+	for _, s := range b.Services {
+		ref, err := reference.Parse(s.Ref, string(TypeService))
+		if err != nil {
+			return crex.Wrapf(ErrInvalidBlueprint, err, "service %q", s.ID)
+		}
+		if ref.IsLocal() {
+			return crex.Newf(ErrNotPortable, "service %q is named by local file %q, which exists only on this machine", s.ID, ref.LocalPath())
+		}
+	}
+	return nil
+}
+
+// Validates all service entries ([ValidateServices]) and returns their IDs.
 func (b *Blueprint) validateServices() (map[string]struct{}, error) {
+	if err := ValidateServices(b.Services); err != nil {
+		return nil, crex.Wrap(ErrInvalidBlueprint, err)
+	}
 	ids := make(map[string]struct{}, len(b.Services))
-	for i := range b.Services {
-		if err := b.Services[i].Validate(); err != nil {
-			return nil, crex.Wrap(ErrInvalidBlueprint, err)
-		}
-		if b.Services[i].ID == "" {
-			return nil, crex.Wrap(ErrInvalidBlueprint, ErrMissingServiceID)
-		}
-		if _, exists := ids[b.Services[i].ID]; exists {
-			return nil, crex.Wrap(ErrInvalidBlueprint, ErrDuplicateServiceID)
-		}
-		ids[b.Services[i].ID] = struct{}{}
+	for _, s := range b.Services {
+		ids[s.ID] = struct{}{}
 	}
 	return ids, nil
 }

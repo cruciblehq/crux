@@ -8,75 +8,117 @@ import (
 func validPlan() Plan {
 	return Plan{
 		Version:  PlanVersion,
-		Services: map[string]string{"svc": "crucible/foo 1.0.0"},
+		Resource: Resource{Type: TypeBlueprint, Name: "acme/shop", Version: "1.0.0"},
+		Services: []Ref{{ID: "svc", Ref: "crucible/foo 1.0.0 sha256:abc"}},
 		Infrastructure: Infrastructure{
-			Computes: map[string]Compute{"cmp": {Type: ComputeTypeLocal, Config: &ComputeLocal{Host: "h"}}},
-			Networks: map[string]Network{"net": {}},
+			Compute:  map[string]Compute{"c1": {Type: ComputeTypeLocal, Config: &ComputeLocal{Host: "h"}}},
+			Networks: map[string]Network{"c1": {}},
 		},
-		Containers:  map[string]Container{"ctr": {}},
-		Deployments: []Deployment{{Service: "svc", Container: "ctr", Compute: "cmp", Network: "net"}},
+		Environments: map[string]Environment{"prod": {ID: "prod"}},
+		Slices:       map[string]Slice{"s1": validSlice()},
 	}
 }
 
 func TestPlanValidate(t *testing.T) {
-	cases := []struct {
-		name   string
-		mutate func(*Plan)
-		want   error
-	}{
-		{"valid", func(*Plan) {}, nil},
-		{"bad version", func(p *Plan) { p.Version = PlanVersion + 1 }, ErrUnsupportedPlanVersion},
-		{"empty service target", func(p *Plan) { p.Services["svc"] = "" }, ErrMissingRefTarget},
-		{
-			"infrastructure error",
-			func(p *Plan) { p.Infrastructure.Computes["cmp"] = Compute{Type: ComputeTypeLocal} },
-			ErrMissingComputeProvider,
-		},
-		{
-			"container error",
-			func(p *Plan) {
-				p.Containers["ctr"] = Container{Network: Network{Ingress: []IngressRule{{Protocol: "nope"}}}}
-			},
-			ErrInvalidPlan,
-		},
-		{
-			"deployment missing field",
-			func(p *Plan) { p.Deployments[0].Service = "" },
-			ErrMissingDeploymentService,
-		},
-		{
-			"undefined service ref",
-			func(p *Plan) { p.Deployments[0].Service = "ghost" },
-			ErrInvalidPlan,
-		},
-		{
-			"undefined container ref",
-			func(p *Plan) { p.Deployments[0].Container = "ghost" },
-			ErrInvalidPlan,
-		},
-		{
-			"undefined compute ref",
-			func(p *Plan) { p.Deployments[0].Compute = "ghost" },
-			ErrInvalidPlan,
-		},
-		{
-			"undefined network ref",
-			func(p *Plan) { p.Deployments[0].Network = "ghost" },
-			ErrInvalidPlan,
-		},
-		{
-			"undefined environment ref",
-			func(p *Plan) { p.Deployments[0].Environment = "ghost" },
-			ErrInvalidPlan,
-		},
+	p := validPlan()
+	if err := p.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			p := validPlan()
-			c.mutate(&p)
-			if got := p.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Plan.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestPlanValidate_BadVersion(t *testing.T) {
+	p := validPlan()
+	p.Version = PlanVersion + 1
+	if err := p.Validate(); !errors.Is(err, ErrUnsupportedPlanVersion) {
+		t.Errorf("Validate() = %v, want %v", err, ErrUnsupportedPlanVersion)
+	}
+}
+
+func TestPlanValidate_InvalidResource(t *testing.T) {
+	p := validPlan()
+	p.Resource.Version = ""
+	if err := p.Validate(); !errors.Is(err, ErrInvalidResource) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidResource)
+	}
+}
+
+func TestPlanValidate_ResourceNotBlueprint(t *testing.T) {
+	p := validPlan()
+	p.Resource.Type = TypeService
+	if err := p.Validate(); !errors.Is(err, ErrInvalidPlan) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPlan)
+	}
+}
+
+func TestPlanValidate_LocalFileService(t *testing.T) {
+	p := validPlan()
+	p.Services[0].Ref = "file:///srv/foo.tar.zst sha256:abc"
+	if err := p.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestPlanValidate_RouteToUnknownService(t *testing.T) {
+	p := validPlan()
+	p.Gateway.Routes = []Route{{Pattern: "/api", Service: "ghost"}}
+	if err := p.Validate(); !errors.Is(err, ErrInvalidPlan) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPlan)
+	}
+}
+
+func TestPlanValidate_InvalidService(t *testing.T) {
+	p := validPlan()
+	p.Services[0].Ref = ""
+	if err := p.Validate(); !errors.Is(err, ErrInvalidPlan) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPlan)
+	}
+}
+
+func TestPlanValidate_DuplicateServiceID(t *testing.T) {
+	p := validPlan()
+	p.Services = append(p.Services, p.Services[0])
+	if err := p.Validate(); !errors.Is(err, ErrDuplicateServiceID) {
+		t.Errorf("Validate() = %v, want %v", err, ErrDuplicateServiceID)
+	}
+}
+
+func TestPlanValidate_ServiceRefNotAService(t *testing.T) {
+	p := validPlan()
+	p.Services[0].Ref = "widget crucible/foo 1.0.0"
+	if err := p.Validate(); !errors.Is(err, ErrInvalidRef) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRef)
+	}
+}
+
+func TestPlanValidate_ComputeError(t *testing.T) {
+	p := validPlan()
+	p.Infrastructure.Compute["c1"] = Compute{Type: ComputeTypeLocal}
+	if err := p.Validate(); !errors.Is(err, ErrMissingComputeProvider) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingComputeProvider)
+	}
+}
+
+func TestPlanValidate_SliceError(t *testing.T) {
+	p := validPlan()
+	p.Slices["s1"] = Slice{Compute: "c1"}
+	if err := p.Validate(); !errors.Is(err, ErrInvalidSlice) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidSlice)
+	}
+}
+
+func TestPlanValidate_SliceOnUnknownCompute(t *testing.T) {
+	p := validPlan()
+	s := validSlice()
+	s.Compute = "ghost"
+	p.Slices["s1"] = s
+	if err := p.Validate(); !errors.Is(err, ErrInvalidPlan) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPlan)
+	}
+}
+
+func TestPlanBlueprintID(t *testing.T) {
+	p := validPlan()
+	if got := p.BlueprintID(); got != (BlueprintID{Name: "acme/shop", Version: "1.0.0"}) {
+		t.Fatalf("Plan.BlueprintID() = %v, want acme.shop.1.0.0", got)
 	}
 }

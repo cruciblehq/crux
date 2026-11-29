@@ -6,18 +6,29 @@ import (
 )
 
 func TestEnvironmentValidate(t *testing.T) {
-	cases := []struct {
-		name string
-		env  Environment
-		want error
-	}{
-		{"valid", Environment{ID: "prod"}, nil},
-		{"missing id", Environment{ID: ""}, ErrMissingEnvironmentID},
-		{"bad id", Environment{ID: "Bad"}, ErrInvalidEnvironmentID},
+	e := Environment{ID: "prod", Variables: map[string]string{"DB_URL": "postgres://db"}}
+	if err := e.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		if got := c.env.Validate(); !errors.Is(got, c.want) {
-			t.Errorf("%s: Validate() = %v, want %v", c.name, got, c.want)
-		}
+}
+
+func TestEnvironmentValidate_InvalidVariableName(t *testing.T) {
+	e := Environment{ID: "prod", Variables: map[string]string{"DB-URL": "postgres://db"}}
+	if err := e.Validate(); !errors.Is(err, ErrInvalidEnvironmentVariable) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidEnvironmentVariable)
+	}
+}
+
+func TestEnvironmentValidate_MissingID(t *testing.T) {
+	e := Environment{ID: ""}
+	if err := e.Validate(); !errors.Is(err, ErrMissingEnvironmentID) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingEnvironmentID)
+	}
+}
+
+func TestEnvironmentValidate_BadID(t *testing.T) {
+	e := Environment{ID: "Bad"}
+	if err := e.Validate(); !errors.Is(err, ErrInvalidEnvironmentID) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidEnvironmentID)
 	}
 }

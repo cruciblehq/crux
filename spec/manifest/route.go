@@ -26,13 +26,7 @@ type Route struct {
 //
 // The pattern must be a valid URL path: starting with "/", no consecutive
 // slashes, no query strings or fragments, unreserved characters only. The
-// service ID must be a valid name per [isValidName].
+// service is checked by whoever holds the services it refers to.
 func (r *Route) Validate() error {
-	if !isValidRoutePattern(r.Pattern) {
-		return ErrInvalidRoutePattern
-	}
-	if !isValidName(r.Service) {
-		return ErrInvalidRouteService
-	}
-	return nil
+	return validateRoutePattern(r.Pattern)
 }

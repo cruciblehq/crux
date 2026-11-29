@@ -1,45 +1,55 @@
 package manifest
 
-import "github.com/cruciblehq/utils-go/crex"
+import (
+	"slices"
+
+	"github.com/cruciblehq/utils-go/crex"
+)
 
 // Current plan format version.
 const PlanVersion = 0
 
-// Represents a deployment plan.
+// A compiled version of a blueprint.
 //
-// Specifies what resources will be deployed and the infrastructure required to
-// run them. Generated during the planning phase by resolving references and
-// determining routing.
-//
-// Infrastructure holds separate compute and network pools, each keyed by ID.
-// Containers and Environments are lookup maps keyed by ID. Deployments is an
-// ordered slice that binds them into deployments.
+// crux compiles one version of a blueprint into a plan: the compute to
+// provision, and the slices set aside on each compute with the replicas
+// that run in them. Each instance receives only the slices on its compute.
+// Environments and Slices are lookup tables keyed by ID. Replicas refer to
+// services and environments by ID, and slices refer to compute by ID. Each
+// service is a ref with its arguments. Its reference is in a registry or to a
+// local package archive, frozen with the digest of its package archive once
+// crux has it.
 type Plan struct {
 	Version        int                    `codec:"version"`                // Version of the plan format.
-	Services       map[string]string      `codec:"services,omitempty"`     // Service lookup table. Key is the service ID, value is the reference target.
-	Infrastructure Infrastructure         `codec:"infrastructure"`         // Infrastructure resource pools for compute and network allocations.
-	Containers     map[string]Container   `codec:"containers,omitempty"`   // Container spec lookup table. Key is the container ID.
-	Environments   map[string]Environment `codec:"environments,omitempty"` // Environment variable set lookup table. Key is the environment ID.
-	Deployments    []Deployment           `codec:"deployments,omitempty"`  // Ordered deployment arrangement.
+	Resource       Resource               `codec:"resource"`               // Blueprint the plan was compiled from.
+	Services       []Ref                  `codec:"services,omitempty"`     // Services, each with a unique ID.
+	Infrastructure Infrastructure         `codec:"infrastructure"`         // Compute and its networks.
+	Environments   map[string]Environment `codec:"environments,omitempty"` // Environments, by environment ID.
+	Slices         map[string]Slice       `codec:"slices,omitempty"`       // Slices with their replicas, by slice ID.
 	Gateway        Gateway                `codec:"gateway"`                // Gateway routing configuration.
 }
 
 // Validates the plan.
 //
-// The version must match [PlanVersion]. Every service target must be set.
-// Infrastructure entries, environments, and containers are validated
-// individually. Each deployment's field values are validated, then its
-// service container, compute, network, and environment references are
-// checked against the plan's lookup tables. The gateway is validated last.
+// The version must match [PlanVersion]. The resource must be a valid
+// blueprint. The services must be valid ([ValidateServices]). Compute,
+// networks, and environments are validated individually. The slices must be
+// valid ([ValidateSlices]) and each must be on compute of the plan. The
+// gateway is validated last, and each route must name a service of the plan.
 func (p *Plan) Validate() error {
 	if p.Version != PlanVersion {
 		return crex.Wrap(ErrInvalidPlan, ErrUnsupportedPlanVersion)
 	}
 
-	for _, target := range p.Services {
-		if target == "" {
-			return crex.Wrap(ErrInvalidPlan, ErrMissingRefTarget)
-		}
+	if err := p.Resource.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidPlan, err)
+	}
+	if p.Resource.Type != TypeBlueprint {
+		return crex.Newf(ErrInvalidPlan, "plan was compiled from a %s where a %s is expected", p.Resource.Type, TypeBlueprint)
+	}
+
+	if err := ValidateServices(p.Services); err != nil {
+		return crex.Wrap(ErrInvalidPlan, err)
 	}
 
 	if err := p.Infrastructure.Validate(); err != nil {
@@ -52,47 +62,28 @@ func (p *Plan) Validate() error {
 		}
 	}
 
-	for id, c := range p.Containers {
-		if err := c.Validate(); err != nil {
-			return crex.Wrapf(ErrInvalidPlan, err, "container %q", id)
-		}
+	if err := ValidateSlices(p.Slices, p.Services, p.Environments); err != nil {
+		return crex.Wrap(ErrInvalidPlan, err)
 	}
-
-	for i := range p.Deployments {
-		if err := p.validateDeployment(&p.Deployments[i]); err != nil {
-			return err
+	for id, s := range p.Slices {
+		if _, ok := p.Infrastructure.Compute[s.Compute]; !ok {
+			return crex.Newf(ErrInvalidPlan, "slice %q is on compute %q, which the plan does not have", id, s.Compute)
 		}
 	}
 
 	if err := p.Gateway.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidPlan, err)
 	}
+	for _, r := range p.Gateway.Routes {
+		if !slices.ContainsFunc(p.Services, func(s Ref) bool { return s.ID == r.Service }) {
+			return crex.Newf(ErrInvalidPlan, "route %q names service %q, which the plan does not have", r.Pattern, r.Service)
+		}
+	}
 
 	return nil
 }
 
-// Validates a deployment's field values and checks that all of its binding
-// references resolve to entries in the plan's lookup tables.
-func (p *Plan) validateDeployment(d *Deployment) error {
-	if err := d.Validate(); err != nil {
-		return crex.Wrap(ErrInvalidPlan, err)
-	}
-	if _, ok := p.Services[d.Service]; !ok {
-		return crex.Newf(ErrInvalidPlan, "deployment references undefined service %q", d.Service)
-	}
-	if _, ok := p.Containers[d.Container]; !ok {
-		return crex.Newf(ErrInvalidPlan, "deployment references undefined container %q", d.Container)
-	}
-	if _, ok := p.Infrastructure.Computes[d.Compute]; !ok {
-		return crex.Newf(ErrInvalidPlan, "deployment references undefined compute %q", d.Compute)
-	}
-	if _, ok := p.Infrastructure.Networks[d.Network]; !ok {
-		return crex.Newf(ErrInvalidPlan, "deployment references undefined network %q", d.Network)
-	}
-	if d.Environment != "" {
-		if _, ok := p.Environments[d.Environment]; !ok {
-			return crex.Newf(ErrInvalidPlan, "deployment references undefined environment %q", d.Environment)
-		}
-	}
-	return nil
+// Identifies the blueprint version the plan was compiled from.
+func (p *Plan) BlueprintID() BlueprintID {
+	return BlueprintID{Name: p.Resource.Name, Version: p.Resource.Version}
 }

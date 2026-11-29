@@ -8,30 +8,58 @@ import (
 )
 
 func TestStageValidate(t *testing.T) {
-	cases := []struct {
-		name  string
-		stage Stage
-		want  error
-	}{
-		{"empty scratch stage", Stage{}, nil},
-		{"valid named stage", Stage{Name: "builder", From: "crucible/runtime 0.1.0"}, nil},
-		{"invalid name", Stage{Name: "bad name"}, ErrInvalidStageName},
-		{"invalid platform", Stage{Platform: "not-a-platform"}, ErrInvalidPlatform},
-		{"valid platform", Stage{Platform: "linux/arm64"}, nil},
-		{"args without from", Stage{Args: Args{"k": "v"}}, ErrMissingFrom},
-		{"args with from", Stage{From: "img", Args: Args{"key": "v"}}, nil},
-		{
-			"step uses platform in platform stage",
-			Stage{Platform: "linux/arm64", Steps: []Step{{Platform: "linux/amd64"}}},
-			ErrPlatformInPlatformStage,
-		},
+	s := Stage{}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.stage.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Stage.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestStageValidate_ValidNamedStage(t *testing.T) {
+	s := Stage{Name: "builder", From: "crucible/runtime 0.1.0"}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestStageValidate_ValidPlatform(t *testing.T) {
+	s := Stage{Platform: "linux/arm64"}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestStageValidate_ArgsWithFrom(t *testing.T) {
+	s := Stage{From: "img", Args: Args{"key": "v"}}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestStageValidate_InvalidName(t *testing.T) {
+	s := Stage{Name: "bad name"}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidStageName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidStageName)
+	}
+}
+
+func TestStageValidate_InvalidPlatform(t *testing.T) {
+	s := Stage{Platform: "not-a-platform"}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidPlatform) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPlatform)
+	}
+}
+
+func TestStageValidate_ArgsWithoutFrom(t *testing.T) {
+	s := Stage{Args: Args{"k": "v"}}
+	if err := s.Validate(); !errors.Is(err, ErrMissingFrom) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingFrom)
+	}
+}
+
+func TestStageValidate_StepUsesPlatformInPlatformStage(t *testing.T) {
+	s := Stage{Platform: "linux/arm64", Steps: []Step{{Platform: "linux/amd64"}}}
+	if err := s.Validate(); !errors.Is(err, ErrPlatformInPlatformStage) {
+		t.Errorf("Validate() = %v, want %v", err, ErrPlatformInPlatformStage)
 	}
 }
 

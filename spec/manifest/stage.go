@@ -61,12 +61,16 @@ type Stage struct {
 // step is validated recursively with positional context. When
 // [Stage.Platform] is set, steps cannot use [Step.Platform].
 func (s *Stage) Validate() error {
-	if s.Name != "" && !isValidName(s.Name) {
-		return crex.Wrap(ErrInvalidStage, ErrInvalidStageName)
+	if s.Name != "" {
+		if err := validateStageName(s.Name); err != nil {
+			return crex.Wrap(ErrInvalidStage, err)
+		}
 	}
 
-	if s.Platform != "" && !isValidPlatform(s.Platform) {
-		return crex.Wrap(ErrInvalidStage, ErrInvalidPlatform)
+	if s.Platform != "" {
+		if err := validatePlatform(s.Platform); err != nil {
+			return crex.Wrap(ErrInvalidStage, err)
+		}
 	}
 
 	if len(s.Args) > 0 && s.From == "" {

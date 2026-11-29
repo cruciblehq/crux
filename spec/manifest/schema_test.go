@@ -6,27 +6,43 @@ import (
 )
 
 func TestSchemaValidate(t *testing.T) {
-	cases := []struct {
-		name   string
-		schema Schema
-		want   error
-	}{
-		{"empty", Schema{}, nil},
-		{"valid with default", Schema{Default: "foo", Params: []Param{{Name: "foo"}}}, nil},
-		{"invalid param", Schema{Params: []Param{{Name: ""}}}, ErrMissingParamName},
-		{
-			"duplicate param",
-			Schema{Params: []Param{{Name: "foo"}, {Name: "foo"}}},
-			ErrDuplicateParamName,
-		},
-		{"default invalid name", Schema{Default: "Bad Name"}, ErrInvalidParamName},
-		{"default not in schema", Schema{Default: "missing"}, ErrDefaultNotInSchema},
+	s := Schema{}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.schema.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Schema.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestSchemaValidate_ValidWithDefault(t *testing.T) {
+	s := Schema{Default: "foo", Params: []Param{{Name: "foo"}}}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestSchemaValidate_InvalidParam(t *testing.T) {
+	s := Schema{Params: []Param{{Name: ""}}}
+	if err := s.Validate(); !errors.Is(err, ErrMissingParamName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingParamName)
+	}
+}
+
+func TestSchemaValidate_DuplicateParam(t *testing.T) {
+	s := Schema{Params: []Param{{Name: "foo"}, {Name: "foo"}}}
+	if err := s.Validate(); !errors.Is(err, ErrDuplicateParamName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrDuplicateParamName)
+	}
+}
+
+func TestSchemaValidate_DefaultInvalidName(t *testing.T) {
+	s := Schema{Default: "Bad Name"}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidParamName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidParamName)
+	}
+}
+
+func TestSchemaValidate_DefaultNotInSchema(t *testing.T) {
+	s := Schema{Default: "missing"}
+	if err := s.Validate(); !errors.Is(err, ErrDefaultNotInSchema) {
+		t.Errorf("Validate() = %v, want %v", err, ErrDefaultNotInSchema)
 	}
 }

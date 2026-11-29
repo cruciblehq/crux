@@ -58,8 +58,11 @@ func TestPlanEncodeDecodeRoundTrip(t *testing.T) {
 	if got.Version != p.Version {
 		t.Fatalf("round-tripped plan version = %d, want %d", got.Version, p.Version)
 	}
-	if len(got.Deployments) != len(p.Deployments) {
-		t.Fatalf("round-tripped deployments = %d, want %d", len(got.Deployments), len(p.Deployments))
+	if len(got.Slices) != len(p.Slices) || len(got.Slices["s1"].Replicas) != len(p.Slices["s1"].Replicas) {
+		t.Fatalf("round-tripped plan has %d slices, want %d with their replicas", len(got.Slices), len(p.Slices))
+	}
+	if got.Resource != p.Resource {
+		t.Fatalf("round-tripped resource = %v, want %v", got.Resource, p.Resource)
 	}
 }
 

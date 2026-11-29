@@ -2,23 +2,22 @@ package manifest
 
 import "github.com/cruciblehq/utils-go/crex"
 
-// AWS EC2 instance configuration.
+// AWS EC2 compute configuration.
 //
-// Configuration of a machine with AWS as the provider. The machine is an EC2
-// instance with the specified configuration.
-// The executor provisions the instance and schedules services onto it.
+// Compute with AWS as the provider: an EC2 instance with the specified
+// configuration, which the executor provisions.
 type ComputeAWS struct {
 
 	// EC2 instance type (e.g. "t3.micro").
 	//
-	// The instance type determines the hardware resources allocated to the
-	// machine. A list of available instance types can be found in the
-	// AWS documentation: https://aws.amazon.com/ec2/instance-types/.
+	// The instance type determines the hardware resources allocated. A list
+	// of available instance types can be found in the AWS documentation:
+	// https://aws.amazon.com/ec2/instance-types/.
 	InstanceType string `codec:"instance_type"`
 
 	// AWS region (e.g. "us-east-1").
 	//
-	// The region determines the geographic location of the machine. A
+	// The region determines the geographic location of the compute. A
 	// list of available regions can be found in the AWS documentation:
 	// https://aws.amazon.com/about-aws/global-infrastructure/regions_az/.
 	Region string `codec:"region,omitempty"`
@@ -26,7 +25,7 @@ type ComputeAWS struct {
 	// Availability zone within the region (e.g. "us-east-1a").
 	//
 	// The availability zone determines the specific data center where the
-	// machine is provisioned. If not specified, the executor may choose
+	// compute is provisioned. If not specified, the executor may choose
 	// any availability zone within the specified region. A list of available
 	// availability zones can be found in the AWS documentation:
 	// https://aws.amazon.com/about-aws/global-infrastructure/regions_az/.

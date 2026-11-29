@@ -6,22 +6,36 @@ import (
 )
 
 func TestComputeAWSValidate(t *testing.T) {
-	cases := []struct {
-		name string
-		cfg  ComputeAWS
-		want error
-	}{
-		{"valid default tenancy", ComputeAWS{InstanceType: "t3.micro"}, nil},
-		{"valid dedicated", ComputeAWS{InstanceType: "t3.micro", Tenancy: "dedicated"}, nil},
-		{"valid host", ComputeAWS{InstanceType: "t3.micro", Tenancy: "host"}, nil},
-		{"missing instance type", ComputeAWS{}, ErrMissingComputeInstanceType},
-		{"invalid tenancy", ComputeAWS{InstanceType: "t3.micro", Tenancy: "weird"}, ErrInvalidTenancy},
+	c := ComputeAWS{InstanceType: "t3.micro"}
+	if err := c.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.cfg.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("ComputeAWS.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestComputeAWSValidate_ValidDedicated(t *testing.T) {
+	c := ComputeAWS{InstanceType: "t3.micro", Tenancy: "dedicated"}
+	if err := c.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestComputeAWSValidate_ValidHost(t *testing.T) {
+	c := ComputeAWS{InstanceType: "t3.micro", Tenancy: "host"}
+	if err := c.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestComputeAWSValidate_MissingInstanceType(t *testing.T) {
+	c := ComputeAWS{}
+	if err := c.Validate(); !errors.Is(err, ErrMissingComputeInstanceType) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingComputeInstanceType)
+	}
+}
+
+func TestComputeAWSValidate_InvalidTenancy(t *testing.T) {
+	c := ComputeAWS{InstanceType: "t3.micro", Tenancy: "weird"}
+	if err := c.Validate(); !errors.Is(err, ErrInvalidTenancy) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidTenancy)
 	}
 }

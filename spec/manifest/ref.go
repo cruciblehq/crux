@@ -1,40 +1,34 @@
 package manifest
 
 import (
+	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/utils-go/crex"
 )
 
 // Identifies a resource with a persistent and parameterized reference string.
 //
-// A reference names the resource in one of two ways, never both. [Ref.Ref]
-// is used to look up and fetch the resource from the registry. [Ref.Path]
-// points to a local directory that holds the resource's manifest. [Ref.ID]
-// assigns a stable identifier to the reference when it is used to name a
-// specific instance of a resource (e.g. a service in a blueprint). The ID
-// persists from composition through plan into state, allowing the instance
-// to be tracked and referenced across the deployment lifecycle. The reference
-// may carry [Ref.Args] to parameterize the referenced resource.
+// [Ref.Ref] names the resource, either in a registry or as a local package
+// archive that holds it ([reference.Parse]). [Ref.ID] assigns an identifier
+// to the reference when it is used to name a specific instance of a resource
+// (e.g. a service in a blueprint). The ID persists from composition through
+// plan into state, allowing the resource to be tracked and referenced across
+// the deployment lifecycle. The reference may carry [Ref.Args] to parameterize
+// the referenced resource.
 type Ref struct {
 
-	// Stable identifier for this instance.
+	// Identifier for the resource.
 	//
-	// Set when the reference names a specific instance (e.g. a service in a
+	// Set when the reference names a specific resource (e.g. a service in a
 	// blueprint). The ID persists from composition through plan into state.
 	ID string `codec:"id,omitempty"`
 
 	// Crucible reference string identifying the resource.
 	//
-	// The format is "namespace/name version", where namespace/name is the
-	// qualified resource name and version is a version constraint. The
-	// registry resolves this string to a specific artifact. This field is
-	// required unless Path is set.
-	Ref string `codec:"ref,omitempty"`
-
-	// Local directory that holds the resource's manifest.
-	//
-	// A relative path is resolved against the directory the tool runs in.
-	// This field is required unless Ref is set.
-	Path string `codec:"path,omitempty"`
+	// Either "namespace/name version", resolved by the registry, or a file URL
+	// such as "file:dist/api.tar.zst" naming a local package archive. A
+	// relative path is resolved against the directory of the manifest that
+	// holds the ref.
+	Ref string `codec:"ref"`
 
 	// Named arguments for the referenced resource.
 	//
@@ -45,17 +39,41 @@ type Ref struct {
 
 // Validates the ref.
 func (r *Ref) Validate() error {
-	if r.ID != "" && !isValidName(r.ID) {
-		return crex.Wrap(ErrInvalidRef, ErrInvalidRefID)
+	if r.ID != "" {
+		if err := validateServiceID(r.ID); err != nil {
+			return crex.Wrap(ErrInvalidRef, err)
+		}
 	}
-	if r.Ref == "" && r.Path == "" {
+	if r.Ref == "" {
 		return crex.Wrap(ErrInvalidRef, ErrMissingRefTarget)
-	}
-	if r.Ref != "" && r.Path != "" {
-		return crex.Wrap(ErrInvalidRef, ErrRefAndPath)
 	}
 	if err := r.Args.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidRef, err)
+	}
+	return nil
+}
+
+// Validates a list of services, as a blueprint or a plan holds them.
+//
+// Each service must be a valid ref with an ID, and name a service
+// ([reference.Parse]). IDs must be unique.
+func ValidateServices(services []Ref) error {
+	ids := make(map[string]bool, len(services))
+	for i := range services {
+		s := &services[i]
+		if err := s.Validate(); err != nil {
+			return err
+		}
+		if s.ID == "" {
+			return crex.Newf(ErrMissingServiceID, "service %q has no ID", s.Ref)
+		}
+		if ids[s.ID] {
+			return crex.Newf(ErrDuplicateServiceID, "service ID %q appears more than once", s.ID)
+		}
+		ids[s.ID] = true
+		if _, err := reference.Parse(s.Ref, string(TypeService)); err != nil {
+			return crex.Wrapf(ErrInvalidRef, err, "service %q", s.ID)
+		}
 	}
 	return nil
 }

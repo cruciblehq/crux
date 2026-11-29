@@ -5,12 +5,11 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 )
 
-// Compiled enforcement model for containers.
+// Spec of a worker's container.
 //
-// This model is stored in the plan's Containers map and covers what the OCI
-// runtime applies when it creates the container: the OCI runtime spec, the
-// network rules of the container, and related settings.
-type Container struct {
+// Covers what the OCI runtime applies when it creates the container: the OCI
+// runtime spec, the network rules of the container, and related settings.
+type ContainerSpec struct {
 
 	// Full OCI runtime spec passed to the OCI runtime at container creation.
 	//
@@ -26,10 +25,10 @@ type Container struct {
 	Network Network `codec:"network"`
 }
 
-// Validates the compiled container enforcement spec.
-func (c *Container) Validate() error {
+// Validates the container spec.
+func (c *ContainerSpec) Validate() error {
 	if err := c.Network.Validate(); err != nil {
-		return crex.Wrap(ErrInvalidContainer, err)
+		return crex.Wrap(ErrInvalidContainerSpec, err)
 	}
 	return nil
 }

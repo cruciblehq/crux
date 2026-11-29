@@ -7,30 +7,28 @@ import (
 
 // Identifies a compute provider.
 //
-// Each value names a provider that the client uses to provision and connect
-// to a machine.
+// Each value names a provider that the client uses to provision compute and
+// connect to the instance on it.
 type ComputeType string
 
 // Supported compute provider types.
 const (
 	ComputeTypeAWS   ComputeType = "aws"   // AWS EC2 provider.
-	ComputeTypeLocal ComputeType = "local" // Local machine provider.
+	ComputeTypeLocal ComputeType = "local" // Local provider.
 )
 
-// Describes one machine in the infrastructure plan.
+// Describes one compute of the plan: capacity a provider allocates.
 //
-// A machine hosts services and can be backed by a variety of providers (AWS
-// EC2, local machine, etc). The provider type determines the configuration
-// fields required to provision and connect to the machine. The executor
-// provisions the machines and schedules services onto them based on the
-// deployments in the plan.
+// An instance is booted from a machine onto the compute and runs cruxd and the
+// slices placed on the compute. The provider type determines the configuration
+// fields required to provision the compute and connect to its instance.
 type Compute struct {
 
 	// Provider type.
 	//
 	// Determines the type of [Compute.Config], which holds the configuration
 	// fields specific to that provider. Currently supported providers are
-	// [ComputeTypeAWS] for AWS EC2 instances and [ComputeTypeLocal].
+	// [ComputeTypeAWS] for AWS EC2 and [ComputeTypeLocal].
 	Type ComputeType `codec:"type"`
 
 	// Configuration specific to the provider.

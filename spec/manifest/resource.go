@@ -23,7 +23,7 @@ type Resource struct {
 	//
 	// Uses the format "namespace/name" (e.g. "cruciblehq/my-api"). The
 	// registry host is intentionally absent so the same manifest can be
-	// published to multiple registries without modification.
+	// pushed to multiple registries without modification.
 	Name string `codec:"name"`
 
 	// Summary of the resource's purpose, for people.

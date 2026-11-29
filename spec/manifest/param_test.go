@@ -6,22 +6,57 @@ import (
 )
 
 func TestParamValidate(t *testing.T) {
-	cases := []struct {
-		name  string
-		param Param
-		want  error
-	}{
-		{"required", Param{Name: "count"}, nil},
-		{"string default", Param{Name: "shell", Default: "/bin/sh"}, nil},
-		{"int default", Param{Name: "n", Default: 3}, nil},
-		{"bool default", Param{Name: "flag", Default: true}, nil},
-		{"missing name", Param{Name: ""}, ErrMissingParamName},
-		{"bad name", Param{Name: "Bad"}, ErrInvalidParamName},
-		{"bad default type", Param{Name: "x", Default: []string{"a"}}, ErrInvalidParamDefault},
+	p := Param{Name: "count"}
+	if err := p.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		if got := c.param.Validate(); !errors.Is(got, c.want) {
-			t.Errorf("%s: Validate() = %v, want %v", c.name, got, c.want)
-		}
+}
+
+func TestParamEnvName(t *testing.T) {
+	p := Param{Name: "db_url"}
+	if got := p.EnvName(); got != "DB_URL" {
+		t.Errorf("EnvName() = %q, want %q", got, "DB_URL")
+	}
+}
+
+func TestParamValidate_StringDefault(t *testing.T) {
+	p := Param{Name: "shell", Default: "/bin/sh"}
+	if err := p.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestParamValidate_IntDefault(t *testing.T) {
+	p := Param{Name: "n", Default: 3}
+	if err := p.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestParamValidate_BoolDefault(t *testing.T) {
+	p := Param{Name: "flag", Default: true}
+	if err := p.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestParamValidate_MissingName(t *testing.T) {
+	p := Param{Name: ""}
+	if err := p.Validate(); !errors.Is(err, ErrMissingParamName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingParamName)
+	}
+}
+
+func TestParamValidate_BadName(t *testing.T) {
+	p := Param{Name: "Bad"}
+	if err := p.Validate(); !errors.Is(err, ErrInvalidParamName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidParamName)
+	}
+}
+
+func TestParamValidate_BadDefaultType(t *testing.T) {
+	p := Param{Name: "x", Default: []string{"a"}}
+	if err := p.Validate(); !errors.Is(err, ErrInvalidParamDefault) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidParamDefault)
 	}
 }

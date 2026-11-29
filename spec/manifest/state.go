@@ -13,16 +13,16 @@ const StateVersion = 0
 // source of truth for what exists on the provider.
 type State struct {
 	Version   int              `codec:"version"`             // Version of the state format.
-	Instances []InstanceRecord `codec:"instances,omitempty"` // Compute instances the provider created.
+	Instances []InstanceRecord `codec:"instances,omitempty"` // Instances booted on the plan's compute.
 	Volumes   []VolumeRecord   `codec:"volumes,omitempty"`   // Volumes the provider created.
 }
 
-// Records a provisioned compute instance.
+// Records an instance booted on provisioned compute.
 type InstanceRecord struct {
-	ID       string `codec:"id"`       // Instance identifier the provider assigned.
-	Image    string `codec:"image"`    // Image identifier used to provision the instance.
+	ID       string `codec:"id"`       // Identifier the provider assigned.
+	Image    string `codec:"image"`    // Machine image the instance was booted from.
 	Provider string `codec:"provider"` // Provider type (e.g. "local", "aws").
-	Compute  string `codec:"compute"`  // Plan compute ID this instance fulfills.
+	Compute  string `codec:"compute"`  // Plan compute ID the instance runs on.
 }
 
 // Records a provisioned volume.
@@ -52,14 +52,14 @@ func (s *State) Validate() error {
 	})
 }
 
-// Checks each record of one kind with valid.
+// Checks each record of one type with valid.
 //
-// A failure names kind and the record's position, counting from 1.
-func validateStateRecords[T any](records []T, kind string, valid func(*T) bool) error {
+// A failure names recordType and the record's position, counting from 1.
+func validateStateRecords[T any](records []T, recordType string, valid func(*T) bool) error {
 	for i := range records {
 		record := &records[i]
 		if !valid(record) {
-			return crex.At(crex.Wrap(ErrInvalidState, ErrMissingRequiredField), kind, i+1)
+			return crex.At(crex.Wrap(ErrInvalidState, ErrMissingRequiredField), recordType, i+1)
 		}
 	}
 	return nil

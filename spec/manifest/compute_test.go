@@ -8,23 +8,37 @@ import (
 )
 
 func TestComputeValidate(t *testing.T) {
-	cases := []struct {
-		name    string
-		compute Compute
-		want    error
-	}{
-		{"nil config", Compute{Type: ComputeTypeLocal}, ErrMissingComputeProvider},
-		{"not validatable", Compute{Type: ComputeTypeLocal, Config: "raw"}, ErrInvalidComputeType},
-		{"valid local", Compute{Type: ComputeTypeLocal, Config: &ComputeLocal{Host: "h"}}, nil},
-		{"valid aws", Compute{Type: ComputeTypeAWS, Config: &ComputeAWS{InstanceType: "t3.micro"}}, nil},
-		{"config error propagates", Compute{Type: ComputeTypeLocal, Config: &ComputeLocal{}}, ErrMissingComputeHost},
+	c := Compute{Type: ComputeTypeLocal, Config: &ComputeLocal{Host: "h"}}
+	if err := c.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.compute.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Compute.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestComputeValidate_ValidAWS(t *testing.T) {
+	c := Compute{Type: ComputeTypeAWS, Config: &ComputeAWS{InstanceType: "t3.micro"}}
+	if err := c.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestComputeValidate_NilConfig(t *testing.T) {
+	c := Compute{Type: ComputeTypeLocal}
+	if err := c.Validate(); !errors.Is(err, ErrMissingComputeProvider) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingComputeProvider)
+	}
+}
+
+func TestComputeValidate_NotValidatable(t *testing.T) {
+	c := Compute{Type: ComputeTypeLocal, Config: "raw"}
+	if err := c.Validate(); !errors.Is(err, ErrInvalidComputeType) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidComputeType)
+	}
+}
+
+func TestComputeValidate_ConfigErrorPropagates(t *testing.T) {
+	c := Compute{Type: ComputeTypeLocal, Config: &ComputeLocal{}}
+	if err := c.Validate(); !errors.Is(err, ErrMissingComputeHost) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingComputeHost)
 	}
 }
 

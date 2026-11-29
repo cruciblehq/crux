@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+func TestBlueprintValidatePortable(t *testing.T) {
+	b := &Blueprint{Services: []Ref{{ID: "api", Ref: "acme/api 1.0.0"}}}
+	if err := b.ValidatePortable(); err != nil {
+		t.Errorf("ValidatePortable() = %v, want nil", err)
+	}
+}
+
+func TestBlueprintValidatePortable_LocalFile(t *testing.T) {
+	b := &Blueprint{Services: []Ref{{ID: "api", Ref: "acme/api 1.0.0"}, {ID: "web", Ref: "file:dist/web.tar.zst"}}}
+	if err := b.ValidatePortable(); !errors.Is(err, ErrNotPortable) {
+		t.Errorf("ValidatePortable() = %v, want %v", err, ErrNotPortable)
+	}
+}
+
 func TestBlueprintServiceAccessors(t *testing.T) {
 	b := &Blueprint{}
 
