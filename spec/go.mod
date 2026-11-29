@@ -3,7 +3,7 @@ module github.com/cruciblehq/spec
 go 1.25.1
 
 require (
-	github.com/cruciblehq/utils-go v0.0.0-20261125183600-ea62fb1fb4a9
+	github.com/cruciblehq/utils-go v0.0.0-20261129185614-03c68e7c11cf
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/opencontainers/runtime-spec v1.2.0
 )
