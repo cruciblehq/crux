@@ -1,4 +1,4 @@
-package machines
+package instances
 
 import (
 	"errors"
@@ -20,7 +20,7 @@ func TestNew(t *testing.T) {
 }
 
 func TestSaveLoad(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "machines")
+	dir := filepath.Join(t.TempDir(), "instances")
 	r := New()
 
 	if err := Save(dir, "crux", r); err != nil {

@@ -13,14 +13,15 @@ import (
 
 // Represents the root command for the Crux CLI.
 var RootCmd struct {
-	Context string `short:"C" help:"Run as if crux was started in the given directory." default:"."`
-	Quiet   bool   `short:"q" help:"Suppress informational output."`
-	Verbose bool   `short:"v" help:"Enable verbose output."`
-	Debug   bool   `short:"d" help:"Enable debug output."`
+	Context          string `short:"C" help:"Run as if crux was started in the given directory." default:"."`
+	Quiet            bool   `short:"q" help:"Suppress informational output."`
+	Verbose          bool   `short:"v" help:"Enable verbose output."`
+	Debug            bool   `short:"d" help:"Enable debug output."`
+	NoLocalResources bool   `help:"Refuse local resources, whose packages are read from files on this machine."`
 
 	Init     InitCmd     `cmd:"" help:"Scaffold a new resource in the working directory."`
-	Build    BuildCmd    `cmd:"" help:"Build and bundle Crucible resources."`
-	Pack     PackCmd     `cmd:"" help:"Package a built resource for distribution."`
+	Build    BuildCmd    `cmd:"" help:"Build a Crucible resource and pack it into its package archive."`
+	Deploy   DeployCmd   `cmd:"" help:"Deploy a built blueprint or service through a provider."`
 	Push     PushCmd     `cmd:"" help:"Push a resource package to a registry."`
 	Pull     PullCmd     `cmd:"" help:"Pull a resource from a registry into the local cache."`
 	Import   ImportCmd   `cmd:"" help:"Pull a remote OCI image and save it as a local archive."`

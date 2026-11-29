@@ -14,15 +14,14 @@ import (
 
 // Directory names.
 const (
-	app          = "crux"     // Subdirectory under each XDG base directory.
-	localName    = "local"    // Local environment blueprint state.
-	limaName     = "lima"     // Vendored Lima installation.
-	vmName       = "vm"       // Lima home holding the VM.
-	registryName = "registry" // Registry cache.
-	tempName     = "tmp"      // Temporary staging files.
-	trustName    = "trust"    // Certificate authority certificates and revocation list.
-	machinesName = "machines" // Machine identifiers and enrollment tokens.
-	secretsName  = "secrets"  // Private keys and credentials.
+	app           = "crux"      // Subdirectory under each XDG base directory.
+	limaName      = "lima"      // Vendored Lima installation.
+	vmName        = "vm"        // Lima home holding the VM.
+	registryName  = "registry"  // Registry cache.
+	tempName      = "tmp"       // Temporary staging files.
+	trustName     = "trust"     // Certificate authority certificates and revocation list.
+	instancesName = "instances" // Instance identifiers and enrollment tokens.
+	secretsName   = "secrets"   // Private keys and credentials.
 )
 
 // Returns the directory for settings the user configures.
@@ -38,11 +37,6 @@ func data() string {
 // Returns the directory for data crux can download or rebuild again.
 func cache() string {
 	return filepath.Join(xdg.CacheHome, app)
-}
-
-// Returns the directory for the local environment blueprint state.
-func Local() string {
-	return filepath.Join(data(), localName)
 }
 
 // Returns the directory of the vendored Lima installation.
@@ -67,9 +61,9 @@ func Trust() string {
 	return filepath.Join(data(), trustName)
 }
 
-// Returns the directory for machine records.
-func Machines() string {
-	return filepath.Join(data(), machinesName)
+// Returns the directory for instance records.
+func Instances() string {
+	return filepath.Join(data(), instancesName)
 }
 
 // Returns the directory for private keys and credentials.

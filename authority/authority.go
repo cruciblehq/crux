@@ -38,7 +38,7 @@ const (
 // Expiry of agent certificates.
 //
 // RFC 5280 reserves this date for certificates with no well defined
-// expiration. Agent certificates last for the life of their machine
+// expiration. Agent certificates last for the life of their instance
 // and are withdrawn only through the revocation list.
 var agentNotAfter = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
 
@@ -234,9 +234,9 @@ func (a *Authority) Client() (tls.Certificate, error) {
 
 // Signs the agent certificate for csr with the root.
 //
-// The certificate names machine id, is for server authentication, and lasts
-// for the life of the machine. Returns the DER certificate.
-func (a *Authority) SignAgent(csr *x509.CertificateRequest, id trust.MachineID) ([]byte, error) {
+// The certificate names instance id, is for server authentication, and lasts
+// for the life of the instance. Returns the DER certificate.
+func (a *Authority) SignAgent(csr *x509.CertificateRequest, id trust.InstanceID) ([]byte, error) {
 	rootKey, err := a.loadKey(rootKeyName)
 	if err != nil {
 		return nil, err

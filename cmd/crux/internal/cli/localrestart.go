@@ -24,7 +24,7 @@ func (c *LocalRestartCmd) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	name := compute.DefaultLocalMachineID()
+	name := compute.DefaultLocalInstanceID()
 
 	if err := p.Stop(ctx, name); err != nil {
 		return localRestartError(err)

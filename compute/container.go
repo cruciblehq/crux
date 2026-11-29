@@ -12,7 +12,7 @@ import (
 // Make sure the container handle satisfies the agent contract.
 var _ agent.Container = (*container)(nil)
 
-// Container on a machine, reached through cruxd over HTTPS.
+// Container on an instance, reached through cruxd over HTTPS.
 //
 // Holds the handle cruxd assigned at load time and sends every operation to
 // cruxd under that handle.
@@ -36,7 +36,7 @@ func (c *container) Stop(ctx context.Context) error {
 // Output messages are written to stdout or stderr as they arrive. The stream
 // must end with an exit or error message; a stream that ends without one is
 // an error.
-func (c *container) Exec(ctx context.Context, stdout, stderr io.Writer, command string, opts agent.Options) (int, error) {
+func (c *container) Exec(ctx context.Context, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (int, error) {
 	req := agent.ExecRequest{ID: c.id, Command: command, Options: opts}
 	resp, err := c.client.send(ctx, agent.EndpointExec, agent.MediaTypeExecRequest, req)
 	if err != nil {
@@ -101,16 +101,16 @@ func (c *container) Inspect(ctx context.Context) (agent.ImageConfig, error) {
 }
 
 // Creates a new image from the container's current state.
-func (c *container) Commit(ctx context.Context, by string) (agent.ImageRef, error) {
+func (c *container) Commit(ctx context.Context, by string) (agent.ImageID, error) {
 	var out agent.CommitResponse
 	req := agent.CommitRequest{ID: c.id, By: by}
 	if err := c.client.call(ctx, agent.EndpointCommit, agent.MediaTypeCommitRequest, req, agent.MediaTypeCommitResponse, &out); err != nil {
 		return "", err
 	}
-	return out.Ref, nil
+	return out.Image, nil
 }
 
-// Releases the container on the machine.
+// Releases the container on the instance.
 func (c *container) Destroy(ctx context.Context) error {
 	return c.client.call(ctx, agent.EndpointDestroy, agent.MediaTypeDestroyRequest, agent.DestroyRequest{ID: c.id}, agent.MediaTypeDestroyResponse, &agent.DestroyResponse{})
 }

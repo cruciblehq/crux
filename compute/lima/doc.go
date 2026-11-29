@@ -1,4 +1,4 @@
-// Package lima runs the local machine as a Lima virtual machine.
+// Package lima runs the local instance as a Lima virtual machine.
 //
 // On macOS the VM uses Apple's Virtualization framework (vmType: vz). On
 // Linux it uses QEMU (vmType: qemu). On other platforms every operation

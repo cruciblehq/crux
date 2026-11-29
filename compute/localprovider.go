@@ -8,25 +8,25 @@ import (
 
 	"github.com/cruciblehq/crux/compute/lima"
 	"github.com/cruciblehq/crux/dirs"
-	"github.com/cruciblehq/crux/machines"
+	"github.com/cruciblehq/crux/instances"
 	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
 )
 
-// Name of the local machine managed by crux.
-const localMachineName = "crux"
+// Name of the local instance managed by crux.
+const localInstanceName = "crux"
 
-// Returns the identifier of the local machine.
-func DefaultLocalMachineID() string {
-	return localMachineName
+// Returns the identifier of the local instance.
+func DefaultLocalInstanceID() string {
+	return localInstanceName
 }
 
 // [Provider] for a single Lima VM on this computer.
 //
-// Adds crux policy to the [lima] driver: machine enrollment, readiness
-// checks, and sessions with cruxd. The machine identifier is always
-// [localMachineName].
+// Adds crux policy to the [lima] driver: instance enrollment, readiness
+// checks, and sessions with cruxd. The instance identifier is always
+// [localInstanceName].
 type localProvider struct{}
 
 // Uploads a disk image to the local provider.
@@ -77,13 +77,13 @@ func (p localProvider) RemoveImage(ctx context.Context, id string) error {
 	return lima.RemoveImageIfStaged(ctx, id, dirs.Temp())
 }
 
-// Provisions a new machine from a previously uploaded image.
+// Provisions a new instance from a previously uploaded image.
 //
-// The machine boots with enrollment data for a new machine record, and this
+// The instance boots with enrollment data for a new instance record, and this
 // blocks until crux has enrolled it and cruxd reports healthy.
 func (p localProvider) Provision(ctx context.Context, img string, opts ProvisionOptions) (string, error) {
-	id := localMachineName
-	enrollment, err := newMachine(id)
+	id := localInstanceName
+	enrollment, err := newInstance(id)
 	if err != nil {
 		return "", err
 	}
@@ -96,22 +96,22 @@ func (p localProvider) Provision(ctx context.Context, img string, opts Provision
 	return id, nil
 }
 
-// Tears down the machine and removes all its persistent state and its record.
+// Tears down the instance and removes all its persistent state and its record.
 //
-// Returns [ErrMachineNotProvisioned] if the machine does not exist. Its record
+// Returns [ErrInstanceNotProvisioned] if the instance does not exist. Its record
 // is removed even then.
 func (p localProvider) Deprovision(ctx context.Context, id string) error {
 	err := limaError(lima.Deprovision(ctx))
-	if err != nil && !errors.Is(err, ErrMachineNotProvisioned) {
+	if err != nil && !errors.Is(err, ErrInstanceNotProvisioned) {
 		return err
 	}
-	if rerr := machines.Remove(dirs.Machines(), id); rerr != nil {
+	if rerr := instances.Remove(dirs.Instances(), id); rerr != nil {
 		return rerr
 	}
 	return err
 }
 
-// Starts the machine and blocks until it is reachable.
+// Starts the instance and blocks until it is reachable.
 func (p localProvider) Start(ctx context.Context, id string) error {
 	if err := lima.Start(ctx); err != nil {
 		return limaError(err)
@@ -119,12 +119,12 @@ func (p localProvider) Start(ctx context.Context, id string) error {
 	return p.waitReady(ctx, id)
 }
 
-// Stops the machine without removing its persistent state.
+// Stops the instance without removing its persistent state.
 func (p localProvider) Stop(ctx context.Context, id string) error {
 	return limaError(lima.Stop(ctx))
 }
 
-// Returns the current lifecycle state of the machine.
+// Returns the current lifecycle state of the instance.
 //
 // A running VM counts as running only when cruxd answers its health check
 // over mutual TLS. Otherwise it counts as stopped.
@@ -136,7 +136,7 @@ func (p localProvider) Status(ctx context.Context, id string) (State, error) {
 	if state != lima.StateRunning {
 		return limaStateToState(state), nil
 	}
-	if machineHealthy(ctx, id, lima.CruxdAddress()) != nil {
+	if instanceHealthy(ctx, id, lima.CruxdAddress()) != nil {
 		return StateStopped, nil
 	}
 	return StateRunning, nil
@@ -147,30 +147,30 @@ func (p localProvider) List(ctx context.Context) ([]string, error) {
 	return lima.List(ctx)
 }
 
-// Runs a command on the machine outside any container.
+// Runs a command on the instance outside any container.
 func (p localProvider) Exec(ctx context.Context, id string, stdout, stderr io.Writer, command string, args ...string) (int, error) {
 	return lima.Exec(ctx, stdout, stderr, command, args...)
 }
 
-// Opens a session with cruxd on the machine over mutual TLS.
+// Opens a session with cruxd on the instance over mutual TLS.
 func (p localProvider) Connect(ctx context.Context, id string) (agent.Agent, error) {
-	return connectMachine(ctx, id, lima.CruxdAddress())
+	return connectInstance(ctx, id, lima.CruxdAddress())
 }
 
-// Blocks until the machine is enrolled and cruxd reports healthy.
+// Blocks until the instance is enrolled and cruxd reports healthy.
 func (p localProvider) waitReady(ctx context.Context, id string) error {
-	return waitForMachine(ctx, id, lima.CruxdAddress())
+	return waitForInstance(ctx, id, lima.CruxdAddress())
 }
 
 // Tags Lima lifecycle errors with the matching compute error.
 func limaError(err error) error {
 	switch {
-	case errors.Is(err, lima.ErrMachineNotCreated):
-		return crex.Tag(err, ErrMachineNotProvisioned)
-	case errors.Is(err, lima.ErrMachineAlreadyProvisioned):
-		return crex.Tag(err, ErrMachineAlreadyProvisioned)
-	case errors.Is(err, lima.ErrMachineNotRunning):
-		return crex.Tag(err, ErrMachineNotRunning)
+	case errors.Is(err, lima.ErrInstanceNotCreated):
+		return crex.Tag(err, ErrInstanceNotProvisioned)
+	case errors.Is(err, lima.ErrInstanceAlreadyProvisioned):
+		return crex.Tag(err, ErrInstanceAlreadyProvisioned)
+	case errors.Is(err, lima.ErrInstanceNotRunning):
+		return crex.Tag(err, ErrInstanceNotRunning)
 	default:
 		return err
 	}

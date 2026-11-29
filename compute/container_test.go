@@ -130,7 +130,7 @@ func TestContainerCommit(t *testing.T) {
 		if req.By != "me" {
 			t.Errorf("by = %q, want %q", req.By, "me")
 		}
-		writeJSON(t, w, agent.MediaTypeCommitResponse, agent.CommitResponse{Ref: "img:committed"})
+		writeJSON(t, w, agent.MediaTypeCommitResponse, agent.CommitResponse{Image: "img:committed"})
 	})
 	ctr := serveContainer(t, mux)
 
@@ -167,7 +167,7 @@ func TestContainerExecExitCode(t *testing.T) {
 	})
 	ctr := serveContainer(t, mux)
 
-	code, err := ctr.Exec(context.Background(), io.Discard, io.Discard, "false", agent.Options{})
+	code, err := ctr.Exec(context.Background(), io.Discard, io.Discard, "false", agent.ExecOptions{})
 	if err != nil {
 		t.Fatalf("exec: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestContainerExecOutput(t *testing.T) {
 	ctr := serveContainer(t, mux)
 
 	var stdout, stderr bytes.Buffer
-	code, err := ctr.Exec(context.Background(), &stdout, &stderr, "x", agent.Options{})
+	code, err := ctr.Exec(context.Background(), &stdout, &stderr, "x", agent.ExecOptions{})
 	if err != nil {
 		t.Fatalf("exec: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestContainerExecError(t *testing.T) {
 	})
 	ctr := serveContainer(t, mux)
 
-	_, err := ctr.Exec(context.Background(), io.Discard, io.Discard, "x", agent.Options{})
+	_, err := ctr.Exec(context.Background(), io.Discard, io.Discard, "x", agent.ExecOptions{})
 	var opErr *agent.Error
 	if !errors.As(err, &opErr) || opErr.Code != agent.ErrorCodePreconditionFailed {
 		t.Errorf("exec = %v, want a precondition_failed spec error", err)
@@ -227,7 +227,7 @@ func TestContainerExecWithoutResult(t *testing.T) {
 	})
 	ctr := serveContainer(t, mux)
 
-	_, err := ctr.Exec(context.Background(), io.Discard, io.Discard, "x", agent.Options{})
+	_, err := ctr.Exec(context.Background(), io.Discard, io.Discard, "x", agent.ExecOptions{})
 	if !errors.Is(err, ErrCruxd) {
 		t.Errorf("exec = %v, want ErrCruxd", err)
 	}
@@ -240,7 +240,7 @@ func TestContainerExecUnknownChannel(t *testing.T) {
 	})
 	ctr := serveContainer(t, mux)
 
-	_, err := ctr.Exec(context.Background(), io.Discard, io.Discard, "x", agent.Options{})
+	_, err := ctr.Exec(context.Background(), io.Discard, io.Discard, "x", agent.ExecOptions{})
 	if !errors.Is(err, ErrCruxd) {
 		t.Errorf("exec = %v, want ErrCruxd", err)
 	}

@@ -85,7 +85,8 @@ func (c *BuildCmd) watchAndRebuild(ctx context.Context, src registry.Source) err
 	return ctx.Err()
 }
 
-// Reads the manifest, creates the output directory, and builds the resource.
+// Reads the manifest, builds the resource into the build directory, and
+// packs it into the package archive.
 func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.BuildResult, error) {
 	man, err := readProjectManifest()
 	if err != nil {
@@ -111,6 +112,17 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 			return nil, err
 		}
 	}
+
+	pkg := resource.PackagePath(RootCmd.Context)
+	if _, err := resource.Pack(ctx, output, pkg); err != nil {
+		if errors.Is(err, resource.ErrFileSystemOperation) {
+			return nil, crex.SystemError("cannot package resource", "the package output directory could not be created").
+				Recoveryf("Make sure you have write access to %s, then try again.", pkg).
+				Reclassify(err)
+		}
+		return nil, err
+	}
+	slog.Info("package created", "path", pkg)
 
 	return result, nil
 }

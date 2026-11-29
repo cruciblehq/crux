@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/utils-go/codec"
 	"github.com/cruciblehq/utils-go/httpx"
 	"github.com/cruciblehq/utils-go/mediatype"
@@ -135,16 +136,35 @@ func TestRuntimeImport(t *testing.T) {
 		if data := readData(t, r, agent.MediaTypeImportRequest, &req, agent.MediaTypeImageArchive); data != "archive" {
 			t.Errorf("data = %q, want %q", data, "archive")
 		}
-		writeJSON(t, w, agent.MediaTypeImportResponse, agent.ImportResponse{Ref: "img:1"})
+		writeJSON(t, w, agent.MediaTypeImportResponse, agent.ImportResponse{Image: "img:1"})
 	})
 	rt := serveClient(t, mux)
 
-	ref, err := rt.Import(context.Background(), bytes.NewReader([]byte("archive")))
+	img, err := rt.Import(context.Background(), bytes.NewReader([]byte("archive")))
 	if err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	if ref != "img:1" {
-		t.Errorf("ref = %q, want %q", ref, "img:1")
+	if img != "img:1" {
+		t.Errorf("image = %q, want %q", img, "img:1")
+	}
+}
+
+func TestRuntimeImportPackage(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(agent.EndpointImportPackage, func(w http.ResponseWriter, r *http.Request) {
+		var req agent.ImportPackageRequest
+		if data := readData(t, r, agent.MediaTypeImportPackageRequest, &req, agent.MediaTypePackageArchive); data != "package" {
+			t.Errorf("data = %q, want %q", data, "package")
+		}
+		if req.Blueprint.Name != "acme/shop" {
+			t.Errorf("blueprint = %v, want acme.shop.1.0.0", req.Blueprint)
+		}
+		writeJSON(t, w, agent.MediaTypeImportPackageResponse, agent.ImportPackageResponse{})
+	})
+	rt := serveClient(t, mux)
+
+	if err := rt.ImportPackage(context.Background(), manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}, bytes.NewReader([]byte("package"))); err != nil {
+		t.Fatalf("import package: %v", err)
 	}
 }
 
@@ -153,8 +173,8 @@ func TestRuntimeExport(t *testing.T) {
 	mux.HandleFunc(agent.EndpointExport, func(w http.ResponseWriter, r *http.Request) {
 		var req agent.ExportRequest
 		readJSON(t, r, &req)
-		if req.Ref != "img:1" {
-			t.Errorf("ref = %q, want %q", req.Ref, "img:1")
+		if req.Image != "img:1" {
+			t.Errorf("ref = %q, want %q", req.Image, "img:1")
 		}
 		writeData(t, w, agent.MediaTypeExportResponse, agent.ExportResponse{}, agent.MediaTypeImageArchive, "archive")
 	})
@@ -232,12 +252,96 @@ func TestRuntimeLoad(t *testing.T) {
 	})
 	rt := serveClient(t, mux)
 
-	ctr, err := rt.Load(context.Background(), "img:1", agent.Options{HostNetwork: true})
+	ctr, err := rt.Load(context.Background(), "img:1", agent.ExecOptions{HostNetwork: true})
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
 	if id := ctr.(*container).id; id != "c1" {
 		t.Errorf("id = %q, want %q", id, "c1")
+	}
+}
+
+func TestRuntimeApply(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(agent.EndpointApply, func(w http.ResponseWriter, r *http.Request) {
+		var req agent.ApplyRequest
+		readJSON(t, r, &req)
+		if req.Blueprint.Name != "acme/shop" || req.Compute != "c1" || req.Token != "token" || req.TokenRegistry != "https://hub.example.com" {
+			t.Errorf("request = %+v, want acme/shop on c1 with token", req)
+		}
+		writeJSON(t, w, agent.MediaTypeApplyResponse, agent.ApplyResponse{})
+	})
+	rt := serveClient(t, mux)
+
+	req := agent.ApplyRequest{Blueprint: manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}, Compute: "c1", Token: "token", TokenRegistry: "https://hub.example.com"}
+	if err := rt.Apply(context.Background(), req); err != nil {
+		t.Errorf("apply: %v", err)
+	}
+}
+
+func TestRuntimeInspectBlueprint(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(agent.EndpointInspectBlueprint, func(w http.ResponseWriter, r *http.Request) {
+		var req agent.InspectBlueprintRequest
+		readJSON(t, r, &req)
+		writeJSON(t, w, agent.MediaTypeInspectBlueprintResponse, agent.InspectBlueprintResponse{Status: agent.BlueprintStatus{Blueprint: req.Blueprint}})
+	})
+	rt := serveClient(t, mux)
+
+	blueprint := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	status, err := rt.InspectBlueprint(context.Background(), blueprint)
+	if err != nil {
+		t.Fatalf("inspect blueprint: %v", err)
+	}
+	if status.Blueprint != blueprint {
+		t.Errorf("status = %+v, want %v", status, blueprint)
+	}
+}
+
+func TestRuntimeInspectBlueprintNotFound(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(agent.EndpointInspectBlueprint, func(w http.ResponseWriter, r *http.Request) {
+		writeError(t, w, http.StatusNotFound, agent.ErrorCodeNotFound, "blueprint not found")
+	})
+	rt := serveClient(t, mux)
+
+	_, err := rt.InspectBlueprint(context.Background(), manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"})
+	var opErr *agent.Error
+	if !errors.As(err, &opErr) || opErr.Code != agent.ErrorCodeNotFound {
+		t.Errorf("inspect blueprint = %v, want a not_found spec error", err)
+	}
+}
+
+func TestRuntimeListBlueprints(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(agent.EndpointListBlueprints, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(t, w, agent.MediaTypeListBlueprintsResponse, agent.ListBlueprintsResponse{Blueprints: []manifest.BlueprintID{{Name: "acme/shop", Version: "1.0.0"}, {Name: "acme/shop", Version: "2.0.0"}}})
+	})
+	rt := serveClient(t, mux)
+
+	blueprints, err := rt.ListBlueprints(context.Background())
+	if err != nil {
+		t.Fatalf("list blueprints: %v", err)
+	}
+	if len(blueprints) != 2 || blueprints[1].Version != "2.0.0" {
+		t.Errorf("blueprints = %v, want acme.shop.1.0.0 and acme.shop.2.0.0", blueprints)
+	}
+}
+
+func TestRuntimeDestroyBlueprint(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(agent.EndpointDestroyBlueprint, func(w http.ResponseWriter, r *http.Request) {
+		var req agent.DestroyBlueprintRequest
+		readJSON(t, r, &req)
+		if req.Blueprint.Name != "acme/shop" || req.Blueprint.Version != "1.0.0" {
+			t.Errorf("blueprint = %v, want acme.shop.1.0.0", req.Blueprint)
+		}
+		writeJSON(t, w, agent.MediaTypeDestroyBlueprintResponse, agent.DestroyBlueprintResponse{})
+	})
+	rt := serveClient(t, mux)
+
+	if err := rt.DestroyBlueprint(context.Background(), manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}); err != nil {
+		t.Errorf("destroy blueprint: %v", err)
 	}
 }
 
@@ -318,11 +422,11 @@ func TestRuntimeHealthUnavailable(t *testing.T) {
 func TestRuntimeUnexpectedContentType(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(agent.EndpointLoad, func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(t, w, agent.MediaTypeCommitResponse, agent.CommitResponse{Ref: "x"})
+		writeJSON(t, w, agent.MediaTypeCommitResponse, agent.CommitResponse{Image: "x"})
 	})
 	rt := serveClient(t, mux)
 
-	_, err := rt.Load(context.Background(), "img:1", agent.Options{})
+	_, err := rt.Load(context.Background(), "img:1", agent.ExecOptions{})
 	if !errors.Is(err, ErrCruxd) {
 		t.Errorf("load = %v, want ErrCruxd", err)
 	}

@@ -22,9 +22,9 @@ func useTempDir(t *testing.T) string {
 	return dirs.Temp()
 }
 
-func TestDefaultLocalMachineID(t *testing.T) {
-	if got := DefaultLocalMachineID(); got != localMachineName {
-		t.Fatalf("DefaultLocalMachineID() = %q, want %q", got, localMachineName)
+func TestDefaultLocalInstanceID(t *testing.T) {
+	if got := DefaultLocalInstanceID(); got != localInstanceName {
+		t.Fatalf("DefaultLocalInstanceID() = %q, want %q", got, localInstanceName)
 	}
 }
 

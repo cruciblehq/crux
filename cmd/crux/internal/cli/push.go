@@ -26,7 +26,7 @@ func (c *PushCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	slog.Info("pushing package...", "registry", src.Registry)
+	slog.Info("pushing package...", "registry", src.Registry())
 
 	man, err := readProjectManifest()
 	if err != nil {
@@ -37,7 +37,7 @@ func (c *PushCmd) Run(ctx context.Context) error {
 	archive, err := os.Open(pkg)
 	if err != nil {
 		return crex.SystemError(descPushPackage, "the package archive could not be read from disk").
-			Recoveryf("Run 'crux pack' to create %s, then try again.", pkg).
+			Recoveryf("Run 'crux build' to create %s, then try again.", pkg).
 			Cause(err).
 			Err()
 	}
@@ -55,13 +55,13 @@ func (c *PushCmd) Run(ctx context.Context) error {
 // Maps a push failure to a user error.
 func pushError(err error) error {
 	switch {
-	case errors.Is(err, registry.ErrVersionPublic):
-		return crex.UserError(descPushPackage, "the resource version is public and cannot change").
-			Recovery("Bump resource.version in crucible.yaml, then run 'crux pack' and 'crux push' again.").
+	case errors.Is(err, registry.ErrReleaseExists):
+		return crex.UserError(descPushPackage, "the resource already has a release with this version on the registry").
+			Recovery("Bump resource.version in crucible.yaml, then run 'crux build' and 'crux push' again.").
 			Reclassify(err)
-	case errors.Is(err, registry.ErrVersionSuperseded):
-		return crex.UserError(descPushPackage, "a higher public version has the same major and minor").
-			Recovery("Set resource.version in crucible.yaml above that version, then run 'crux pack' and 'crux push' again.").
+	case errors.Is(err, registry.ErrReleaseSuperseded):
+		return crex.UserError(descPushPackage, "a public release with the same major and minor has a higher version").
+			Recovery("Set resource.version in crucible.yaml above that version, then run 'crux build' and 'crux push' again.").
 			Reclassify(err)
 	case errors.Is(err, registry.ErrNamespaceNotFound):
 		return crex.UserError(descPushPackage, "the target namespace does not exist on the registry").

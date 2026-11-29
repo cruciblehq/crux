@@ -12,7 +12,7 @@ import (
 
 // Builds a Crucible runtime resource from its configuration.
 //
-// Drives the shared recipe pipeline against the local machine. A runtime has
+// Drives the shared recipe pipeline against the local instance. A runtime has
 // no entrypoint, so the produced image keeps the entrypoint of its final
 // stage.
 type Builder struct {
@@ -31,14 +31,14 @@ func NewBuilder(src registry.Source, workdir string) *Builder {
 
 // Builds the runtime described by cfg and writes its image to w.
 //
-// Connects to the agent on the local machine and runs the recipe. The image
+// Connects to the agent on the local instance and runs the recipe. The image
 // is an OCI tar archive.
 func (b *Builder) Build(ctx context.Context, cfg *manifest.Runtime, w io.Writer) error {
 	provider, err := compute.ProviderFor(compute.Local)
 	if err != nil {
 		return err
 	}
-	client, err := provider.Connect(ctx, compute.DefaultLocalMachineID())
+	client, err := provider.Connect(ctx, compute.DefaultLocalInstanceID())
 	if err != nil {
 		return err
 	}

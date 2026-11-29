@@ -9,6 +9,7 @@ import (
 	"net/url"
 
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/utils-go/codec"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
@@ -18,7 +19,7 @@ import (
 // Make sure the HTTP client satisfies the agent contract.
 var _ agent.Agent = (*client)(nil)
 
-// Client for cruxd, the agent on a machine, over HTTPS.
+// Client for cruxd, the agent on an instance, over HTTPS.
 //
 // Each method sends one request to cruxd and maps its response back to the
 // [agent.Agent] contract.
@@ -52,8 +53,8 @@ func Dial(ctx context.Context, addr string, cfg *tls.Config, revocations []byte)
 	return r, nil
 }
 
-// Imports an OCI image archive into the agent's image store.
-func (r *client) Import(ctx context.Context, archive io.Reader) (agent.ImageRef, error) {
+// Imports an OCI image archive into the agent's own store.
+func (r *client) Import(ctx context.Context, archive io.Reader) (agent.ImageID, error) {
 	resp, err := r.sendData(ctx, agent.EndpointImport, agent.MediaTypeImportRequest, agent.ImportRequest{}, agent.MediaTypeImageArchive, archive)
 	if err != nil {
 		return "", err
@@ -63,12 +64,12 @@ func (r *client) Import(ctx context.Context, archive io.Reader) (agent.ImageRef,
 	if err := decodeResponse(resp, agent.MediaTypeImportResponse, &out); err != nil {
 		return "", err
 	}
-	return out.Ref, nil
+	return out.Image, nil
 }
 
 // Exports the named image as an OCI tar archive written to w.
-func (r *client) Export(ctx context.Context, ref agent.ImageRef, w io.Writer) error {
-	resp, err := r.send(ctx, agent.EndpointExport, agent.MediaTypeExportRequest, agent.ExportRequest{Ref: ref})
+func (r *client) Export(ctx context.Context, ref agent.ImageID, w io.Writer) error {
+	resp, err := r.send(ctx, agent.EndpointExport, agent.MediaTypeExportRequest, agent.ExportRequest{Image: ref})
 	if err != nil {
 		return err
 	}
@@ -87,8 +88,8 @@ func (r *client) Export(ctx context.Context, ref agent.ImageRef, w io.Writer) er
 //
 // The returned [io.ReadCloser] streams the data part of the response and must
 // be closed by the caller.
-func (r *client) Extract(ctx context.Context, ref agent.ImageRef, path string) (io.ReadCloser, error) {
-	resp, err := r.send(ctx, agent.EndpointExtract, agent.MediaTypeExtractRequest, agent.ExtractRequest{Ref: ref, Path: path})
+func (r *client) Extract(ctx context.Context, ref agent.ImageID, path string) (io.ReadCloser, error) {
+	resp, err := r.send(ctx, agent.EndpointExtract, agent.MediaTypeExtractRequest, agent.ExtractRequest{Image: ref, Path: path})
 	if err != nil {
 		return nil, err
 	}
@@ -104,9 +105,9 @@ func (r *client) Extract(ctx context.Context, ref agent.ImageRef, path string) (
 }
 
 // Returns the OCI image config for the named image.
-func (r *client) Inspect(ctx context.Context, ref agent.ImageRef) (agent.ImageConfig, error) {
+func (r *client) Inspect(ctx context.Context, ref agent.ImageID) (agent.ImageConfig, error) {
 	var out agent.InspectImageResponse
-	req := agent.InspectImageRequest{Ref: ref}
+	req := agent.InspectImageRequest{Image: ref}
 	if err := r.call(ctx, agent.EndpointInspect, agent.MediaTypeInspectImageRequest, req, agent.MediaTypeInspectImageResponse, &out); err != nil {
 		return agent.ImageConfig{}, err
 	}
@@ -114,18 +115,56 @@ func (r *client) Inspect(ctx context.Context, ref agent.ImageRef) (agent.ImageCo
 }
 
 // Removes the named image from the agent's image store.
-func (r *client) Remove(ctx context.Context, ref agent.ImageRef) error {
-	return r.call(ctx, agent.EndpointRemove, agent.MediaTypeRemoveRequest, agent.RemoveRequest{Ref: ref}, agent.MediaTypeRemoveResponse, &agent.RemoveResponse{})
+func (r *client) Remove(ctx context.Context, ref agent.ImageID) error {
+	return r.call(ctx, agent.EndpointRemove, agent.MediaTypeRemoveRequest, agent.RemoveRequest{Image: ref}, agent.MediaTypeRemoveResponse, &agent.RemoveResponse{})
 }
 
 // Creates a new container from a previously imported image.
-func (r *client) Load(ctx context.Context, ref agent.ImageRef, opts agent.Options) (agent.Container, error) {
+func (r *client) Load(ctx context.Context, ref agent.ImageID, opts agent.ExecOptions) (agent.Container, error) {
 	var out agent.LoadResponse
-	req := agent.LoadRequest{Ref: ref, Options: opts}
+	req := agent.LoadRequest{Image: ref, Options: opts}
 	if err := r.call(ctx, agent.EndpointLoad, agent.MediaTypeLoadRequest, req, agent.MediaTypeLoadResponse, &out); err != nil {
 		return nil, err
 	}
 	return &container{client: r, id: out.ID}, nil
+}
+
+// Runs the slices of a blueprint on the instance.
+func (r *client) Apply(ctx context.Context, req agent.ApplyRequest) error {
+	return r.call(ctx, agent.EndpointApply, agent.MediaTypeApplyRequest, req, agent.MediaTypeApplyResponse, &agent.ApplyResponse{})
+}
+
+// Imports a package archive into the store of blueprint.
+func (r *client) ImportPackage(ctx context.Context, blueprint manifest.BlueprintID, archive io.Reader) error {
+	resp, err := r.sendData(ctx, agent.EndpointImportPackage, agent.MediaTypeImportPackageRequest, agent.ImportPackageRequest{Blueprint: blueprint}, agent.MediaTypePackageArchive, archive)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	return decodeResponse(resp, agent.MediaTypeImportPackageResponse, &agent.ImportPackageResponse{})
+}
+
+// Returns the state of blueprint on the instance.
+func (r *client) InspectBlueprint(ctx context.Context, blueprint manifest.BlueprintID) (agent.BlueprintStatus, error) {
+	var out agent.InspectBlueprintResponse
+	if err := r.call(ctx, agent.EndpointInspectBlueprint, agent.MediaTypeInspectBlueprintRequest, agent.InspectBlueprintRequest{Blueprint: blueprint}, agent.MediaTypeInspectBlueprintResponse, &out); err != nil {
+		return agent.BlueprintStatus{}, err
+	}
+	return out.Status, nil
+}
+
+// Returns the blueprints the instance runs.
+func (r *client) ListBlueprints(ctx context.Context) ([]manifest.BlueprintID, error) {
+	var out agent.ListBlueprintsResponse
+	if err := r.call(ctx, agent.EndpointListBlueprints, agent.MediaTypeListBlueprintsRequest, agent.ListBlueprintsRequest{}, agent.MediaTypeListBlueprintsResponse, &out); err != nil {
+		return nil, err
+	}
+	return out.Blueprints, nil
+}
+
+// Destroys everything blueprint has on the node.
+func (r *client) DestroyBlueprint(ctx context.Context, blueprint manifest.BlueprintID) error {
+	return r.call(ctx, agent.EndpointDestroyBlueprint, agent.MediaTypeDestroyBlueprintRequest, agent.DestroyBlueprintRequest{Blueprint: blueprint}, agent.MediaTypeDestroyBlueprintResponse, &agent.DestroyBlueprintResponse{})
 }
 
 // Checks that cruxd and the services it depends on can serve requests.
@@ -135,7 +174,7 @@ func (r *client) Health(ctx context.Context) error {
 
 // Releases idle connections to cruxd.
 //
-// Does not affect images or containers on the machine. Always returns nil.
+// Does not affect images or containers on the instance. Always returns nil.
 func (r *client) Close() error {
 	r.client.CloseIdleConnections()
 	return nil

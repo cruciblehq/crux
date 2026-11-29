@@ -13,21 +13,21 @@ import (
 // Author label recorded in the OCI history of the final exported image.
 const commitAuthorExport = "export"
 
-// Orchestrates a recipe build pipeline against a machine.
+// Orchestrates a recipe build pipeline against an instance.
 //
 // Drives the stage pipeline: imports base images and executes each step in
 // order. The final image is exported as an OCI tar archive.
 type Builder struct {
 	src     registry.Source // Registry access for pulling base images.
 	workdir string          // Manifest directory.
-	agent   agent.Agent     // Agent on the machine that runs the build.
+	agent   agent.Agent     // Agent on the instance that runs the build.
 }
 
 // Returns a new Builder.
 //
 // src provides registry access for pulling base images. workdir is the
 // directory containing the manifest and is the root for resolving copy step
-// sources. a is the open agent on the machine that runs the build.
+// sources. a is the open agent on the instance that runs the build.
 func NewBuilder(src registry.Source, workdir string, a agent.Agent) *Builder {
 	return &Builder{
 		src:     src,
@@ -47,7 +47,7 @@ func (b *Builder) Build(ctx context.Context, recipe *manifest.Recipe, entrypoint
 		return err
 	}
 
-	stageImages := make(map[string]agent.ImageRef)
+	stageImages := make(map[string]agent.ImageID)
 	var currentCtr agent.Container
 	defer func() {
 		if currentCtr != nil {

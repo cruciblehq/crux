@@ -18,7 +18,7 @@ func (c *LocalDestroyCmd) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	name := compute.DefaultLocalMachineID()
+	name := compute.DefaultLocalInstanceID()
 
 	if err := p.Deprovision(ctx, name); err != nil {
 		return localError(err, "cannot destroy local environment", "Run 'crux local start' to start the local environment first.")

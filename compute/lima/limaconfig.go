@@ -21,7 +21,7 @@ const (
 	//
 	// The local provider runs all services inside a single Lima VM, so it uses
 	// these fixed values as a baseline and ignores the sizing in the provision
-	// options. Cloud providers map those options to a machine class.
+	// options. Cloud providers map those options to an instance type.
 	defaultLimaCPUs      = 2  // Virtual CPUs allocated to the local VM.
 	defaultLimaMemoryGiB = 2  // Memory in GiB allocated to the local VM.
 	defaultLimaDiskGiB   = 10 // Disk size in GiB allocated to the local VM.
@@ -83,7 +83,7 @@ type limaConfig struct {
 // and disk allocation. The VM boots from the machine disk image at imagePath.
 // containerd runs as a system service inside the VM. cruxd is installed from
 // the directory holding imagePath and its port is forwarded to the host.
-// enrollment is the machine's enrollment data. Does not touch the filesystem.
+// enrollment is the instance's enrollment data. Does not touch the filesystem.
 func buildLimaConfig(imagePath string, enrollment []byte) limaConfig {
 	return limaConfig{
 		Arch:            limaArch(),
@@ -118,13 +118,13 @@ func generateLimaConfig(imagePath string, enrollment []byte) (string, error) {
 	if err := os.MkdirAll(home, file.OwnerDirMode); err != nil {
 		return "", crex.SystemError(description, "failed to create the configuration directory").
 			Recoveryf("Make sure you have write access to %s, then try again.", home).
-			Cause(crex.Wrap(ErrMachineConfig, err)).
+			Cause(crex.Wrap(ErrInstanceConfig, err)).
 			Err()
 	}
 	if err := os.Chmod(home, file.OwnerDirMode); err != nil {
 		return "", crex.SystemError(description, "failed to restrict access to the configuration directory").
 			Recoveryf("Make sure you own %s, then try again.", home).
-			Cause(crex.Wrap(ErrMachineConfig, err)).
+			Cause(crex.Wrap(ErrInstanceConfig, err)).
 			Err()
 	}
 
@@ -132,21 +132,21 @@ func generateLimaConfig(imagePath string, enrollment []byte) (string, error) {
 	if err != nil {
 		return "", crex.SystemError(description, "failed to write the configuration file").
 			Recoveryf("Make sure you have write access to %s, then try again.", configPath).
-			Cause(crex.Wrap(ErrMachineConfig, err)).
+			Cause(crex.Wrap(ErrInstanceConfig, err)).
 			Err()
 	}
 	defer f.Close()
 	if err := f.Chmod(file.OwnerFileMode); err != nil {
 		return "", crex.SystemError(description, "failed to restrict access to the configuration file").
 			Recoveryf("Make sure you own %s, then try again.", configPath).
-			Cause(crex.Wrap(ErrMachineConfig, err)).
+			Cause(crex.Wrap(ErrInstanceConfig, err)).
 			Err()
 	}
 
 	if err := limaConfigTemplate.Execute(f, data); err != nil {
 		return "", crex.SystemError(description, "failed to render the configuration file").
 			Recovery("If the problem persists, report it to the Crucible team.").
-			Cause(crex.Wrap(ErrMachineConfig, err)).
+			Cause(crex.Wrap(ErrInstanceConfig, err)).
 			Err()
 	}
 

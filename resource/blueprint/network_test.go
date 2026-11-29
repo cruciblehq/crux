@@ -7,52 +7,41 @@ import (
 )
 
 func TestDeriveNetworks(t *testing.T) {
+	spec := manifest.ContainerSpec{Network: manifest.Network{
+		Ingress: []manifest.IngressRule{{Protocol: "tcp", Port: 8080}},
+		Egress:  []manifest.EgressRule{{Protocol: "tcp", Port: 443, Destination: "api.example.com"}},
+	}}
 	p := &manifest.Plan{
 		Infrastructure: manifest.Infrastructure{
-			Computes: map[string]manifest.Compute{
+			Compute: map[string]manifest.Compute{
 				"c1": {},
 				"c2": {},
 			},
 		},
-		Containers: map[string]manifest.Container{
-			"ctr1": {Network: manifest.Network{
-				Ingress: []manifest.IngressRule{{Protocol: "tcp", Port: 8080}},
-				Egress:  []manifest.EgressRule{{Protocol: "tcp", Port: 443, Destination: "api.example.com"}},
-			}},
-		},
-		Deployments: []manifest.Deployment{
-			{Compute: "c1", Container: "ctr1"},
-			{Compute: "c2", Container: "missing"},
+		Slices: map[string]manifest.Slice{
+			"s1": {Compute: "c1", Replicas: []manifest.Replica{{Workers: []manifest.Worker{{Name: "main", Spec: spec}}}}},
+			"s2": {Compute: "c2", Replicas: []manifest.Replica{{Workers: []manifest.Worker{{Name: "main"}}}}},
 		},
 	}
 
 	deriveNetworks(p)
 
-	// Every compute referenced by a deployment gets a network entry.
 	if len(p.Infrastructure.Networks) != 2 {
 		t.Fatalf("derived networks = %d, want 2", len(p.Infrastructure.Networks))
 	}
 
-	// c1 inherits the container's ingress and egress rules.
-	n1 := p.Infrastructure.Networks["c1"]
-	if len(n1.Ingress) != 1 || n1.Ingress[0].Port != 8080 {
-		t.Errorf("c1 ingress = %+v, want one rule on port 8080", n1.Ingress)
+	c1 := p.Infrastructure.Networks["c1"]
+	if len(c1.Ingress) != 1 || c1.Ingress[0].Port != 8080 {
+		t.Errorf("c1 ingress = %+v, want one rule on port 8080", c1.Ingress)
 	}
-	if len(n1.Egress) != 1 || n1.Egress[0].Destination != "api.example.com" {
-		t.Errorf("c1 egress = %+v, want one rule to api.example.com", n1.Egress)
-	}
-
-	// c2 has no matching container and stays a deny-all (empty) baseline.
-	n2 := p.Infrastructure.Networks["c2"]
-	if len(n2.Ingress) != 0 || len(n2.Egress) != 0 {
-		t.Errorf("c2 network = %+v, want empty deny-all baseline", n2)
+	if len(c1.Egress) != 1 || c1.Egress[0].Destination != "api.example.com" {
+		t.Errorf("c1 egress = %+v, want one rule to api.example.com", c1.Egress)
 	}
 
-	// Each deployment is bound to its compute's network.
-	for i := range p.Deployments {
-		if p.Deployments[i].Network != p.Deployments[i].Compute {
-			t.Errorf("deployment[%d] network = %q, want %q", i, p.Deployments[i].Network, p.Deployments[i].Compute)
-		}
+	// c2's worker declares no network, so it keeps the deny-all baseline.
+	c2 := p.Infrastructure.Networks["c2"]
+	if len(c2.Ingress) != 0 || len(c2.Egress) != 0 {
+		t.Errorf("c2 network = %+v, want empty deny-all baseline", c2)
 	}
 }
 

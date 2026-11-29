@@ -58,7 +58,7 @@ var plugin = es.Plugin{
 	},
 }
 
-// Delegates the resolution logic based on the kind of import.
+// Delegates the resolution logic based on the type of import.
 func resolveModule(options es.BuildOptions, args es.OnResolveArgs) (es.OnResolveResult, error) {
 	if args.Kind == es.ResolveEntryPoint {
 		return resolveEntryPoint(args)

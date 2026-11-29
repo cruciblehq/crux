@@ -2,9 +2,12 @@ package blueprint
 
 import (
 	"context"
+	"crypto/rand"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/spec/registry"
@@ -12,29 +15,33 @@ import (
 )
 
 const (
-	localComputeHost = "localhost" // Hostname of the single local machine in a blueprint plan.
-	defaultComputeID = "default"   // Identifier of the default compute entry created in a blueprint plan.
+	replicaSuffixLength = 4           // Length of the random suffix of a replica ID.
+	localComputeHost    = "localhost" // Hostname of the single local compute in a blueprint plan.
+	defaultComputeID    = "default"   // Identifier of the default compute created in a blueprint plan.
+	mainWorker          = "main"      // Name of the one worker each replica has, until services declare workers.
 )
 
 // Builds a Crucible blueprint resource from its configuration.
 type Builder struct {
-	src     registry.Source  // Registry access for resolving service references.
-	dir     string           // Base directory for relative service paths.
-	env     string           // Environment selector for the blueprint.
-	compute manifest.Compute // Compute entry used as the plan's default.
+	src      registry.Source   // Registry access for resolving service references.
+	dir      string            // Base directory for services named by a relative directory.
+	env      string            // Environment selector for the blueprint.
+	resource manifest.Resource // Blueprint resource the plan is compiled from.
+	compute  manifest.Compute  // Compute used as the plan's default.
 }
 
 // Returns a new Builder.
 //
 // src provides registry access for resolving service references. dir is the
-// directory that relative service paths are resolved against. env selects the
-// blueprint environment to resolve. compute is the plan's default compute entry.
+// directory that services named by a relative directory are resolved against. env selects the
+// blueprint environment to resolve. resource is the blueprint resource, which
+// the plan records. compute is the plan's default compute.
 // When its type is empty, it defaults to the local provider on localhost.
-func NewBuilder(src registry.Source, dir, env string, compute manifest.Compute) *Builder {
+func NewBuilder(src registry.Source, dir, env string, resource manifest.Resource, compute manifest.Compute) *Builder {
 	if compute.Type == "" {
 		compute = defaultCompute()
 	}
-	return &Builder{src: src, dir: dir, env: env, compute: compute}
+	return &Builder{src: src, dir: dir, env: env, resource: resource, compute: compute}
 }
 
 // Builds the blueprint described by cfg and writes its plan to w.
@@ -43,61 +50,66 @@ func NewBuilder(src registry.Source, dir, env string, compute manifest.Compute) 
 // manifests or their runtime configs. The deployer pulls those separately
 // when needed.
 func (b *Builder) Build(ctx context.Context, cfg *manifest.Blueprint, w io.Writer) error {
-	p, err := resolvePlan(ctx, cfg, b.env, b.src, b.dir, b.compute)
+	p, err := b.Plan(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	return manifest.EncodePlan(w, p)
 }
 
-// Produces the deployment plan for a blueprint without writing it to disk.
+// Returns the plan of the blueprint described by cfg ([Builder.Build]).
+func (b *Builder) Plan(ctx context.Context, cfg *manifest.Blueprint) (*manifest.Plan, error) {
+	return resolvePlan(ctx, cfg, b.env, b.resource, b.src, b.dir, b.compute)
+}
+
+// Produces the plan for a blueprint without writing it to disk.
 //
-// The selected environment is located by envID, then every service is resolved.
-// Its manifest is pulled from src, or read from its path resolved against dir.
-// Its environment variables are validated, and a deployment entry is emitted.
-// compute becomes the plan's default entry, and every service is assigned to a
-// compute entry ([binPack]). Network entries of the infrastructure are derived
-// from the network specs of the containers. Returns the assembled plan, or an
-// error from environment lookup or any service resolution.
-func resolvePlan(ctx context.Context, cfg *manifest.Blueprint, envID string, src registry.Source, dir string, compute manifest.Compute) (*manifest.Plan, error) {
+// The plan records the blueprint resource. The selected
+// environment is located by envID, then every service is resolved. Its
+// manifest is pulled from src, or read from its directory resolved against dir.
+// Its environment variables are validated. compute becomes the plan's default
+// compute, and every service gets one replica in a slice of its own, on
+// compute chosen by [binPack]. Network entries of the infrastructure are
+// derived from the network specs of the containers. Returns the assembled
+// plan, or an error from environment lookup or any service resolution.
+func resolvePlan(ctx context.Context, cfg *manifest.Blueprint, envID string, resource manifest.Resource, src registry.Source, dir string, compute manifest.Compute) (*manifest.Plan, error) {
 	env, err := findEnvironment(cfg, envID)
 	if err != nil {
 		return nil, err
 	}
 
-	p := newPlan(cfg, compute)
+	p := newPlan(cfg, resource, compute)
 	results, err := resolveServices(ctx, cfg.Services, env, src, dir)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range results {
-		p.Services[r.serviceID] = r.target
-		p.Containers[r.serviceID] = r.container
+		p.Services = append(p.Services, r.service)
 	}
 
-	assignments := binPack(results, p.Infrastructure.Computes)
-	addDeployments(p, env.ID, results, assignments)
+	placement := binPack(results, p.Infrastructure.Compute)
+	addSlices(p, env.ID, results, placement)
 
 	p.Environments[env.ID] = *env
 	deriveNetworks(p)
 	return p, nil
 }
 
-// Produces a new deployment plan with the default compute entry.
-func newPlan(cfg *manifest.Blueprint, compute manifest.Compute) *manifest.Plan {
+// Produces a new plan for cfg, compiled from resource, with the default compute.
+func newPlan(cfg *manifest.Blueprint, resource manifest.Resource, compute manifest.Compute) *manifest.Plan {
 	return &manifest.Plan{
-		Version: manifest.PlanVersion,
+		Version:  manifest.PlanVersion,
+		Resource: resource,
 		Infrastructure: manifest.Infrastructure{
-			Computes: map[string]manifest.Compute{defaultComputeID: compute},
+			Compute: map[string]manifest.Compute{defaultComputeID: compute},
 		},
-		Services:     make(map[string]string),
-		Containers:   make(map[string]manifest.Container),
 		Environments: make(map[string]manifest.Environment),
+		Slices:       make(map[string]manifest.Slice),
 		Gateway:      cfg.Gateway,
 	}
 }
 
-// Produces the default compute configuration for a local blueprint plan.
+// Produces the default compute for a local blueprint plan.
 func defaultCompute() manifest.Compute {
 	return manifest.Compute{
 		Type: manifest.ComputeTypeLocal,
@@ -120,25 +132,41 @@ func resolveServices(ctx context.Context, services []manifest.Ref, env *manifest
 	return results, nil
 }
 
-// Appends deployment entries derived from the assigned compute entries.
-func addDeployments(p *manifest.Plan, envID string, results []serviceResult, assignments map[string]string) {
-	for _, r := range results {
-		computeID := assignments[r.serviceID]
-		p.Deployments = append(p.Deployments, manifest.Deployment{
-			Service:     r.serviceID,
-			Container:   r.serviceID,
-			Environment: envID,
-			Compute:     computeID,
-			Network:     computeID,
-		})
+// Gives every service one replica in a slice of its own, on the compute
+// placement chose for it.
+//
+// The slices are numbered in the order of results. Each replica gets an ID
+// ([replicaID]) and one worker with the service's container spec, and gets
+// the selected environment.
+func addSlices(p *manifest.Plan, envID string, results []serviceResult, placement map[string]string) {
+	for i, r := range results {
+		p.Slices[fmt.Sprintf("slice-%d", i+1)] = manifest.Slice{
+			Compute: placement[r.service.ID],
+			Replicas: []manifest.Replica{{
+				ID:          replicaID(r.service.ID),
+				Service:     r.service.ID,
+				Environment: envID,
+				Workers:     []manifest.Worker{{Name: mainWorker, Spec: r.spec}},
+			}},
+		}
 	}
+}
+
+// Returns a new ID for a replica of the service with ID service.
+//
+// The ID is the service ID and a random suffix, joined by a hyphen. The
+// service ID is shortened when needed, so the ID fits
+// [manifest.MaxReplicaIDLength].
+func replicaID(service string) string {
+	suffix := strings.ToLower(rand.Text()[:replicaSuffixLength])
+	prefix := service[:min(len(service), manifest.MaxReplicaIDLength-replicaSuffixLength-1)]
+	return fmt.Sprintf("%s-%s", strings.TrimRight(prefix, "-"), suffix)
 }
 
 // Resolved planning data for a single service.
 type serviceResult struct {
-	serviceID string             // Service identifier in the blueprint.
-	target    string             // Resolved reference of the service.
-	container manifest.Container // Resolved container config.
+	service manifest.Ref           // Service as the plan holds it, with its reference frozen.
+	spec    manifest.ContainerSpec // Container spec of the service's worker.
 }
 
 // Resolves a single service reference into a serviceResult.
@@ -146,7 +174,7 @@ type serviceResult struct {
 // Loads the service manifest, validates the environment variables, and checks
 // that the service has an output stage.
 func planService(ctx context.Context, service manifest.Ref, env *manifest.Environment, src registry.Source, dir string) (serviceResult, error) {
-	target, serviceCfg, err := resolveService(ctx, service, src, dir)
+	source, serviceCfg, err := resolveService(ctx, service, src, dir)
 	if err != nil {
 		return serviceResult{}, err
 	}
@@ -160,9 +188,8 @@ func planService(ctx context.Context, service manifest.Ref, env *manifest.Enviro
 	}
 
 	return serviceResult{
-		serviceID: service.ID,
-		target:    target,
-		container: manifest.Container{},
+		service: manifest.Ref{ID: service.ID, Ref: source, Args: service.Args},
+		spec:    manifest.ContainerSpec{},
 	}, nil
 }
 
@@ -184,8 +211,8 @@ func findEnvironment(cfg *manifest.Blueprint, envID string) (*manifest.Environme
 	return nil, crex.Newf(ErrBuildPlan, "environment %q not found", envID)
 }
 
-// Checks that all required service schema parameters are present in the
-// environment's variable map.
+// Checks that the environment has a variable for every required service
+// schema parameter ([manifest.Param.EnvName]).
 //
 // Parameters with a default value are skipped.
 func validateEnvironment(schema *manifest.Schema, env *manifest.Environment) error {
@@ -196,55 +223,44 @@ func validateEnvironment(schema *manifest.Schema, env *manifest.Environment) err
 		if p.Default != nil {
 			continue
 		}
-		if _, ok := env.Variables[p.Name]; !ok {
-			return crex.Newf(ErrBuildPlan, "missing required variable %q", p.Name)
+		if _, ok := env.Variables[p.EnvName()]; !ok {
+			return crex.Newf(ErrBuildPlan, "environment %q has no variable %q for required param %q", env.ID, p.EnvName(), p.Name)
 		}
 	}
 	return nil
 }
 
-// Assigns services to compute entries.
+// Places services on compute, returning the compute ID of each service.
 //
-// All services go to one compute entry, picked in map order, which is
-// arbitrary when computes holds more than one. This is a placeholder. A real
-// packer can replace it without changing callers.
-func binPack(results []serviceResult, computes map[string]manifest.Compute) map[string]string {
+// All services go to one compute, picked in map order, which is arbitrary
+// when compute holds more than one. This is a placeholder. A real packer can
+// replace it without changing callers.
+func binPack(results []serviceResult, compute map[string]manifest.Compute) map[string]string {
 	var computeID string
-	for id := range computes {
+	for id := range compute {
 		computeID = id
 		break
 	}
-	assignments := make(map[string]string, len(results))
+	placement := make(map[string]string, len(results))
 	for _, r := range results {
-		assignments[r.serviceID] = computeID
+		placement[r.service.ID] = computeID
 	}
-	return assignments
+	return placement
 }
 
-// Loads a service's manifest config and returns it with the service's plan
-// target.
+// Loads a service's manifest config and returns it with the reference of the
+// service in the plan.
 //
-// A service named by path is read from its directory, resolved against dir
-// when relative. Its target is that absolute directory. A service named by
-// reference is pulled from src. Its target is the parsed reference.
+// The service is pulled through src, from its registry or by copying the
+// local package archive it names, resolved against dir when relative. Its
+// reference in the plan is frozen to the digest of what was pulled, and to
+// the version for a registry.
 func resolveService(ctx context.Context, service manifest.Ref, src registry.Source, dir string) (string, *manifest.Service, error) {
-	if service.Path != "" {
-		path := service.Path
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(dir, path)
-		}
-		cfg, err := readService(service.ID, path)
-		if err != nil {
-			return "", nil, err
-		}
-		return path, cfg, nil
-	}
-
 	ref, err := src.Parse(string(manifest.TypeService), service.Ref)
 	if err != nil {
 		return "", nil, errService(service.ID, err)
 	}
-	result, err := src.Pull(ctx, ref)
+	result, err := src.Pull(ctx, ref.Resolve(dir))
 	if err != nil {
 		return "", nil, errService(service.ID, err)
 	}
@@ -252,7 +268,7 @@ func resolveService(ctx context.Context, service manifest.Ref, src registry.Sour
 	if err != nil {
 		return "", nil, err
 	}
-	return ref.String(), cfg, nil
+	return result.Reference, cfg, nil
 }
 
 // Decodes the service manifest held in dir for the service with the given id.

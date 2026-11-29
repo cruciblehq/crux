@@ -36,7 +36,7 @@ func (c *PullCmd) Run(ctx context.Context) error {
 
 	slog.Info("pulling resource...",
 		"reference", raw,
-		"registry", src.Registry,
+		"registry", src.Registry(),
 	)
 
 	ref, err := src.Parse(string(resType), raw)
@@ -53,10 +53,7 @@ func (c *PullCmd) Run(ctx context.Context) error {
 	}
 
 	slog.Info("resource pulled",
-		"namespace", result.Namespace,
-		"resource", result.Resource,
-		"version", result.Version,
-		"digest", result.Digest,
+		"reference", result.Reference,
 		"size", result.Size,
 	)
 
@@ -67,16 +64,12 @@ func (c *PullCmd) Run(ctx context.Context) error {
 func pullError(err error, raw string) error {
 	const description = "cannot pull resource"
 	switch {
-	case errors.Is(err, registry.ErrNoVersions), errors.Is(err, registry.ErrNoMatchingVersion), errors.Is(err, registry.ErrTypeMismatch):
+	case errors.Is(err, registry.ErrNoReleases), errors.Is(err, registry.ErrNoMatchingVersion), errors.Is(err, registry.ErrTypeMismatch):
 		return crex.UserError("resource not found", raw).
 			Recovery("Check the resource reference and version, then try again.").
 			Reclassify(err)
-	case errors.Is(err, registry.ErrNoArchive):
-		return crex.UserError(description, "the requested resource version has no uploaded archive").
-			Recovery("Choose a different version, or republish the resource with an archive.").
-			Reclassify(err)
-	case errors.Is(err, registry.ErrResolveVersion):
-		return crex.SystemError(description, "the registry could not resolve the requested resource version").
+	case errors.Is(err, registry.ErrResolveRelease):
+		return crex.SystemError(description, "the registry could not resolve the requested release").
 			Recovery("Check your network connection and try again.").
 			Reclassify(err)
 	case errors.Is(err, registry.ErrDownload):

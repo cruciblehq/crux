@@ -33,40 +33,40 @@ func UploadImage(_ context.Context, path string) (string, error) {
 	return path, nil
 }
 
-// Creates and starts the machine from the given disk image.
+// Creates and starts the instance from the given machine disk image.
 //
 // imageID is the local filesystem path to a QCOW2 disk image, as returned by
 // [UploadImage]. enrollment is written into the VM so cruxd can enroll.
-// Returns [ErrMachineAlreadyProvisioned] if the machine already exists. The VM is
+// Returns [ErrInstanceAlreadyProvisioned] if the instance already exists. The VM is
 // created and started.
 func Provision(ctx context.Context, imageID string, enrollment []byte) error {
 	if err := ensureLima(ctx); err != nil {
 		return err
 	}
-	if machineStatus(ctx) != StateNotProvisioned {
-		return ErrMachineAlreadyProvisioned
+	if instanceStatus(ctx) != StateNotProvisioned {
+		return ErrInstanceAlreadyProvisioned
 	}
-	return createAndStartMachine(ctx, imageID, enrollment)
+	return createAndStartInstance(ctx, imageID, enrollment)
 }
 
 // Starts the VM.
 //
 // The VM must already be provisioned. If already running this is a no-op, and
-// if it exists but is stopped, it is started. Returns [ErrMachineNotCreated] if
+// if it exists but is stopped, it is started. Returns [ErrInstanceNotCreated] if
 // the VM has not been provisioned.
 func Start(ctx context.Context) error {
-	state := machineStatus(ctx)
+	state := instanceStatus(ctx)
 	if state == StateRunning {
 		return nil
 	}
 	if state == StateNotProvisioned {
-		return ErrMachineNotCreated
+		return ErrInstanceNotCreated
 	}
 
 	if err := limactlRunNoTTY(ctx, "start", limaInstanceName); err != nil {
 		return crex.SystemError("cannot start local environment", "the local virtual machine failed to start").
 			Recovery("Recreate the local virtual machine and retry.").
-			Cause(crex.Wrap(ErrMachineStart, err)).
+			Cause(crex.Wrap(ErrInstanceStart, err)).
 			Err()
 	}
 	return nil
@@ -74,19 +74,19 @@ func Start(ctx context.Context) error {
 
 // Stops the VM.
 //
-// Returns [ErrMachineNotRunning] if the VM is not currently running. limactl stop
+// Returns [ErrInstanceNotRunning] if the VM is not currently running. limactl stop
 // sends a graceful shutdown signal to the guest, giving containerd a chance to
 // clean up before the VM halts.
 func Stop(ctx context.Context) error {
-	state := machineStatus(ctx)
+	state := instanceStatus(ctx)
 	if state != StateRunning {
-		return ErrMachineNotRunning
+		return ErrInstanceNotRunning
 	}
 
 	if err := limactlRun(ctx, "stop", limaInstanceName); err != nil {
 		return crex.SystemError("cannot stop local environment", "the local virtual machine failed to stop").
 			Recovery("Retry after recreating the local environment.").
-			Cause(crex.Wrap(ErrMachineStop, err)).
+			Cause(crex.Wrap(ErrInstanceStop, err)).
 			Err()
 	}
 	return nil
@@ -96,10 +96,10 @@ func Stop(ctx context.Context) error {
 //
 // After this, the VM no longer appears in limactl list and all resources it
 // consumed are freed. If the VM exists, it is terminated and deleted along
-// with its disk image. Returns [ErrMachineNotCreated] if the VM does not
+// with its disk image. Returns [ErrInstanceNotCreated] if the VM does not
 // exist.
 func Deprovision(ctx context.Context) error {
-	return destroyMachine(ctx)
+	return destroyInstance(ctx)
 }
 
 // Queries the current state of the VM.
@@ -107,7 +107,7 @@ func Deprovision(ctx context.Context) error {
 // Reports only whether the VM runs. Whether cruxd is reachable is checked by
 // the caller over mutual TLS.
 func Status(ctx context.Context) (State, error) {
-	return machineStatus(ctx), nil
+	return instanceStatus(ctx), nil
 }
 
 // Runs a command inside the VM.
@@ -132,28 +132,28 @@ func List(ctx context.Context) ([]string, error) {
 // imagePath is the local filesystem path to a QCOW2 disk image. enrollment is
 // written into the VM config. Returns once the VM runs, before cruxd is
 // enrolled.
-func createAndStartMachine(ctx context.Context, imagePath string, enrollment []byte) error {
+func createAndStartInstance(ctx context.Context, imagePath string, enrollment []byte) error {
 	const description = "cannot create local environment"
 
 	configPath, err := generateLimaConfig(imagePath, enrollment)
 	if err != nil {
 		return crex.SystemError(description, "failed to generate the virtual machine configuration").
 			Recovery("Regenerate the local virtual machine configuration and retry.").
-			Cause(crex.Wrap(ErrMachineCreate, err)).
+			Cause(crex.Wrap(ErrInstanceCreate, err)).
 			Err()
 	}
 
 	if err := limactlRunNoTTY(ctx, "create", fmt.Sprintf("--name=%s", limaInstanceName), configPath); err != nil {
 		return crex.SystemError(description, "the local virtual machine could not be created").
 			Recovery("Retry after recreating the local virtual machine.").
-			Cause(crex.Wrap(ErrMachineCreate, err)).
+			Cause(crex.Wrap(ErrInstanceCreate, err)).
 			Err()
 	}
 
 	if err := limactlRunNoTTY(ctx, "start", limaInstanceName); err != nil {
 		return crex.SystemError("cannot start local environment", "the local virtual machine failed to start").
 			Recovery("Retry after recreating the local environment.").
-			Cause(crex.Wrap(ErrMachineStart, err)).
+			Cause(crex.Wrap(ErrInstanceStart, err)).
 			Err()
 	}
 
@@ -162,18 +162,18 @@ func createAndStartMachine(ctx context.Context, imagePath string, enrollment []b
 
 // Deletes the VM and its disk images.
 //
-// Blocks until cleanup is complete. Returns [ErrMachineNotCreated] if the VM
+// Blocks until cleanup is complete. Returns [ErrInstanceNotCreated] if the VM
 // does not exist.
-func destroyMachine(ctx context.Context) error {
-	status := machineStatus(ctx)
+func destroyInstance(ctx context.Context) error {
+	status := instanceStatus(ctx)
 	if status == StateNotProvisioned {
-		return ErrMachineNotCreated
+		return ErrInstanceNotCreated
 	}
 
 	if err := limactlRun(ctx, "delete", "--force", limaInstanceName); err != nil {
 		return crex.SystemError("cannot destroy local environment", "the local virtual machine could not be deleted").
 			Recovery("Try again, or stop the local environment first.").
-			Cause(crex.Wrap(ErrMachineDestroy, err)).
+			Cause(crex.Wrap(ErrInstanceDestroy, err)).
 			Err()
 	}
 
@@ -189,7 +189,7 @@ func CruxdAddress() string {
 //
 // Maps the Lima instance status string to a [State]. If the instance
 // does not exist or cannot be reached, returns [StateNotProvisioned].
-func machineStatus(ctx context.Context) State {
+func instanceStatus(ctx context.Context) State {
 	switch limaInstanceStatus(ctx) {
 	case limaStatusRunning:
 		return StateRunning

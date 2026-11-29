@@ -20,7 +20,7 @@ func TestConfigTemplate_IsValid(t *testing.T) {
 		CruxdBinary:     "/mnt/crucible/machine/cruxd-aarch64",
 		CruxdPort:       2789,
 		EnrollmentPath:  "/etc/crucible/enrollment.json",
-		Enrollment:      `{"machine":"abc"}`,
+		Enrollment:      `{"instance":"abc"}`,
 	}
 
 	var buf bytes.Buffer
@@ -45,7 +45,7 @@ func TestConfigTemplate_IsValid(t *testing.T) {
 		"writable: false",
 		`install -m 0755 "/mnt/crucible/machine/cruxd-aarch64" /usr/local/bin/cruxd`,
 		`cat > "/etc/crucible/enrollment.json" <<'EOF'`,
-		`{"machine":"abc"}`,
+		`{"instance":"abc"}`,
 		"Environment=CRUXD_ENROLLMENT=/etc/crucible/enrollment.json",
 		`export CRUXD_ENROLLMENT="/etc/crucible/enrollment.json"`,
 		"guestPort: 2789",

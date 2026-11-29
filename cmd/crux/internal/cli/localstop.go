@@ -18,7 +18,7 @@ func (c *LocalStopCmd) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	name := compute.DefaultLocalMachineID()
+	name := compute.DefaultLocalInstanceID()
 
 	if err := p.Stop(ctx, name); err != nil {
 		return localError(err, "cannot stop local environment", "Run 'crux local start' to start the local environment first.")

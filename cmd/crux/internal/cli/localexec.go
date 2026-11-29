@@ -20,7 +20,7 @@ func (c *LocalExecCmd) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	name := compute.DefaultLocalMachineID()
+	name := compute.DefaultLocalInstanceID()
 
 	cmd := stripArgSeparator(c.Command)
 

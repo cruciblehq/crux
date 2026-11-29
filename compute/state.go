@@ -1,12 +1,12 @@
 package compute
 
-// Lifecycle state of a machine.
+// Lifecycle state of an instance.
 type State int
 
 const (
-	StateNotProvisioned State = iota // Machine has not been provisioned.
-	StateRunning                     // Machine is running and cruxd answers.
-	StateStopped                     // Machine exists but is not running.
+	StateNotProvisioned State = iota // Instance has not been provisioned.
+	StateRunning                     // Instance is running and cruxd answers.
+	StateStopped                     // Instance exists but is not running.
 )
 
 // Canonical string representation of the state.

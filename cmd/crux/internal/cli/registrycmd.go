@@ -2,11 +2,11 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/cruciblehq/crux/cmd/crux/internal"
 	"github.com/cruciblehq/crux/dirs"
+	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/utils-go/codec"
 	"github.com/cruciblehq/utils-go/crex"
@@ -32,8 +33,14 @@ const (
 // Description of errors from reading or writing the registry settings.
 const descRegistrySettings = "cannot use registry settings"
 
-// Registry names: lowercase letters, digits, and hyphens, starting with a letter.
-var registryNamePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+// Longest name of a configured registry.
+const maxRegistryNameLength = 63
+
+// Rule of names of configured registries, for error messages.
+const registryNameRule = "1 to 63 lowercase letters and digits, starting with a letter, optionally separated by single hyphens"
+
+// Matches a name of a configured registry, as [registryNameRule] describes.
+var registryNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Manages the registries crux pushes to and pulls from.
 type RegistryCmd struct {
@@ -159,9 +166,11 @@ func registryCredential(name string) (string, error) {
 	return string(credential), nil
 }
 
-// Returns a source for the registry called name, with its credential.
+// Returns a source for the registry called name.
 //
-// An empty name selects the default registry.
+// An empty name selects the default registry. Each request carries the
+// credential of the registry it goes to ([registryCredentials]). With
+// --no-local-resources, the source refuses local resources.
 func openRegistrySource(name string) (registry.Source, error) {
 	c, err := loadRegistryConfig()
 	if err != nil {
@@ -174,36 +183,81 @@ func openRegistrySource(name string) (registry.Source, error) {
 	if !ok {
 		return registry.Source{}, unknownRegistryError(name)
 	}
-
-	src, err := registry.NewSource(entry.URL, internal.DefaultNamespace, dirs.Registry())
+	reg, err := parseRegistryURL(entry.URL)
 	if err != nil {
 		return registry.Source{}, err
 	}
-	if src.Credential, err = registryCredential(name); err != nil {
+	credentials, err := c.credentials(entry.Name)
+	if err != nil {
 		return registry.Source{}, err
+	}
+	src, err := registry.NewSource(reg, internal.DefaultNamespace, dirs.Registry(), credentials)
+	if err != nil {
+		return registry.Source{}, err
+	}
+	if RootCmd.NoLocalResources {
+		src = src.WithoutLocalResources()
 	}
 	return src, nil
 }
 
-// Checks that name can name a registry.
+// Credentials of the configured registries.
+//
+// A credential is read from the secrets directory only when a request to its
+// registry is made.
+type registryCredentials struct {
+	names map[reference.Registry]string // Name of the configured registry whose credential each registry gets.
+}
+
+// Returns the credentials of every configured registry.
+//
+// Several names may have the same registry URL. The registry called selected
+// then gets its own credential; any other registry gets the credential of the
+// first name configured for it.
+func (c *registryConfig) credentials(selected string) (registryCredentials, error) {
+	names := make(map[reference.Registry]string)
+	for _, e := range c.all() {
+		reg, err := parseRegistryURL(e.URL)
+		if err != nil {
+			return registryCredentials{}, err
+		}
+		if _, ok := names[reg]; !ok || e.Name == selected {
+			names[reg] = e.Name
+		}
+	}
+	return registryCredentials{names: names}, nil
+}
+
+// Returns the stored credential for r, or an empty string when r is not
+// configured or has no credential.
+func (rc registryCredentials) Credential(_ context.Context, r reference.Registry) (string, error) {
+	name, ok := rc.names[r]
+	if !ok {
+		return "", nil
+	}
+	return registryCredential(name)
+}
+
+// Checks that name can name a registry, as [registryNameRule] describes.
 func validateRegistryName(name string) error {
-	if registryNamePattern.MatchString(name) {
+	if len(name) <= maxRegistryNameLength && registryNamePattern.MatchString(name) {
 		return nil
 	}
-	return crex.UserErrorf("invalid registry name", "registry name %q must start with a lowercase letter and contain only lowercase letters, digits, and hyphens", name).
+	return crex.UserErrorf("invalid registry name", "registry name %q must be %s", name, registryNameRule).
 		Recovery("Choose a name such as 'staging', then try again.").
 		Err()
 }
 
-// Checks that raw is an http or https URL with a host.
-func validateRegistryURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" {
-		return nil
+// Parses raw as a registry URL.
+func parseRegistryURL(raw string) (reference.Registry, error) {
+	reg, err := reference.ParseRegistry(raw)
+	if err != nil {
+		return reference.Registry{}, crex.UserErrorf("invalid registry URL", "registry URL %q is not an http or https URL with a host", raw).
+			Recovery("Use a URL such as 'https://registry.example.com', then try again.").
+			Cause(err).
+			Err()
 	}
-	return crex.UserErrorf("invalid registry URL", "registry URL %q is not an http or https URL with a host", raw).
-		Recovery("Use a URL such as 'https://registry.example.com', then try again.").
-		Err()
+	return reg, nil
 }
 
 // Returns the error for a registry name that is not configured.

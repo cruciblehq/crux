@@ -17,7 +17,7 @@ func localResetError(err error) error {
 // Represents the 'crux local reset' command.
 type LocalResetCmd struct{}
 
-// Deprovisions the local machine and provisions it again from scratch.
+// Deprovisions the local instance and provisions it again from scratch.
 func (c *LocalResetCmd) Run(ctx context.Context) error {
 	slog.Info("resetting local environment...")
 
@@ -26,8 +26,8 @@ func (c *LocalResetCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	name := compute.DefaultLocalMachineID()
-	if err := p.Deprovision(ctx, name); err != nil && !errors.Is(err, compute.ErrMachineNotProvisioned) {
+	name := compute.DefaultLocalInstanceID()
+	if err := p.Deprovision(ctx, name); err != nil && !errors.Is(err, compute.ErrInstanceNotProvisioned) {
 		return localResetError(err)
 	}
 

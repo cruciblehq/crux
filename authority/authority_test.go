@@ -144,7 +144,7 @@ func TestSignAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := trust.NewMachineID()
+	id := trust.NewInstanceID()
 
 	signed, err := a.SignAgent(csr, id)
 	if err != nil {

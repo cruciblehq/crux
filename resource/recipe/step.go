@@ -36,7 +36,7 @@ const logStreamStderr = "stderr"
 // Standalone modifier steps update the persistent stage state and optionally
 // update the image configuration. Platform groups recurse over their children
 // when the target platform matches.
-func (b *Builder) executeStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageRef) error {
+func (b *Builder) executeStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
 	if step.Platform != "" && len(step.Steps) > 0 {
 		return b.executePlatformGroup(ctx, ctr, step, state, stageImages)
 	}
@@ -62,7 +62,7 @@ func (b *Builder) executeStep(ctx context.Context, ctr agent.Container, step *ma
 // Group-level modifier fields are applied to the persistent stage state before
 // the children are executed. If the platform does not match the current build
 // target, all children are skipped.
-func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageRef) error {
+func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
 	if !matchesBuildPlatform(step.Platform) {
 		return nil
 	}
@@ -113,7 +113,7 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.Container, step *manife
 		newStreamWriter(slog.LevelInfo, logStreamStdout),
 		newStreamWriter(slog.LevelInfo, logStreamStderr),
 		step.Run,
-		agent.Options{
+		agent.ExecOptions{
 			Shell:   shell,
 			Env:     env,
 			Workdir: workdir,
@@ -134,7 +134,7 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.Container, step *manife
 // directory. For cross-stage copies (src of the form "stageName:/path") the
 // source is extracted from the named stage's committed image. The destination
 // defaults to the current workdir when set, otherwise to the image root.
-func (b *Builder) copyStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageRef) error {
+func (b *Builder) copyStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
 	src, dest, ok := strings.Cut(step.Copy, " ")
 	if !ok {
 		return crex.Newf(ErrBuild, "malformed copy step %q, expected \"src dest\"", step.Copy)
@@ -228,7 +228,7 @@ func writeUnpackTar(w io.Writer, r io.Reader, dest string) error {
 //
 // Extracts srcPath directly from the stage's committed image, rewrites the
 // tar paths to destPath, and copies the result into ctr.
-func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.Container, stageName, srcPath, destPath string, stageImages map[string]agent.ImageRef) error {
+func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.Container, stageName, srcPath, destPath string, stageImages map[string]agent.ImageID) error {
 	stageRef, ok := stageImages[stageName]
 	if !ok {
 		return crex.Newf(ErrBuild, "unknown stage %q in cross-stage copy", stageName)

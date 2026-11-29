@@ -9,11 +9,12 @@ import (
 )
 
 // Represents the 'crux cache list' command.
-type CacheListCmd struct {
-	Namespace string `short:"n" help:"Filter by namespace."`
-}
+type CacheListCmd struct{}
 
 // Executes the cache list command.
+//
+// Prints the digest of each cached archive, followed by the reference it was
+// stored for when known.
 func (c *CacheListCmd) Run(_ context.Context) error {
 	localCache, err := cache.Open(dirs.Registry())
 	if err != nil {
@@ -26,18 +27,8 @@ func (c *CacheListCmd) Run(_ context.Context) error {
 		return err
 	}
 
-	if c.Namespace != "" {
-		filtered := entries[:0]
-		for _, entry := range entries {
-			if entry.Namespace == c.Namespace {
-				filtered = append(filtered, entry)
-			}
-		}
-		entries = filtered
-	}
-
 	for _, entry := range entries {
-		fmt.Printf("%s/%s %s\n", entry.Namespace, entry.Resource, entry.String)
+		fmt.Printf("%s %s\n", entry.Digest, entry.Reference)
 	}
 
 	return nil

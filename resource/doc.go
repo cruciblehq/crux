@@ -8,7 +8,7 @@
 // alongside the artifacts. Some resource types, such as machine, currently
 // participate only in packaging and registry operations and do not have a
 // builder yet. Container lifecycle operations (start, stop, exec, and so on)
-// go through the agent on the machine, not through this package.
+// go through the agent on the instance, not through this package.
 //
 // The type builder layer lives in subpackages, one per resource type, each
 // taking a typed config rather than a manifest: [runtime], [service], [widget],
@@ -19,7 +19,8 @@
 //
 // Callers read the manifest themselves and pass it to each operation:
 //
-//	src, err := registry.NewSource("http://hub.cruciblehq.xyz:8080", "acme", dirs.Registry())
+//	reg, err := reference.ParseRegistry("http://hub.cruciblehq.xyz:8080")
+//	src, err := registry.NewSource(reg, "acme", dirs.Registry(), nil)
 //	man, err := resource.ReadManifest(".")
 //
 //	result, err := resource.Build(ctx, *man, src, ".", "", resource.BuildDir("."))

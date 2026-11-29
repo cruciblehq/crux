@@ -16,7 +16,7 @@ func (c *LocalStatusCmd) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	name := compute.DefaultLocalMachineID()
+	name := compute.DefaultLocalInstanceID()
 
 	state, err := p.Status(ctx, name)
 	if err != nil {

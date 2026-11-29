@@ -67,7 +67,7 @@ func (c *RegistryAddCmd) Run(_ context.Context) error {
 	return nil
 }
 
-// Checks the URL against the registry name.
+// Checks the URL against the registry name, and puts it in canonical form.
 //
 // The built-in registry takes no URL; every other registry needs one.
 func (c *RegistryAddCmd) validateURL() error {
@@ -84,5 +84,10 @@ func (c *RegistryAddCmd) validateURL() error {
 			Recoveryf("Run 'crux registry add %s <url>'.", c.Name).
 			Err()
 	}
-	return validateRegistryURL(c.URL)
+	reg, err := parseRegistryURL(c.URL)
+	if err != nil {
+		return err
+	}
+	c.URL = reg.String()
+	return nil
 }

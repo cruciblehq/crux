@@ -12,7 +12,7 @@ import (
 
 // Builds a Crucible service resource from its configuration.
 //
-// Drives the shared recipe pipeline against the local machine, wiring the
+// Drives the shared recipe pipeline against the local instance, wiring the
 // configured entrypoint into the produced image.
 type Builder struct {
 	src     registry.Source // Registry access for pulling base images.
@@ -30,14 +30,14 @@ func NewBuilder(src registry.Source, workdir string) *Builder {
 
 // Builds the service described by cfg and writes its image to w.
 //
-// Connects to the agent on the local machine and runs the recipe with the
+// Connects to the agent on the local instance and runs the recipe with the
 // service entrypoint. The image is an OCI tar archive.
 func (b *Builder) Build(ctx context.Context, cfg *manifest.Service, w io.Writer) error {
 	provider, err := compute.ProviderFor(compute.Local)
 	if err != nil {
 		return err
 	}
-	client, err := provider.Connect(ctx, compute.DefaultLocalMachineID())
+	client, err := provider.Connect(ctx, compute.DefaultLocalInstanceID())
 	if err != nil {
 		return err
 	}

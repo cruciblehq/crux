@@ -3,6 +3,7 @@ package resource
 import (
 	"context"
 	"io"
+	"os"
 	"path/filepath"
 
 	"github.com/cruciblehq/crux/resource/blueprint"
@@ -10,6 +11,7 @@ import (
 	"github.com/cruciblehq/crux/resource/service"
 	"github.com/cruciblehq/crux/resource/widget"
 	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
@@ -88,18 +90,63 @@ func buildWidget(ctx context.Context, m *manifest.Manifest, output string) (*Bui
 }
 
 // Builds a blueprint resource and writes its plan and manifest to output.
+//
+// A service named by a local project directory is planned from the package
+// archive built in it ([packagedServices]).
 func buildBlueprint(ctx context.Context, m *manifest.Manifest, src registry.Source, workdir, env, output string) (*BuildResult, error) {
 	cfg, err := manifest.As[*manifest.Blueprint](m)
 	if err != nil {
 		return nil, err
 	}
+	cfg, err = packagedServices(cfg, workdir)
+	if err != nil {
+		return nil, err
+	}
 	err = writeArtifact(output, manifest.PlanFile, func(w io.Writer) error {
-		return blueprint.NewBuilder(src, workdir, env, manifest.Compute{}).Build(ctx, cfg, w)
+		return blueprint.NewBuilder(src, workdir, env, m.Resource, manifest.Compute{}).Build(ctx, cfg, w)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return writeResult(m, output)
+}
+
+// Returns a copy of cfg in which every service named by a local project
+// directory names the package archive of that project ([PackagePath]).
+//
+// Relative paths are resolved against workdir first. Services in a registry,
+// and local files that are not directories, are kept as they are.
+func packagedServices(cfg *manifest.Blueprint, workdir string) (*manifest.Blueprint, error) {
+	out := *cfg
+	out.Services = make([]manifest.Ref, len(cfg.Services))
+	for i, s := range cfg.Services {
+		ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
+		if err != nil {
+			return nil, crex.Wrapf(blueprint.ErrBuildPlan, err, "service %q", s.ID)
+		}
+		if ref.IsLocal() {
+			if ref, err = packagedReference(ref.Resolve(workdir)); err != nil {
+				return nil, crex.Wrapf(blueprint.ErrBuildPlan, err, "service %q", s.ID)
+			}
+			s.Ref = ref.String()
+		}
+		out.Services[i] = s
+	}
+	return &out, nil
+}
+
+// Returns ref, or the reference to the package archive of the project when
+// ref names a project directory.
+func packagedReference(ref *reference.Reference) (*reference.Reference, error) {
+	info, err := os.Stat(ref.LocalPath())
+	if err != nil || !info.IsDir() {
+		return ref, nil
+	}
+	id, err := reference.NewLocalIdentifier(ref.Type(), PackagePath(ref.LocalPath()))
+	if err != nil {
+		return nil, err
+	}
+	return reference.New(id, "", ref.Digest())
 }
 
 // Writes the file name in dir with what write produces.

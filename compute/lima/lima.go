@@ -215,7 +215,7 @@ func limaGuestExec(ctx context.Context, stdout, stderr io.Writer, command string
 	if err != nil {
 		return code, crex.SystemError("cannot run command in local environment", "the command could not be started in the virtual machine").
 			Recovery(recoveryRestartLocalEnvironment).
-			Cause(crex.Wrap(ErrMachineExec, err)).
+			Cause(crex.Wrap(ErrInstanceExec, err)).
 			Err()
 	}
 	return code, nil

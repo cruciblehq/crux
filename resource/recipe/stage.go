@@ -30,11 +30,11 @@ type stageState struct {
 // updated with the final committed image ref under the stage name when the
 // stage has a name, making it available as a copy source for later stages.
 // The caller is responsible for destroying the returned container.
-func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, stageImages map[string]agent.ImageRef) (agent.Container, error) {
+func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.Container, error) {
 	// Build steps need network access (e.g. to fetch packages). Until manifests
 	// can declare a network policy for each resource, the build uses the
-	// machine's network instead of the restrictive default.
-	ctr, err := b.importBase(ctx, stage, agent.Options{HostNetwork: true})
+	// instance's network instead of the restrictive default.
+	ctr, err := b.importBase(ctx, stage, agent.ExecOptions{HostNetwork: true})
 	if err != nil {
 		return nil, crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 	}
@@ -64,7 +64,7 @@ func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, 
 // When stage.From is empty the stage starts from scratch and a minimal empty
 // OCI image is imported. When From is set, the referenced runtime is pulled
 // and its image archive ([manifest.ImageFile]) is imported through the agent.
-func (b *Builder) importBase(ctx context.Context, stage *manifest.Stage, opts agent.Options) (agent.Container, error) {
+func (b *Builder) importBase(ctx context.Context, stage *manifest.Stage, opts agent.ExecOptions) (agent.Container, error) {
 	if stage.From == "" {
 		return b.importScratch(ctx, opts)
 	}
@@ -85,25 +85,25 @@ func (b *Builder) importBase(ctx context.Context, stage *manifest.Stage, opts ag
 	}
 	defer f.Close()
 
-	imgRef, err := b.agent.Import(ctx, f)
+	img, err := b.agent.Import(ctx, f)
 	if err != nil {
 		return nil, err
 	}
-	return b.agent.Load(ctx, imgRef, opts)
+	return b.agent.Load(ctx, img, opts)
 }
 
 // Creates and imports a minimal empty (scratch) OCI image.
 //
 // The image has no layers and an empty configuration. It is imported through
 // the agent and a container is loaded from it.
-func (b *Builder) importScratch(ctx context.Context, opts agent.Options) (agent.Container, error) {
+func (b *Builder) importScratch(ctx context.Context, opts agent.ExecOptions) (agent.Container, error) {
 	pr, pw := io.Pipe()
 	go func() {
 		pw.CloseWithError(oci.WriteScratchTar(pw, runtime.GOARCH))
 	}()
-	ref, err := b.agent.Import(ctx, pr)
+	img, err := b.agent.Import(ctx, pr)
 	if err != nil {
 		return nil, err
 	}
-	return b.agent.Load(ctx, ref, opts)
+	return b.agent.Load(ctx, img, opts)
 }

@@ -6,12 +6,33 @@ import (
 
 	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 // Pushes a packaged resource archive to the registry.
 //
 // The resource name, type, and version are taken from the manifest. archive is
-// the .tar.zst archive produced by [Pack].
+// the .tar.zst archive produced by [Pack]. A blueprint with a local resource
+// is refused, since it would work only on this machine.
 func Push(ctx context.Context, src registry.Source, m manifest.Manifest, archive io.ReadSeeker) error {
+	if err := checkPortable(m); err != nil {
+		return err
+	}
 	return src.Push(ctx, m.Resource.Name, string(m.Resource.Type), m.Resource.Version, archive)
+}
+
+// Returns a user error when m is a blueprint that cannot be used on other
+// machines ([manifest.Blueprint.ValidatePortable]).
+func checkPortable(m manifest.Manifest) error {
+	bp, ok := m.Config.(*manifest.Blueprint)
+	if !ok {
+		return nil
+	}
+	if err := bp.ValidatePortable(); err != nil {
+		return crex.UserError("cannot push blueprint", "the blueprint has a local resource, which exists only on this machine").
+			Recovery("Push the service and name it by its registry reference, then try again.").
+			Cause(err).
+			Err()
+	}
+	return nil
 }

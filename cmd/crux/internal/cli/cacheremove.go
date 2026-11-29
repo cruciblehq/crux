@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/cruciblehq/crux/cmd/crux/internal"
 	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/spec/reference"
@@ -30,11 +29,6 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 			Err()
 	}
 
-	src, err := registry.NewSource(internal.DefaultRegistryURL, internal.DefaultNamespace, dirs.Registry())
-	if err != nil {
-		return err
-	}
-
 	localCache, err := cache.Open(dirs.Registry())
 	if err != nil {
 		return err
@@ -42,7 +36,7 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 	defer localCache.Close()
 
 	for _, refStr := range c.References {
-		if err := removeReference(localCache, src, resType, refStr); err != nil {
+		if err := removeReference(localCache, resType, refStr); err != nil {
 			return err
 		}
 	}
@@ -52,41 +46,23 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 	return nil
 }
 
-// Removes cache entries matching a reference.
-func removeReference(c *cache.Cache, src registry.Source, resType manifest.ResourceType, refStr string) error {
-	ref, err := src.Parse(string(resType), refStr)
+// Removes the cache entries of every version, from any registry, that the
+// reference describes ([registry.Cached]).
+func removeReference(c *cache.Cache, resType manifest.ResourceType, refStr string) error {
+	ref, err := reference.Parse(refStr, string(resType))
 	if err != nil {
 		return crex.UserError("invalid reference", err.Error()).
 			Recovery("Use the format 'namespace/resource version'.").
 			Err()
 	}
-
-	return removeMatchingVersions(c, ref)
-}
-
-// Removes the cached versions of a resource that the reference's version
-// constraint matches.
-func removeMatchingVersions(c *cache.Cache, ref *reference.Reference) error {
-	entries, err := c.List()
+	entries, err := registry.Cached(c, ref)
 	if err != nil {
 		return err
 	}
-
-	for _, entry := range entries {
-		if entry.Namespace != ref.Namespace() || entry.Resource != ref.Name() {
-			continue
-		}
-		matches, err := ref.Version().Matches(entry.String)
-		if err != nil {
-			return err
-		}
-		if !matches {
-			continue
-		}
-		if err := c.Delete(entry.Namespace, entry.Resource, entry.String); err != nil {
+	for _, e := range entries {
+		if err := c.Delete(e.Digest); err != nil {
 			return err
 		}
 	}
-
 	return nil
 }

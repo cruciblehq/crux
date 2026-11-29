@@ -17,7 +17,7 @@ func localStartError(err error) error {
 // Represents the 'crux local start' command.
 type LocalStartCmd struct{}
 
-// Provisions the local machine if needed and starts it.
+// Provisions the local instance if needed and starts it.
 func (c *LocalStartCmd) Run(ctx context.Context) error {
 	slog.Info("starting local environment...")
 
@@ -26,7 +26,7 @@ func (c *LocalStartCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	name := compute.DefaultLocalMachineID()
+	name := compute.DefaultLocalInstanceID()
 	state, err := p.Status(ctx, name)
 	if err != nil {
 		return localStartError(err)

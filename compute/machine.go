@@ -2,206 +2,152 @@ package compute
 
 import (
 	"context"
-	"crypto/x509"
 	"errors"
-	"net/http"
-	"net/url"
-	"time"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
 
-	"github.com/cruciblehq/crux/authority"
 	"github.com/cruciblehq/crux/dirs"
-	"github.com/cruciblehq/crux/machines"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/trust"
-	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/spec/reference"
+	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/spec/registry/cache"
 	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/retry"
 )
 
-// Machine readiness timing.
+// Registry coordinates of the default machine image.
 const (
-	machineReadyTimeout = 15 * time.Minute // Longest wait for a machine to enroll and report healthy.
-	machinePollInterval = 2 * time.Second  // Wait between readiness attempts.
-	machineTryTimeout   = 5 * time.Second  // Longest wait for one readiness attempt.
+	machineType      = "machine"         // Registry resource type for the machine image.
+	machineNamespace = "crucible"        // Registry namespace for the machine image.
+	machineName      = "machine-default" // Registry resource name for the machine image.
+	machineVersion   = "0.4.0"           // Pinned machine image version.
+	machineExtension = ".qcow2"          // Disk image file extension.
 )
 
-// Opens crux's certificate authority, with its private keys in the secrets
-// directory.
-func openAuthority() (*authority.Authority, error) {
-	return authority.Open(dirs.Trust(), dirs.Secrets())
-}
+// Value of [runtime.GOARCH] on 64-bit ARM.
+const goarchARM64 = "arm64"
 
-// Creates the record for a new machine and returns its enrollment data.
+// Architecture names of the disk images in the machine image archive.
+const (
+	imageArchARM64 = "aarch64" // 64-bit ARM.
+	imageArchAMD64 = "x86_64"  // 64-bit x86.
+)
+
+// Ensures the default machine disk image is available in the local cache.
 //
-// The record keeps the machine identifier and token so crux can enroll the
-// machine once it boots. The provider places the returned JSON where the
-// agent on the machine reads it.
-func newMachine(name string) ([]byte, error) {
-	auth, err := openAuthority()
+// Downloads it from reg if it is not cached yet. Returns the local
+// filesystem path to the image file.
+func EnsureMachineImage(ctx context.Context, reg reference.Registry) (string, error) {
+	path, err := cachedMachineImagePath()
+	if errors.Is(err, ErrMachineImageMissing) {
+		slog.Info("machine image not in cache, downloading...",
+			"namespace", machineNamespace,
+			"name", machineName,
+			"version", machineVersion,
+		)
+		if err := fetchMachineImage(ctx, reg); err != nil {
+			return "", err
+		}
+		path, err = cachedMachineImagePath()
+	}
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	rec := machines.New()
-	if err := machines.Save(dirs.Machines(), name, rec); err != nil {
-		return nil, err
-	}
-	return codec.Encode(trust.Enrollment{
-		Machine:     rec.ID,
-		Root:        auth.Root().Raw,
-		Revocations: auth.Revocations().Raw,
-		Token:       rec.Token,
-	}, codec.JSON)
+	return path, nil
 }
 
-// Connects to the agent on the enrolled machine name at addr over mutual TLS.
+// Downloads and caches the machine disk image from the registry.
 //
-// crux accepts only the agent certificate the root signed for this machine,
-// and sends its revocation list in the handshake.
-func connectMachine(ctx context.Context, name, addr string) (agent.Agent, error) {
-	auth, err := openAuthority()
-	if err != nil {
-		return nil, err
-	}
-	rec, err := machines.Load(dirs.Machines(), name)
-	if err != nil {
-		return nil, err
-	}
-	if !rec.Enrolled() {
-		return nil, crex.Newf(ErrNotEnrolled, "machine %q has not enrolled", name)
-	}
-	cert, err := auth.Client()
-	if err != nil {
-		return nil, err
-	}
-	cfg := trust.ClientConfig(cert, auth.Root(), auth.Revocations(), rec.ID)
-	return Dial(ctx, addr, cfg, auth.Revocations().Raw)
-}
-
-// Enrolls the machine name at addr.
-//
-// The agent proves it holds the token from the machine's record, crux signs
-// the agent's certificate and installs it, and the token is then dropped from
-// the record.
-func enrollMachine(ctx context.Context, name, addr string) error {
-	auth, err := openAuthority()
-	if err != nil {
-		return err
-	}
-	rec, err := machines.Load(dirs.Machines(), name)
-	if err != nil {
-		return err
-	}
-	r, err := dialEnrollment(auth, addr)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-
-	csr, err := requestEnrollment(ctx, r, name, rec.Token)
-	if err != nil {
-		return err
-	}
-	if err := certifyMachine(ctx, r, auth, csr, rec.ID); err != nil {
-		return err
+// Pulls the pinned machine image version and extracts it into the local
+// registry cache. After this returns, [cachedMachineImagePath] should resolve.
+// The image is built and pushed by the Crucible team. It is an Ubuntu
+// cloud image, shipped with the cruxd binaries, that the local provider boots
+// the VM from.
+func fetchMachineImage(ctx context.Context, reg reference.Registry) error {
+	const description = "cannot download machine image"
+	if reg.IsZero() {
+		return crex.ProgrammingError(description, "the machine image registry is required").
+			Err()
 	}
 
-	rec.Token = nil
-	return machines.Save(dirs.Machines(), name, rec)
-}
-
-// Returns a client for enrolling the agent on the machine at addr.
-//
-// TLS cannot verify an agent that has not enrolled, so crux trusts it through
-// the token proof instead (see [trust.EnrollConfig]).
-func dialEnrollment(auth *authority.Authority, addr string) (*client, error) {
-	cert, err := auth.Client()
+	src, err := registry.NewSource(reg, machineNamespace, dirs.Registry(), nil)
 	if err != nil {
-		return nil, err
-	}
-	return &client{
-		base: (&url.URL{Scheme: "https", Host: addr}).String(),
-		client: &http.Client{Transport: &http.Transport{
-			TLSClientConfig:   trust.EnrollConfig(cert),
-			ForceAttemptHTTP2: true,
-		}},
-	}, nil
-}
-
-// Asks the agent on the machine name for its certificate request and checks
-// it.
-//
-// The agent must prove it holds token on this TLS session, and the request
-// must carry the key the agent used in TLS.
-func requestEnrollment(ctx context.Context, r *client, name string, token []byte) (*x509.CertificateRequest, error) {
-	resp, err := r.send(ctx, agent.EndpointEnroll, agent.MediaTypeEnrollRequest, agent.EnrollRequest{})
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	var er agent.EnrollResponse
-	if err := decodeResponse(resp, agent.MediaTypeEnrollResponse, &er); err != nil {
-		return nil, err
-	}
-	if resp.TLS == nil {
-		return nil, crex.Newf(ErrNotEnrolled, "enrollment response for machine %q did not arrive over TLS", name)
-	}
-	return trust.VerifyEnrollment(*resp.TLS, er.Request, er.Proof, token)
-}
-
-// Signs the agent certificate for csr with the root and sends it to the agent
-// to install.
-func certifyMachine(ctx context.Context, r *client, auth *authority.Authority, csr *x509.CertificateRequest, id trust.MachineID) error {
-	der, err := auth.SignAgent(csr, id)
-	if err != nil {
-		return err
-	}
-	req := agent.CertifyRequest{Certificate: der}
-	return r.call(ctx, agent.EndpointCertify, agent.MediaTypeCertifyRequest, req, agent.MediaTypeCertifyResponse, &agent.CertifyResponse{})
-}
-
-// Blocks until the machine name at addr is enrolled and healthy.
-//
-// Retries every [machinePollInterval], because the machine may still be
-// booting. Returns an error when ctx ends or [machineReadyTimeout] passes.
-func waitForMachine(ctx context.Context, name, addr string) error {
-	err := retry.Poll(ctx, machineReadyTimeout, machinePollInterval, func(ctx context.Context) error {
-		return machineReady(ctx, name, addr)
-	})
-	if errors.Is(err, retry.ErrTimeout) {
-		return crex.SystemErrorf("machine not ready", "cruxd did not become healthy within %s", machineReadyTimeout).
-			Recovery("Recreate the machine and retry.").
+		return crex.SystemError(description, "the registry source could not be initialized").
+			Recovery("Check your network connection and try again.").
 			Cause(err).
 			Err()
 	}
-	return err
+
+	id, err := reference.NewIdentifier(machineType, reg, machineNamespace, machineName)
+	if err != nil {
+		return crex.ProgrammingError(description, "the machine image identifier is invalid").
+			Cause(err).
+			Err()
+	}
+	ref, err := reference.New(id, machineVersion, nil)
+	if err != nil {
+		return crex.SystemError(description, "the machine image reference is invalid").
+			Recovery("If the problem persists, report it to the Crucible team.").
+			Cause(err).
+			Err()
+	}
+
+	if _, err := src.Pull(ctx, ref); err != nil {
+		return crex.SystemError(description, "the machine image could not be retrieved from the registry").
+			Recovery("Check your network connection and try again.").
+			Cause(err).
+			Err()
+	}
+	return nil
 }
 
-// Enrolls the machine if it has not enrolled yet, then checks its health.
-func machineReady(ctx context.Context, name, addr string) error {
-	ctx, cancel := context.WithTimeout(ctx, machineTryTimeout)
-	defer cancel()
-
-	rec, err := machines.Load(dirs.Machines(), name)
+// Returns the local path of the cached machine disk image.
+//
+// Looks in the cache for the pinned machine image version, from any registry.
+// If it is not there, returns [ErrMachineImageMissing]. It's up to the caller
+// to decide whether to attempt a fetch from the registry.
+func cachedMachineImagePath() (string, error) {
+	c, err := cache.Open(dirs.Registry())
 	if err != nil {
-		return err
+		return "", err
 	}
-	if !rec.Enrolled() {
-		if err := enrollMachine(ctx, name, addr); err != nil {
-			return err
-		}
+	defer c.Close()
+
+	id, err := reference.NewIdentifier(machineType, reference.Registry{}, machineNamespace, machineName)
+	if err != nil {
+		return "", err
 	}
-	return machineHealthy(ctx, name, addr)
+	ref, err := reference.New(id, machineVersion, nil)
+	if err != nil {
+		return "", err
+	}
+	entries, err := registry.Cached(c, ref)
+	if err != nil {
+		return "", err
+	}
+	if len(entries) == 0 {
+		return "", crex.Newf(ErrMachineImageMissing, "%s/%s %s is not in the cache", machineNamespace, machineName, machineVersion)
+	}
+	dir, err := c.Extract(entries[0].Digest)
+	if err != nil {
+		return "", err
+	}
+
+	path := filepath.Join(dir, fmt.Sprintf("%s%s", machineArch(), machineExtension))
+	if _, err := os.Stat(path); err != nil {
+		return "", crex.Newf(ErrMachineImageMissing, "expected at %s", path)
+	}
+	return path, nil
 }
 
-// Connects to the agent on the enrolled machine and checks its health.
-func machineHealthy(ctx context.Context, name, addr string) error {
-	ctx, cancel := context.WithTimeout(ctx, machineTryTimeout)
-	defer cancel()
-
-	a, err := connectMachine(ctx, name, addr)
-	if err != nil {
-		return err
+// Returns the architecture name the machine image archive uses for this
+// platform (x86_64 or aarch64).
+func machineArch() string {
+	switch runtime.GOARCH {
+	case goarchARM64:
+		return imageArchARM64
+	default:
+		return imageArchAMD64
 	}
-	defer a.Close()
-	return a.Health(ctx)
 }

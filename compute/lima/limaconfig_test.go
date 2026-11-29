@@ -52,7 +52,7 @@ func TestConfigTemplate_x86(t *testing.T) {
 }
 
 func TestBuildLimaConfig_Defaults(t *testing.T) {
-	cfg := buildLimaConfig("/tmp/test.qcow2", []byte(`{"machine":"abc"}`))
+	cfg := buildLimaConfig("/tmp/test.qcow2", []byte(`{"instance":"abc"}`))
 
 	if cfg.Arch != limaArch() {
 		t.Errorf("Arch: got %q, want %q", cfg.Arch, limaArch())
@@ -84,7 +84,7 @@ func TestBuildLimaConfig_Defaults(t *testing.T) {
 	if cfg.EnrollmentPath != guestEnrollmentPath {
 		t.Errorf("EnrollmentPath: got %q, want %q", cfg.EnrollmentPath, guestEnrollmentPath)
 	}
-	if cfg.Enrollment != `{"machine":"abc"}` {
-		t.Errorf("Enrollment: got %q, want %q", cfg.Enrollment, `{"machine":"abc"}`)
+	if cfg.Enrollment != `{"instance":"abc"}` {
+		t.Errorf("Enrollment: got %q, want %q", cfg.Enrollment, `{"instance":"abc"}`)
 	}
 }
