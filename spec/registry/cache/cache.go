@@ -2,14 +2,12 @@ package cache
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sync"
 	"time"
 
@@ -36,11 +34,6 @@ const (
 	descCannotWriteCache = "cannot write to cache"
 	recoveryClearCache   = "Clear the cache and try again."
 	recoveryFreeSpace    = "Free up disk space, then try again."
-)
-
-var (
-	algorithmPattern = regexp.MustCompile(`^[a-z0-9]+$`)                                 // Digest algorithm: lowercase letters and digits.
-	hashPattern      = regexp.MustCompile(fmt.Sprintf(`^[0-9a-f]{%d,}$`, minHashLength)) // Digest hash: lowercase hex.
 )
 
 // Local cache of package archives, keyed by digest.
@@ -392,16 +385,16 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 // Returns the path of digest within the archives and extracted trees: the
 // algorithm, the first two characters of the hash, and the rest of the hash.
 //
-// The algorithm must be lowercase letters and digits, and the hash lowercase
-// hex of at least [minHashLength] characters. Otherwise returns an error
-// wrapping [ErrInvalidDigest].
+// The digest must parse with [reference.ParseDigest], be written as the
+// parsed digest is, and have a hash of at least [minHashLength] characters.
+// Otherwise returns an error wrapping [ErrInvalidDigest].
 func digestPath(digest string) (string, error) {
 	d, err := reference.ParseDigest(digest)
 	if err != nil {
 		return "", crex.Wrap(ErrInvalidDigest, err)
 	}
-	if d.String() != digest || !algorithmPattern.MatchString(d.Algorithm) || !hashPattern.MatchString(d.Hash) {
-		return "", crex.Newf(ErrInvalidDigest, "digest %q must be a lowercase algorithm of letters and digits, a colon, and a lowercase hex hash of at least %d characters", digest, minHashLength)
+	if d.String() != digest || len(d.Hash) < minHashLength {
+		return "", crex.Newf(ErrInvalidDigest, "digest %q must be lowercase, with a hash of at least %d characters", digest, minHashLength)
 	}
 	return filepath.Join(d.Algorithm, d.Hash[:2], d.Hash[2:]), nil
 }
