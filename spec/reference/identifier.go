@@ -3,14 +3,10 @@ package reference
 import (
 	"fmt"
 	"path"
-	"regexp"
 	"strings"
 
 	"github.com/cruciblehq/utils-go/crex"
 )
-
-// Lowercase letters only.
-var typePattern = regexp.MustCompile(`^[a-z]+$`)
 
 // Resource identifier.
 //
@@ -108,7 +104,7 @@ func NewLocalIdentifier(typ, path string) (*Identifier, error) {
 // callers apply defaults, but must be valid when set. The registry is valid
 // by construction.
 func (id *Identifier) Validate() error {
-	if err := validateType(id.typ); err != nil {
+	if err := ValidateType(id.typ); err != nil {
 		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
 	if id.file != "" {
@@ -118,36 +114,12 @@ func (id *Identifier) Validate() error {
 		return nil
 	}
 	if id.namespace != "" {
-		if err := validateNamespace(id.namespace); err != nil {
+		if err := ValidateNamespace(id.namespace); err != nil {
 			return crex.Wrap(ErrInvalidIdentifier, err)
 		}
 	}
-	if err := validateName(id.name); err != nil {
+	if err := ValidateName(id.name); err != nil {
 		return crex.Wrap(ErrInvalidIdentifier, err)
-	}
-	return nil
-}
-
-// Checks that typ contains only lowercase letters.
-func validateType(typ string) error {
-	if !typePattern.MatchString(typ) {
-		return crex.Newf(ErrInvalidType, "resource type %q must contain only lowercase letters", typ)
-	}
-	return nil
-}
-
-// Checks that namespace is a label.
-func validateNamespace(namespace string) error {
-	if !IsLabel(namespace) {
-		return crex.Newf(ErrInvalidNamespace, "namespace %q must be %s", namespace, LabelRule)
-	}
-	return nil
-}
-
-// Checks that name is a label.
-func validateName(name string) error {
-	if !IsLabel(name) {
-		return crex.Newf(ErrInvalidName, "resource name %q must be %s", name, LabelRule)
 	}
 	return nil
 }

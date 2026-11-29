@@ -19,7 +19,7 @@ type identifierParser struct {
 
 // Parses the tokens into an Identifier.
 func (p *identifierParser) parse(contextType string) (*Identifier, error) {
-	if err := validateType(contextType); err != nil {
+	if err := ValidateType(contextType); err != nil {
 		return nil, crex.Wrap(ErrInvalidIdentifier, crex.Tag(err, ErrInvalidContextType))
 	}
 
@@ -138,11 +138,11 @@ func (p *identifierParser) parseLocation(id *Identifier) error {
 	}
 
 	if n >= 2 {
-		if err := validateNamespace(id.namespace); err != nil {
+		if err := ValidateNamespace(id.namespace); err != nil {
 			return crex.Wrap(ErrInvalidIdentifier, err)
 		}
 	}
-	if err := validateName(id.name); err != nil {
+	if err := ValidateName(id.name); err != nil {
 		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
 
