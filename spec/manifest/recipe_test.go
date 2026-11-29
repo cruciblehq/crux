@@ -6,34 +6,30 @@ import (
 )
 
 func TestRecipeValidate(t *testing.T) {
-	cases := []struct {
-		name   string
-		recipe Recipe
-		want   error
-	}{
-		{"no stages", Recipe{}, ErrInvalidRecipe},
-		{
-			"single valid stage",
-			Recipe{Stages: []Stage{{From: "crucible/runtime 0.1.0"}}},
-			nil,
-		},
-		{
-			"duplicate stage names",
-			Recipe{Stages: []Stage{{Name: "build"}, {Name: "build"}}},
-			ErrDuplicateStageName,
-		},
-		{
-			"invalid stage propagates",
-			Recipe{Stages: []Stage{{Name: "bad name"}}},
-			ErrInvalidRecipe,
-		},
+	r := Recipe{Stages: []Stage{{From: "crucible/runtime 0.1.0"}}}
+	if err := r.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.recipe.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Recipe.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestRecipeValidate_NoStages(t *testing.T) {
+	r := Recipe{}
+	if err := r.Validate(); !errors.Is(err, ErrInvalidRecipe) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRecipe)
+	}
+}
+
+func TestRecipeValidate_DuplicateStageNames(t *testing.T) {
+	r := Recipe{Stages: []Stage{{Name: "build"}, {Name: "build"}}}
+	if err := r.Validate(); !errors.Is(err, ErrDuplicateStageName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrDuplicateStageName)
+	}
+}
+
+func TestRecipeValidate_InvalidStagePropagates(t *testing.T) {
+	r := Recipe{Stages: []Stage{{Name: "bad name"}}}
+	if err := r.Validate(); !errors.Is(err, ErrInvalidRecipe) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRecipe)
 	}
 }
 

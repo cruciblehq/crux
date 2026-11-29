@@ -6,84 +6,106 @@ import (
 )
 
 func TestStepValidate_Unpack(t *testing.T) {
-	tests := []struct {
-		name string
-		step Step
-		want error
-	}{
-		{
-			name: "valid unpack",
-			step: Step{Unpack: "rootfs.tar.gz /"},
-			want: nil,
-		},
-		{
-			name: "unpack with workdir and user",
-			step: Step{Unpack: "rootfs.tar.gz /", Workdir: "/app", User: "0:0"},
-			want: nil,
-		},
-		{
-			name: "unpack and run are mutually exclusive",
-			step: Step{Unpack: "rootfs.tar.gz /", Run: "echo hi"},
-			want: ErrMutuallyExclusiveOps,
-		},
-		{
-			name: "unpack and copy are mutually exclusive",
-			step: Step{Unpack: "rootfs.tar.gz /", Copy: "a b"},
-			want: ErrMutuallyExclusiveOps,
-		},
-		{
-			name: "unpack rejects shell",
-			step: Step{Unpack: "rootfs.tar.gz /", Shell: "/bin/bash"},
-			want: ErrShellWithCopyOrUnpack,
-		},
-		{
-			name: "unpack rejects env",
-			step: Step{Unpack: "rootfs.tar.gz /", Env: map[string]string{"A": "1"}},
-			want: ErrEnvWithCopyOrUnpack,
-		},
+	s := Step{Unpack: "rootfs.tar.gz /"}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
+}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			err := tt.step.Validate()
-			if tt.want == nil {
-				if err != nil {
-					t.Fatalf("Validate() = %v, want nil", err)
-				}
-				return
-			}
-			if !errors.Is(err, tt.want) {
-				t.Fatalf("Validate() = %v, want %v", err, tt.want)
-			}
-		})
+func TestStepValidate_UnpackWithWorkdirAndUser(t *testing.T) {
+	s := Step{Unpack: "rootfs.tar.gz /", Workdir: "/app", User: "0:0"}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestStepValidate_UnpackAndRunMutuallyExclusive(t *testing.T) {
+	s := Step{Unpack: "rootfs.tar.gz /", Run: "echo hi"}
+	if err := s.Validate(); !errors.Is(err, ErrMutuallyExclusiveOps) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMutuallyExclusiveOps)
+	}
+}
+
+func TestStepValidate_UnpackAndCopyMutuallyExclusive(t *testing.T) {
+	s := Step{Unpack: "rootfs.tar.gz /", Copy: "a b"}
+	if err := s.Validate(); !errors.Is(err, ErrMutuallyExclusiveOps) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMutuallyExclusiveOps)
+	}
+}
+
+func TestStepValidate_UnpackRejectsShell(t *testing.T) {
+	s := Step{Unpack: "rootfs.tar.gz /", Shell: "/bin/bash"}
+	if err := s.Validate(); !errors.Is(err, ErrShellWithCopyOrUnpack) {
+		t.Errorf("Validate() = %v, want %v", err, ErrShellWithCopyOrUnpack)
+	}
+}
+
+func TestStepValidate_UnpackRejectsEnv(t *testing.T) {
+	s := Step{Unpack: "rootfs.tar.gz /", Env: map[string]string{"A": "1"}}
+	if err := s.Validate(); !errors.Is(err, ErrEnvWithCopyOrUnpack) {
+		t.Errorf("Validate() = %v, want %v", err, ErrEnvWithCopyOrUnpack)
 	}
 }
 
 func TestStepValidate(t *testing.T) {
-	cases := []struct {
-		name string
-		step Step
-		want error
-	}{
-		{"valid run", Step{Run: "echo hi"}, nil},
-		{"empty", Step{}, ErrEmptyStep},
-		{"mutually exclusive ops", Step{Run: "x", Copy: "y"}, ErrMutuallyExclusiveOps},
-		{"steps without platform", Step{Steps: []Step{{Run: "x"}}}, ErrStepsWithoutPlatform},
-		{"platform with operation", Step{Run: "x", Platform: "linux/arm64", Steps: []Step{{Run: "y"}}}, ErrPlatformWithOperation},
-		{"shell with copy", Step{Copy: "a b", Shell: "sh"}, ErrShellWithCopyOrUnpack},
-		{"env with copy", Step{Copy: "a b", Env: map[string]string{"K": "V"}}, ErrEnvWithCopyOrUnpack},
-		{
-			"nested platform group",
-			Step{Platform: "linux/arm64", Steps: []Step{{Platform: "linux/amd64", Steps: []Step{{Run: "x"}}}}},
-			ErrNestedPlatformGroup,
-		},
-		{"valid platform group", Step{Platform: "linux/arm64", Steps: []Step{{Run: "x"}}}, nil},
+	s := Step{Run: "echo hi"}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.step.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Step.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestStepValidate_ValidPlatformGroup(t *testing.T) {
+	s := Step{Platform: "linux/arm64", Steps: []Step{{Run: "x"}}}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestStepValidate_Empty(t *testing.T) {
+	s := Step{}
+	if err := s.Validate(); !errors.Is(err, ErrEmptyStep) {
+		t.Errorf("Validate() = %v, want %v", err, ErrEmptyStep)
+	}
+}
+
+func TestStepValidate_MutuallyExclusiveOps(t *testing.T) {
+	s := Step{Run: "x", Copy: "y"}
+	if err := s.Validate(); !errors.Is(err, ErrMutuallyExclusiveOps) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMutuallyExclusiveOps)
+	}
+}
+
+func TestStepValidate_StepsWithoutPlatform(t *testing.T) {
+	s := Step{Steps: []Step{{Run: "x"}}}
+	if err := s.Validate(); !errors.Is(err, ErrStepsWithoutPlatform) {
+		t.Errorf("Validate() = %v, want %v", err, ErrStepsWithoutPlatform)
+	}
+}
+
+func TestStepValidate_PlatformWithOperation(t *testing.T) {
+	s := Step{Run: "x", Platform: "linux/arm64", Steps: []Step{{Run: "y"}}}
+	if err := s.Validate(); !errors.Is(err, ErrPlatformWithOperation) {
+		t.Errorf("Validate() = %v, want %v", err, ErrPlatformWithOperation)
+	}
+}
+
+func TestStepValidate_ShellWithCopy(t *testing.T) {
+	s := Step{Copy: "a b", Shell: "sh"}
+	if err := s.Validate(); !errors.Is(err, ErrShellWithCopyOrUnpack) {
+		t.Errorf("Validate() = %v, want %v", err, ErrShellWithCopyOrUnpack)
+	}
+}
+
+func TestStepValidate_EnvWithCopy(t *testing.T) {
+	s := Step{Copy: "a b", Env: map[string]string{"K": "V"}}
+	if err := s.Validate(); !errors.Is(err, ErrEnvWithCopyOrUnpack) {
+		t.Errorf("Validate() = %v, want %v", err, ErrEnvWithCopyOrUnpack)
+	}
+}
+
+func TestStepValidate_NestedPlatformGroup(t *testing.T) {
+	s := Step{Platform: "linux/arm64", Steps: []Step{{Platform: "linux/amd64", Steps: []Step{{Run: "x"}}}}}
+	if err := s.Validate(); !errors.Is(err, ErrNestedPlatformGroup) {
+		t.Errorf("Validate() = %v, want %v", err, ErrNestedPlatformGroup)
 	}
 }

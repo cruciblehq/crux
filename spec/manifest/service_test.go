@@ -6,43 +6,44 @@ import (
 )
 
 func TestServiceValidate(t *testing.T) {
-	validRecipe := Recipe{Stages: []Stage{{From: "img"}}}
-	cases := []struct {
-		name string
-		svc  Service
-		want error
-	}{
-		{
-			"valid",
-			Service{Recipe: validRecipe, Entrypoint: []string{"/bin/app"}},
-			nil,
-		},
-		{
-			"missing entrypoint",
-			Service{Recipe: validRecipe},
-			ErrMissingEntrypoint,
-		},
-		{
-			"invalid schema",
-			Service{Recipe: validRecipe, Entrypoint: []string{"/bin/app"}, Schema: &Schema{Params: []Param{{Name: ""}}}},
-			ErrMissingParamName,
-		},
-		{
-			"invalid recipe",
-			Service{Entrypoint: []string{"/bin/app"}},
-			ErrInvalidRecipe,
-		},
-		{
-			"invalid requires ref",
-			Service{Recipe: validRecipe, Entrypoint: []string{"/bin/app"}, Requires: []string{"::bad::"}},
-			ErrInvalidRef,
-		},
+	s := Service{Recipe: Recipe{Stages: []Stage{{From: "img"}}}, Entrypoint: []string{"/bin/app"}}
+	if err := s.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.svc.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Service.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestServiceValidate_MissingEntrypoint(t *testing.T) {
+	s := Service{Recipe: Recipe{Stages: []Stage{{From: "img"}}}}
+	if err := s.Validate(); !errors.Is(err, ErrMissingEntrypoint) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingEntrypoint)
+	}
+}
+
+func TestServiceValidate_InvalidSchema(t *testing.T) {
+	s := Service{
+		Recipe:     Recipe{Stages: []Stage{{From: "img"}}},
+		Entrypoint: []string{"/bin/app"},
+		Schema:     &Schema{Params: []Param{{Name: ""}}},
+	}
+	if err := s.Validate(); !errors.Is(err, ErrMissingParamName) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingParamName)
+	}
+}
+
+func TestServiceValidate_InvalidRecipe(t *testing.T) {
+	s := Service{Entrypoint: []string{"/bin/app"}}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidRecipe) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRecipe)
+	}
+}
+
+func TestServiceValidate_InvalidRequiresRef(t *testing.T) {
+	s := Service{
+		Recipe:     Recipe{Stages: []Stage{{From: "img"}}},
+		Entrypoint: []string{"/bin/app"},
+		Requires:   []string{"::bad::"},
+	}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidRef) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRef)
 	}
 }

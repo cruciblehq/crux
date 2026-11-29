@@ -54,36 +54,32 @@ func TestEgressRuleValidate(t *testing.T) {
 }
 
 func TestNetworkValidate(t *testing.T) {
-	cases := []struct {
-		name string
-		net  Network
-		want error
-	}{
-		{"empty", Network{}, nil},
-		{
-			"valid rules",
-			Network{
-				Ingress: []IngressRule{{Protocol: "tcp"}},
-				Egress:  []EgressRule{{Protocol: "udp"}},
-			},
-			nil,
-		},
-		{
-			"bad ingress",
-			Network{Ingress: []IngressRule{{Protocol: "nope"}}},
-			ErrInvalidNetwork,
-		},
-		{
-			"bad egress",
-			Network{Egress: []EgressRule{{Protocol: "nope"}}},
-			ErrInvalidNetwork,
-		},
+	n := Network{
+		Ingress: []IngressRule{{Protocol: "tcp"}},
+		Egress:  []EgressRule{{Protocol: "udp"}},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.net.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Network.Validate() = %v, want %v", got, c.want)
-			}
-		})
+	if err := n.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestNetworkValidate_Empty(t *testing.T) {
+	n := Network{}
+	if err := n.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestNetworkValidate_BadIngress(t *testing.T) {
+	n := Network{Ingress: []IngressRule{{Protocol: "nope"}}}
+	if err := n.Validate(); !errors.Is(err, ErrInvalidNetwork) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidNetwork)
+	}
+}
+
+func TestNetworkValidate_BadEgress(t *testing.T) {
+	n := Network{Egress: []EgressRule{{Protocol: "nope"}}}
+	if err := n.Validate(); !errors.Is(err, ErrInvalidNetwork) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidNetwork)
 	}
 }

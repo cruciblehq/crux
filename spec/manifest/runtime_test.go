@@ -8,40 +8,36 @@ import (
 )
 
 func TestRuntimeValidate(t *testing.T) {
-	cases := []struct {
-		name string
-		rt   Runtime
-		want error
-	}{
-		{
-			"valid",
-			Runtime{Recipe: Recipe{Stages: []Stage{{From: "img"}}}},
-			nil,
-		},
-		{
-			"valid with schema",
-			Runtime{
-				Recipe: Recipe{Stages: []Stage{{From: "img"}}},
-				Schema: &Schema{Params: []Param{{Name: "ok"}}},
-			},
-			nil,
-		},
-		{
-			"invalid schema",
-			Runtime{
-				Recipe: Recipe{Stages: []Stage{{From: "img"}}},
-				Schema: &Schema{Params: []Param{{Name: ""}}},
-			},
-			ErrInvalidRecipe,
-		},
-		{"empty recipe", Runtime{}, ErrInvalidRecipe},
+	rt := Runtime{Recipe: Recipe{Stages: []Stage{{From: "img"}}}}
+	if err := rt.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.rt.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Runtime.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestRuntimeValidate_ValidWithSchema(t *testing.T) {
+	rt := Runtime{
+		Recipe: Recipe{Stages: []Stage{{From: "img"}}},
+		Schema: &Schema{Params: []Param{{Name: "ok"}}},
+	}
+	if err := rt.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestRuntimeValidate_InvalidSchema(t *testing.T) {
+	rt := Runtime{
+		Recipe: Recipe{Stages: []Stage{{From: "img"}}},
+		Schema: &Schema{Params: []Param{{Name: ""}}},
+	}
+	if err := rt.Validate(); !errors.Is(err, ErrInvalidRecipe) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRecipe)
+	}
+}
+
+func TestRuntimeValidate_EmptyRecipe(t *testing.T) {
+	rt := Runtime{}
+	if err := rt.Validate(); !errors.Is(err, ErrInvalidRecipe) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRecipe)
 	}
 }
 

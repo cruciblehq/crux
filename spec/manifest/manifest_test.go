@@ -20,30 +20,49 @@ func validManifest() Manifest {
 }
 
 func TestManifestValidate(t *testing.T) {
-	cases := []struct {
-		name   string
-		mutate func(*Manifest)
-		want   error
-	}{
-		{"valid", func(*Manifest) {}, nil},
-		{"bad version", func(m *Manifest) { m.Version = 1 }, ErrUnsupportedVersion},
-		{"invalid resource", func(m *Manifest) { m.Resource.Name = "" }, ErrInvalidManifest},
-		{"nil config", func(m *Manifest) { m.Config = nil }, ErrMissingConfig},
-		{"config type mismatch", func(m *Manifest) { m.Config = &Runtime{} }, ErrConfigTypeMismatch},
-		{
-			"config validation error",
-			func(m *Manifest) { m.Config = &Service{Recipe: Recipe{Stages: []Stage{{From: "img"}}}} },
-			ErrMissingEntrypoint,
-		},
+	m := validManifest()
+	if err := m.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			m := validManifest()
-			c.mutate(&m)
-			if got := m.Validate(); !errors.Is(got, c.want) {
-				t.Fatalf("Manifest.Validate() = %v, want %v", got, c.want)
-			}
-		})
+}
+
+func TestManifestValidate_BadVersion(t *testing.T) {
+	m := validManifest()
+	m.Version = 1
+	if err := m.Validate(); !errors.Is(err, ErrUnsupportedVersion) {
+		t.Errorf("Validate() = %v, want %v", err, ErrUnsupportedVersion)
+	}
+}
+
+func TestManifestValidate_InvalidResource(t *testing.T) {
+	m := validManifest()
+	m.Resource.Name = ""
+	if err := m.Validate(); !errors.Is(err, ErrInvalidManifest) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidManifest)
+	}
+}
+
+func TestManifestValidate_NilConfig(t *testing.T) {
+	m := validManifest()
+	m.Config = nil
+	if err := m.Validate(); !errors.Is(err, ErrMissingConfig) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingConfig)
+	}
+}
+
+func TestManifestValidate_ConfigTypeMismatch(t *testing.T) {
+	m := validManifest()
+	m.Config = &Runtime{}
+	if err := m.Validate(); !errors.Is(err, ErrConfigTypeMismatch) {
+		t.Errorf("Validate() = %v, want %v", err, ErrConfigTypeMismatch)
+	}
+}
+
+func TestManifestValidate_ConfigValidationError(t *testing.T) {
+	m := validManifest()
+	m.Config = &Service{Recipe: Recipe{Stages: []Stage{{From: "img"}}}}
+	if err := m.Validate(); !errors.Is(err, ErrMissingEntrypoint) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingEntrypoint)
 	}
 }
 

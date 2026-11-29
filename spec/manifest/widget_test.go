@@ -6,17 +6,15 @@ import (
 )
 
 func TestWidgetValidate(t *testing.T) {
-	cases := []struct {
-		name   string
-		widget Widget
-		want   error
-	}{
-		{"valid", Widget{Main: "index.js"}, nil},
-		{"missing main", Widget{Main: ""}, ErrMissingMain},
+	w := Widget{Main: "index.js"}
+	if err := w.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		if got := c.widget.Validate(); !errors.Is(got, c.want) {
-			t.Errorf("%s: Validate() = %v, want %v", c.name, got, c.want)
-		}
+}
+
+func TestWidgetValidate_MissingMain(t *testing.T) {
+	w := Widget{Main: ""}
+	if err := w.Validate(); !errors.Is(err, ErrMissingMain) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingMain)
 	}
 }
