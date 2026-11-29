@@ -115,12 +115,20 @@ func TestParseDigest_OnlyColon(t *testing.T) {
 }
 
 func TestParseDigest_MultipleColons(t *testing.T) {
-	d := mustParseDigest(t, "sha256:abc:123")
-	if d.Algorithm != "sha256" {
-		t.Errorf("Algorithm = %q, want %q", d.Algorithm, "sha256")
+	if _, err := ParseDigest("sha256:abc:123"); !errors.Is(err, ErrInvalidDigest) {
+		t.Errorf("ParseDigest() = %v, want %v", err, ErrInvalidDigest)
 	}
-	if d.Hash != "abc:123" {
-		t.Errorf("Hash = %q, want %q", d.Hash, "abc:123")
+}
+
+func TestParseDigest_HashNotHex(t *testing.T) {
+	if _, err := ParseDigest("sha256:xyz"); !errors.Is(err, ErrInvalidDigest) {
+		t.Errorf("ParseDigest() = %v, want %v", err, ErrInvalidDigest)
+	}
+}
+
+func TestParseDigest_AlgorithmNotAlphanumeric(t *testing.T) {
+	if _, err := ParseDigest("sha-256:abc"); !errors.Is(err, ErrInvalidDigest) {
+		t.Errorf("ParseDigest() = %v, want %v", err, ErrInvalidDigest)
 	}
 }
 

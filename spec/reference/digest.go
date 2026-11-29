@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/cruciblehq/utils-go/crex"
@@ -12,6 +13,11 @@ import (
 
 // Algorithm of the digests Crucible computes.
 const digestSHA256 = "sha256"
+
+var (
+	digestAlgorithmPattern = regexp.MustCompile(`^[a-z0-9]+$`) // Digest algorithm: lowercase letters and digits.
+	digestHashPattern      = regexp.MustCompile(`^[a-f0-9]+$`) // Digest hash: lowercase hex.
+)
 
 // Content-addressable digest for resource verification.
 //
@@ -28,8 +34,9 @@ type Digest struct {
 
 // Parses a digest string in the format "algorithm:hash".
 //
-// Only validates the format, not the algorithm or hash length. Algorithm and
-// hash are normalized to lowercase.
+// Surrounding space is removed, and the algorithm and hash are normalized to
+// lowercase before they are validated ([Digest.Validate]). The algorithm and
+// the hash length are not checked against known algorithms.
 func ParseDigest(s string) (*Digest, error) {
 	s = strings.TrimSpace(s)
 
@@ -59,7 +66,8 @@ func ComputeDigest(r io.Reader) (*Digest, error) {
 	return &Digest{Algorithm: digestSHA256, Hash: hex.EncodeToString(h.Sum(nil))}, nil
 }
 
-// Validates that the algorithm and hash are both set.
+// Validates that the algorithm is lowercase letters and digits, and the hash
+// lowercase hex.
 func (d *Digest) Validate() error {
 	if d.Algorithm == "" {
 		return crex.Wrap(ErrInvalidDigest, ErrEmptyDigestAlgorithm)
@@ -67,7 +75,19 @@ func (d *Digest) Validate() error {
 	if d.Hash == "" {
 		return crex.Wrap(ErrInvalidDigest, ErrEmptyDigestHash)
 	}
+	if !digestAlgorithmPattern.MatchString(d.Algorithm) {
+		return crex.Newf(ErrInvalidDigest, "digest algorithm %q must be lowercase letters and digits", d.Algorithm)
+	}
+	if !digestHashPattern.MatchString(d.Hash) {
+		return crex.Newf(ErrInvalidDigest, "digest hash %q must be lowercase hex", d.Hash)
+	}
 	return nil
+}
+
+// Whether tok is a digest, as [ParseDigest] reads it.
+func isDigest(tok string) bool {
+	_, err := ParseDigest(tok)
+	return err == nil
 }
 
 // Returns the canonical string representation (algorithm:hash).

@@ -1,14 +1,10 @@
 package reference
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/cruciblehq/utils-go/crex"
 )
-
-// Digest: algorithm:hexhash (e.g., sha256:abc123).
-var digestPattern = regexp.MustCompile(`^[a-z0-9]+:[a-f0-9]+$`)
 
 // Whitespace-tokenized reference string parser.
 type referenceParser struct {
@@ -43,7 +39,7 @@ func (p *referenceParser) parse(contextType string) (*Reference, error) {
 	p.pos = idEnd
 
 	if ref.IsLocal() {
-		if tok, ok := p.peek(); ok && !digestPattern.MatchString(tok) {
+		if tok, ok := p.peek(); ok && !isDigest(tok) {
 			return nil, crex.Wrap(ErrInvalidReference, crex.Newf(ErrVersionOnFile, "local file %q has version %q", ref.LocalPath(), tok))
 		}
 	} else if err := p.parseVersion(ref); err != nil {
@@ -70,7 +66,7 @@ func (p *referenceParser) findIdentifierEnd() int {
 		if isFileLocation(tok) {
 			continue
 		}
-		if digestPattern.MatchString(tok) {
+		if isDigest(tok) {
 			return i
 		}
 		if looksLikeVersion(tok) {
@@ -109,7 +105,7 @@ func (p *referenceParser) parseVersion(ref *Reference) error {
 	var versionTokens []string
 	for p.remaining() > 0 {
 		tok, _ := p.peek()
-		if digestPattern.MatchString(tok) {
+		if isDigest(tok) {
 			break
 		}
 		versionTokens = append(versionTokens, tok)
@@ -137,7 +133,7 @@ func (p *referenceParser) parseDigest(ref *Reference) error {
 		return nil
 	}
 
-	if !digestPattern.MatchString(tok) {
+	if !isDigest(tok) {
 		return nil
 	}
 
