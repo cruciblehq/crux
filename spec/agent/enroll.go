@@ -2,7 +2,7 @@ package agent
 
 import "github.com/cruciblehq/spec/trust"
 
-// Requests the agent's key and proof that it runs on the machine the client
+// Requests the agent's key and proof that it runs on the instance the client
 // created.
 type EnrollRequest struct {
 }
@@ -16,5 +16,5 @@ type EnrollRequest struct {
 // it signs.
 type EnrollResponse struct {
 	Request []byte      `codec:"request"` // DER encoded certificate request.
-	Proof   trust.Proof `codec:"proof"`   // Evidence that the agent runs on the machine the client created.
+	Proof   trust.Proof `codec:"proof"`   // Evidence that the agent runs on the instance the client created.
 }

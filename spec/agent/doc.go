@@ -1,6 +1,6 @@
 // Package agent defines the protocol for talking to an agent.
 //
-// An agent is the program that runs on each machine and acts for a client: it
+// An agent is the program that runs on each instance and acts for a client: it
 // runs and manages the deployments the client sends it, and keeps them as
 // intended. The agent serves this protocol once it is enrolled. [Agent] and
 // [Container] describe what an agent offers. A server implements them directly,
@@ -27,7 +27,7 @@
 // incompatible agent before it sends any other request.
 //
 // Both ends are authenticated with mutual TLS (see package trust). The agent
-// on a new machine serves only [EndpointEnroll] and [EndpointCertify] until the
+// on a new instance serves only [EndpointEnroll] and [EndpointCertify] until the
 // client installs the agent certificate.
 //
 // A unary operation that cannot complete returns an [Error] body of type
