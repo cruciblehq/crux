@@ -8,5 +8,5 @@ type CommitRequest struct {
 
 // Carries the reference of the image produced by a commit.
 type CommitResponse struct {
-	Ref ImageRef `codec:"ref"` // Reference of the image produced by the commit.
+	Image ImageID `codec:"image"` // Image produced by the commit.
 }

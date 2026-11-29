@@ -13,4 +13,4 @@ type ImageConfig = ocispec.ImageConfig
 //
 // A name or digest understood by the image store. Produced by Import and Commit
 // and accepted by every operation that acts on a stored image.
-type ImageRef string
+type ImageID string

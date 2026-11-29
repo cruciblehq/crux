@@ -2,7 +2,7 @@ package agent
 
 // Requests removal of an image.
 type RemoveRequest struct {
-	Ref ImageRef `codec:"ref"` // Target image reference.
+	Image ImageID `codec:"image"` // Target image.
 }
 
 // Confirms the removal of an image.

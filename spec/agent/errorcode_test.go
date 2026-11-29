@@ -1,11 +1,12 @@
 package agent
 
 import (
+	"errors"
 	"net/http"
 	"testing"
 )
 
-func TestIsValidErrorCode(t *testing.T) {
+func TestValidateErrorCode(t *testing.T) {
 	valid := []ErrorCode{
 		ErrorCodeBadRequest,
 		ErrorCodeNotFound,
@@ -14,14 +15,14 @@ func TestIsValidErrorCode(t *testing.T) {
 		ErrorCodeInternalError,
 	}
 	for _, code := range valid {
-		if !isValidErrorCode(code) {
-			t.Errorf("isValidErrorCode(%q) = false, want true", code)
+		if err := validateErrorCode(code); err != nil {
+			t.Errorf("validateErrorCode(%q) = %v, want nil", code, err)
 		}
 	}
 
 	for _, code := range []ErrorCode{"", "unknown", "not_found "} {
-		if isValidErrorCode(code) {
-			t.Errorf("isValidErrorCode(%q) = true, want false", code)
+		if err := validateErrorCode(code); !errors.Is(err, ErrErrorCodeInvalid) {
+			t.Errorf("validateErrorCode(%q) = %v, want %v", code, err, ErrErrorCodeInvalid)
 		}
 	}
 }

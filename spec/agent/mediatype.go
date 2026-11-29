@@ -54,13 +54,24 @@ const (
 	MediaTypeCommitResponse           mediatype.MediaType = "application/vnd.crucible.agent.commit-response.v0"            // [CommitResponse].
 	MediaTypeConfigureRequest         mediatype.MediaType = "application/vnd.crucible.agent.configure-request.v0"          // [ConfigureRequest].
 	MediaTypeConfigureResponse        mediatype.MediaType = "application/vnd.crucible.agent.configure-response.v0"         // [ConfigureResponse].
+	MediaTypeApplyRequest             mediatype.MediaType = "application/vnd.crucible.agent.apply-request.v0"              // [ApplyRequest].
+	MediaTypeApplyResponse            mediatype.MediaType = "application/vnd.crucible.agent.apply-response.v0"             // [ApplyResponse].
+	MediaTypeImportPackageRequest     mediatype.MediaType = "application/vnd.crucible.agent.import-package-request.v0"     // [ImportPackageRequest].
+	MediaTypeImportPackageResponse    mediatype.MediaType = "application/vnd.crucible.agent.import-package-response.v0"    // [ImportPackageResponse].
+	MediaTypeInspectBlueprintRequest  mediatype.MediaType = "application/vnd.crucible.agent.inspect-blueprint-request.v0"  // [InspectBlueprintRequest].
+	MediaTypeInspectBlueprintResponse mediatype.MediaType = "application/vnd.crucible.agent.inspect-blueprint-response.v0" // [InspectBlueprintResponse].
+	MediaTypeListBlueprintsRequest    mediatype.MediaType = "application/vnd.crucible.agent.list-blueprints-request.v0"    // [ListBlueprintsRequest].
+	MediaTypeListBlueprintsResponse   mediatype.MediaType = "application/vnd.crucible.agent.list-blueprints-response.v0"   // [ListBlueprintsResponse].
+	MediaTypeDestroyBlueprintRequest  mediatype.MediaType = "application/vnd.crucible.agent.destroy-blueprint-request.v0"  // [DestroyBlueprintRequest].
+	MediaTypeDestroyBlueprintResponse mediatype.MediaType = "application/vnd.crucible.agent.destroy-blueprint-response.v0" // [DestroyBlueprintResponse].
 	MediaTypeError                    mediatype.MediaType = "application/vnd.crucible.agent.error.v0"                      // [Error] returned on a non-2xx status.
 )
 
 // Media types for data parts and the exec stream, used as is.
 const (
-	MediaTypeImageArchive mediatype.MediaType = "application/vnd.crucible.agent.image-archive.v0" // OCI image tar archive (import, export).
-	MediaTypeLayer        mediatype.MediaType = "application/vnd.crucible.agent.layer.v0"         // Uncompressed tar applied to a container (copy).
-	MediaTypeFileTree     mediatype.MediaType = "application/vnd.crucible.agent.file-tree.v0"     // Tar stream extracted from an image (extract).
-	MediaTypeExecResponse mediatype.MediaType = "application/vnd.crucible.agent.exec-response.v0" // Stream of [ExecResponse] messages, one JSON object per line (exec).
+	MediaTypeImageArchive   mediatype.MediaType = "application/vnd.crucible.agent.image-archive.v0"   // OCI image tar archive (import, export).
+	MediaTypePackageArchive mediatype.MediaType = "application/vnd.crucible.agent.package-archive.v0" // Package archive of a resource, tar.zst (import package).
+	MediaTypeLayer          mediatype.MediaType = "application/vnd.crucible.agent.layer.v0"           // Uncompressed tar applied to a container (copy).
+	MediaTypeFileTree       mediatype.MediaType = "application/vnd.crucible.agent.file-tree.v0"       // Tar stream extracted from an image (extract).
+	MediaTypeExecResponse   mediatype.MediaType = "application/vnd.crucible.agent.exec-response.v0"   // Stream of [ExecResponse] messages, one JSON object per line (exec).
 )

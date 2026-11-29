@@ -2,8 +2,8 @@ package agent
 
 // Requests extraction of a path from an image as a tar stream.
 type ExtractRequest struct {
-	Ref  ImageRef `codec:"ref"`  // Target image reference.
-	Path string   `codec:"path"` // Path within the merged image view.
+	Image ImageID `codec:"image"` // Target image.
+	Path  string  `codec:"path"`  // Path within the merged image view.
 }
 
 // Confirms the extraction of a path from an image.

@@ -7,7 +7,7 @@ const MaxExecMessageSize = 16 << 20
 type ExecRequest struct {
 	ID      ContainerID `codec:"id"`      // Target container handle.
 	Command string      `codec:"command"` // Command passed to the shell.
-	Options Options     `codec:"options"` // Process options for the exec.
+	Options ExecOptions `codec:"options"` // Process options for the exec.
 }
 
 // The type of an [ExecResponse] message.

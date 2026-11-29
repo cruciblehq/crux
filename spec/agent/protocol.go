@@ -30,4 +30,9 @@ const (
 	EndpointInspectContainer = "/containers/inspect" // Read a container's config.
 	EndpointCommit           = "/containers/commit"  // Commit a container to an image.
 	EndpointDestroy          = "/containers/destroy" // Release a container.
+	EndpointApply            = "/blueprints/apply"   // Run the slices of a blueprint on the instance.
+	EndpointImportPackage    = "/blueprints/import"  // Import a package archive into a blueprint's store.
+	EndpointInspectBlueprint = "/blueprints/inspect" // Read the state of a blueprint.
+	EndpointListBlueprints   = "/blueprints/list"    // List the blueprints the instance runs.
+	EndpointDestroyBlueprint = "/blueprints/destroy" // Destroy a blueprint on the instance.
 )

@@ -2,7 +2,7 @@ package agent
 
 // Requests the configuration of an image.
 type InspectImageRequest struct {
-	Ref ImageRef `codec:"ref"` // Target image reference.
+	Image ImageID `codec:"image"` // Target image.
 }
 
 // Carries the configuration of an image.

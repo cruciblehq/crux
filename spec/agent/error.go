@@ -23,8 +23,8 @@ func (e *Error) Error() string {
 //
 // The code must be a known [ErrorCode] and the message must not be empty.
 func (e *Error) Validate() error {
-	if !isValidErrorCode(e.Code) {
-		return ErrErrorCodeInvalid
+	if err := validateErrorCode(e.Code); err != nil {
+		return err
 	}
 	if e.Message == "" {
 		return ErrErrorMessageEmpty

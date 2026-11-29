@@ -2,7 +2,7 @@ package agent
 
 // Requests export of an image as an OCI archive.
 type ExportRequest struct {
-	Ref ImageRef `codec:"ref"` // Target image reference.
+	Image ImageID `codec:"image"` // Target image.
 }
 
 // Confirms the export of an image.

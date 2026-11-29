@@ -1,17 +1,21 @@
 package agent
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/cruciblehq/utils-go/crex"
+)
 
 // Classification of a failed operation.
 //
-// Carried in the Code field of an [Error] so the client can branch on the kind
+// Carried in the Code field of an [Error] so the client can branch on the type
 // of failure beyond the HTTP status.
 type ErrorCode string
 
 // Known error codes.
 const (
 	ErrorCodeBadRequest         ErrorCode = "bad_request"         // Malformed or invalid request.
-	ErrorCodeNotFound           ErrorCode = "not_found"           // Image or container does not exist.
+	ErrorCodeNotFound           ErrorCode = "not_found"           // Image, container, or blueprint does not exist.
 	ErrorCodeConflict           ErrorCode = "conflict"            // Operation conflicts with current state (e.g. container already started).
 	ErrorCodePreconditionFailed ErrorCode = "precondition_failed" // Operation invalid in the current state (e.g. container not started).
 	ErrorCodeInternalError      ErrorCode = "internal_error"      // Unexpected failure in the agent.
@@ -26,9 +30,14 @@ var validErrorCodes = map[ErrorCode]bool{
 	ErrorCodeInternalError:      true,
 }
 
-// Whether the error code is a known value.
-func isValidErrorCode(code ErrorCode) bool {
-	return validErrorCodes[code]
+// Checks that the error code is a known value.
+//
+// Returns an error wrapping [ErrErrorCodeInvalid] when it is not.
+func validateErrorCode(code ErrorCode) error {
+	if !validErrorCodes[code] {
+		return crex.Newf(ErrErrorCodeInvalid, "error code %q is not a known agent error code", code)
+	}
+	return nil
 }
 
 // Returns the HTTP status of a response that carries an [Error] with the code.

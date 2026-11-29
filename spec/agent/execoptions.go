@@ -10,7 +10,7 @@ import (
 // zero values fall back to defaults from the OCI spec or image configuration.
 // HostNetwork is a placeholder for future network policy controls. Until
 // Crucible's security policy exists, it is the only way to relax the network.
-type Options struct {
+type ExecOptions struct {
 	OCI     specs.Spec        `codec:"oci,omitempty"`     // OCI runtime spec applied as the base configuration at container start.
 	Shell   string            `codec:"shell,omitempty"`   // Shell for "shell -c command" invocation; defaults to /bin/sh.
 	Env     map[string]string `codec:"env,omitempty"`     // Environment variables merged into the spec env.

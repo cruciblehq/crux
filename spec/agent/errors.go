@@ -9,4 +9,8 @@ var (
 	ErrAlreadyStarted      = crex.New("already started")
 	ErrNotStarted          = crex.New("not started")
 	ErrExecMessageTooLarge = crex.New("exec message too large")
+	ErrBlueprintChanged    = crex.New("blueprint already applied with different slices")
+	ErrInvalidApply        = crex.New("invalid apply request")
+	ErrDigestMismatch      = crex.New("digest mismatch")
+	ErrLocalResource       = crex.New("local resources are not accepted")
 )

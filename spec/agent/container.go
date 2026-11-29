@@ -44,7 +44,7 @@ type Container interface {
 	// calls. Process output is written to stdout and stderr. A non-zero exit
 	// code is a normal result, not an error. The error is reserved for a
 	// command that could not be run or waited on.
-	Exec(ctx context.Context, stdout, stderr io.Writer, command string, opts Options) (int, error)
+	Exec(ctx context.Context, stdout, stderr io.Writer, command string, opts ExecOptions) (int, error)
 
 	// Applies an uncompressed tar archive to the container's writable snapshot.
 	//
@@ -76,7 +76,7 @@ type Container interface {
 	// history entry with by as the creator. Returns a reference that can be
 	// passed to [Agent.Load], Export, Extract, Inspect, or Remove. The live
 	// container is not affected.
-	Commit(ctx context.Context, by string) (ImageRef, error)
+	Commit(ctx context.Context, by string) (ImageID, error)
 
 	// Releases the container's writable snapshot.
 	//
