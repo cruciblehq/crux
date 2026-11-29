@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/utils-go/codec"
@@ -42,14 +43,14 @@ func NewClient(registry reference.Registry, credentials Credentials, httpClient 
 	return &Client{registry: registry, credentials: credentials, httpClient: httpClient}, nil
 }
 
-// Creates a new namespace.
-func (c *Client) CreateNamespace(ctx context.Context, info NamespaceInfo) (*Namespace, error) {
+// Creates namespace.
+func (c *Client) CreateNamespace(ctx context.Context, namespace string, info NamespaceInfo) (*Namespace, error) {
 	body, err := codec.Encode(info, BodyFormat)
 	if err != nil {
 		return nil, crex.Wrap(ErrRequestEncode, err)
 	}
 
-	req, err := c.newRequest(ctx, http.MethodPost, NamespaceListPath(), bytes.NewReader(body))
+	req, err := c.newRequest(ctx, http.MethodPut, NamespacePath(namespace), nil, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -63,9 +64,9 @@ func (c *Client) CreateNamespace(ctx context.Context, info NamespaceInfo) (*Name
 	return &ns, nil
 }
 
-// Retrieves namespace metadata and resource summaries.
+// Retrieves namespace metadata.
 func (c *Client) ReadNamespace(ctx context.Context, namespace string) (*Namespace, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, NamespacePath(namespace), nil)
+	req, err := c.newRequest(ctx, http.MethodGet, NamespacePath(namespace), nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -78,18 +79,18 @@ func (c *Client) ReadNamespace(ctx context.Context, namespace string) (*Namespac
 	return &ns, nil
 }
 
-// Updates mutable namespace metadata.
-func (c *Client) UpdateNamespace(ctx context.Context, namespace string, info NamespaceInfo) (*Namespace, error) {
-	body, err := codec.Encode(info, BodyFormat)
+// Changes the description of a namespace.
+func (c *Client) UpdateNamespace(ctx context.Context, namespace string, update NamespaceUpdate) (*Namespace, error) {
+	body, err := codec.Encode(update, BodyFormat)
 	if err != nil {
 		return nil, crex.Wrap(ErrRequestEncode, err)
 	}
 
-	req, err := c.newRequest(ctx, http.MethodPut, NamespacePath(namespace), bytes.NewReader(body))
+	req, err := c.newRequest(ctx, http.MethodPatch, NamespacePath(namespace), nil, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeNamespaceInfo.With(BodyFormat))
+	req.Header.Set(httpx.HeaderContentType, MediaTypeNamespaceUpdate.With(BodyFormat))
 	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
 
 	var ns Namespace
@@ -101,16 +102,16 @@ func (c *Client) UpdateNamespace(ctx context.Context, namespace string, info Nam
 
 // Permanently deletes a namespace.
 func (c *Client) DeleteNamespace(ctx context.Context, namespace string) error {
-	req, err := c.newRequest(ctx, http.MethodDelete, NamespacePath(namespace), nil)
+	req, err := c.newRequest(ctx, http.MethodDelete, NamespacePath(namespace), nil, nil)
 	if err != nil {
 		return err
 	}
 	return c.do(req, nil)
 }
 
-// Lists all namespaces.
-func (c *Client) ListNamespaces(ctx context.Context) (*NamespaceList, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, NamespaceListPath(), nil)
+// Lists one page of namespaces.
+func (c *Client) ListNamespaces(ctx context.Context, page Page) (*NamespaceList, error) {
+	req, err := c.newRequest(ctx, http.MethodGet, NamespaceListPath(), page.query(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -123,30 +124,30 @@ func (c *Client) ListNamespaces(ctx context.Context) (*NamespaceList, error) {
 	return &list, nil
 }
 
-// Creates a new resource in the specified namespace.
-func (c *Client) CreateResource(ctx context.Context, namespace string, info ResourceInfo) (*Resource, error) {
+// Creates resource in namespace.
+func (c *Client) CreateResource(ctx context.Context, namespace, resource string, info ResourceInfo) (*Resource, error) {
 	body, err := codec.Encode(info, BodyFormat)
 	if err != nil {
 		return nil, crex.Wrap(ErrRequestEncode, err)
 	}
 
-	req, err := c.newRequest(ctx, http.MethodPost, ResourceListPath(namespace), bytes.NewReader(body))
+	req, err := c.newRequest(ctx, http.MethodPut, ResourcePath(namespace, resource), nil, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set(httpx.HeaderContentType, MediaTypeResourceInfo.With(BodyFormat))
 	req.Header.Set(httpx.HeaderAccept, MediaTypeResource.With(BodyFormat))
 
-	var resource Resource
-	if err := c.do(req, &resource); err != nil {
+	var res Resource
+	if err := c.do(req, &res); err != nil {
 		return nil, err
 	}
-	return &resource, nil
+	return &res, nil
 }
 
-// Retrieves resource metadata with version summaries.
+// Retrieves resource metadata.
 func (c *Client) ReadResource(ctx context.Context, namespace, resource string) (*Resource, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, ResourcePath(namespace, resource), nil)
+	req, err := c.newRequest(ctx, http.MethodGet, ResourcePath(namespace, resource), nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -159,18 +160,18 @@ func (c *Client) ReadResource(ctx context.Context, namespace, resource string) (
 	return &res, nil
 }
 
-// Updates mutable resource metadata.
-func (c *Client) UpdateResource(ctx context.Context, namespace, resource string, info ResourceInfo) (*Resource, error) {
-	body, err := codec.Encode(info, BodyFormat)
+// Changes the description of a resource.
+func (c *Client) UpdateResource(ctx context.Context, namespace, resource string, update ResourceUpdate) (*Resource, error) {
+	body, err := codec.Encode(update, BodyFormat)
 	if err != nil {
 		return nil, crex.Wrap(ErrRequestEncode, err)
 	}
 
-	req, err := c.newRequest(ctx, http.MethodPut, ResourcePath(namespace, resource), bytes.NewReader(body))
+	req, err := c.newRequest(ctx, http.MethodPatch, ResourcePath(namespace, resource), nil, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeResourceInfo.With(BodyFormat))
+	req.Header.Set(httpx.HeaderContentType, MediaTypeResourceUpdate.With(BodyFormat))
 	req.Header.Set(httpx.HeaderAccept, MediaTypeResource.With(BodyFormat))
 
 	var res Resource
@@ -182,16 +183,16 @@ func (c *Client) UpdateResource(ctx context.Context, namespace, resource string,
 
 // Permanently deletes a resource.
 func (c *Client) DeleteResource(ctx context.Context, namespace, resource string) error {
-	req, err := c.newRequest(ctx, http.MethodDelete, ResourcePath(namespace, resource), nil)
+	req, err := c.newRequest(ctx, http.MethodDelete, ResourcePath(namespace, resource), nil, nil)
 	if err != nil {
 		return err
 	}
 	return c.do(req, nil)
 }
 
-// Lists all resources in a namespace.
-func (c *Client) ListResources(ctx context.Context, namespace string) (*ResourceList, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, ResourceListPath(namespace), nil)
+// Lists one page of the resources in a namespace.
+func (c *Client) ListResources(ctx context.Context, namespace string, page Page) (*ResourceList, error) {
+	req, err := c.newRequest(ctx, http.MethodGet, ResourceListPath(namespace), page.query(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -204,106 +205,89 @@ func (c *Client) ListResources(ctx context.Context, namespace string) (*Resource
 	return &list, nil
 }
 
-// Creates a new version for a resource.
-func (c *Client) CreateVersion(ctx context.Context, namespace, resource string, info VersionInfo) (*Version, error) {
-	body, err := codec.Encode(info, BodyFormat)
-	if err != nil {
-		return nil, crex.Wrap(ErrRequestEncode, err)
-	}
-
-	req, err := c.newRequest(ctx, http.MethodPost, VersionListPath(namespace, resource), bytes.NewReader(body))
+// Retrieves release metadata with archive details.
+func (c *Client) ReadRelease(ctx context.Context, namespace, resource, version string) (*Release, error) {
+	req, err := c.newRequest(ctx, http.MethodGet, ReleasePath(namespace, resource, version), nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeVersionInfo.With(BodyFormat))
-	req.Header.Set(httpx.HeaderAccept, MediaTypeVersion.With(BodyFormat))
+	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
-	var version Version
-	if err := c.do(req, &version); err != nil {
+	var rel Release
+	if err := c.do(req, &rel); err != nil {
 		return nil, err
 	}
-	return &version, nil
+	return &rel, nil
 }
 
-// Retrieves version metadata with archive details.
-func (c *Client) ReadVersion(ctx context.Context, namespace, resource, version string) (*Version, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, VersionPath(namespace, resource, version), nil)
+// Makes a private release public.
+func (c *Client) MakeReleasePublic(ctx context.Context, namespace, resource, version string) (*Release, error) {
+	req, err := c.newRequest(ctx, http.MethodPut, ReleasePublicPath(namespace, resource, version), nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeVersion.With(BodyFormat))
+	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
-	var ver Version
-	if err := c.do(req, &ver); err != nil {
+	var rel Release
+	if err := c.do(req, &rel); err != nil {
 		return nil, err
 	}
-	return &ver, nil
+	return &rel, nil
 }
 
-// Updates mutable version metadata.
-func (c *Client) UpdateVersion(ctx context.Context, namespace, resource, version string, info VersionInfo) (*Version, error) {
-	body, err := codec.Encode(info, BodyFormat)
-	if err != nil {
-		return nil, crex.Wrap(ErrRequestEncode, err)
-	}
-
-	req, err := c.newRequest(ctx, http.MethodPut, VersionPath(namespace, resource, version), bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeVersionInfo.With(BodyFormat))
-	req.Header.Set(httpx.HeaderAccept, MediaTypeVersion.With(BodyFormat))
-
-	var ver Version
-	if err := c.do(req, &ver); err != nil {
-		return nil, err
-	}
-	return &ver, nil
-}
-
-// Permanently deletes a version.
-func (c *Client) DeleteVersion(ctx context.Context, namespace, resource, version string) error {
-	req, err := c.newRequest(ctx, http.MethodDelete, VersionPath(namespace, resource, version), nil)
+// Permanently deletes a release.
+func (c *Client) DeleteRelease(ctx context.Context, namespace, resource, version string) error {
+	req, err := c.newRequest(ctx, http.MethodDelete, ReleasePath(namespace, resource, version), nil, nil)
 	if err != nil {
 		return err
 	}
 	return c.do(req, nil)
 }
 
-// Lists all versions for a resource.
-func (c *Client) ListVersions(ctx context.Context, namespace, resource string) (*VersionList, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, VersionListPath(namespace, resource), nil)
+// Lists one page of the releases of a resource.
+func (c *Client) ListReleases(ctx context.Context, namespace, resource string, page Page) (*ReleaseList, error) {
+	req, err := c.newRequest(ctx, http.MethodGet, ReleaseListPath(namespace, resource), page.query(), nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeVersionList.With(BodyFormat))
+	req.Header.Set(httpx.HeaderAccept, MediaTypeReleaseList.With(BodyFormat))
 
-	var list VersionList
+	var list ReleaseList
 	if err := c.do(req, &list); err != nil {
 		return nil, err
 	}
 	return &list, nil
 }
 
-// Uploads a version archive.
-func (c *Client) UploadArchive(ctx context.Context, namespace, resource, version string, archive io.Reader) (*Version, error) {
-	req, err := c.newRequest(ctx, http.MethodPut, ArchivePath(namespace, resource, version), io.NopCloser(archive))
+// Creates the release at version from info and its archive.
+//
+// The body is multipart, with info as the message part and the archive as the
+// data part. It is streamed, so the archive is not held in memory.
+func (c *Client) CreateRelease(ctx context.Context, namespace, resource, version string, info ReleaseInfo, archive io.Reader) (*Release, error) {
+	body, pw := io.Pipe()
+	defer body.Close() // Stops the writer if the request ends before reading the body.
+	mw := httpx.NewMultipartWriter(pw, MediaTypeReleaseInfo, BodyFormat)
+	go func() {
+		pw.CloseWithError(mw.Write(info, MediaTypeArchive, archive))
+	}()
+
+	req, err := c.newRequest(ctx, http.MethodPut, ReleasePath(namespace, resource, version), nil, body)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeArchive.String())
-	req.Header.Set(httpx.HeaderAccept, MediaTypeVersion.With(BodyFormat))
+	req.Header.Set(httpx.HeaderContentType, mw.ContentType())
+	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
-	var ver Version
-	if err := c.do(req, &ver); err != nil {
+	var rel Release
+	if err := c.do(req, &rel); err != nil {
 		return nil, err
 	}
-	return &ver, nil
+	return &rel, nil
 }
 
-// Downloads a version archive.
+// Downloads the archive of a release.
 func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, ArchivePath(namespace, resource, version), nil)
+	req, err := c.newRequest(ctx, http.MethodGet, ArchivePath(namespace, resource, version), nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -330,10 +314,10 @@ func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, versi
 	return resp.Body, nil
 }
 
-// Creates an HTTP request with the given method, path, and body, and attaches
-// the registry's credential if available.
-func (c *Client) newRequest(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
-	req, err := httpx.NewRequest(ctx, method, c.registry.String(), path, nil, body)
+// Creates an HTTP request with the given method, path, query, and body, and
+// attaches the registry's credential if available. query may be nil.
+func (c *Client) newRequest(ctx context.Context, method, path string, query url.Values, body io.Reader) (*http.Request, error) {
+	req, err := httpx.NewRequest(ctx, method, c.registry.String(), path, query, body)
 	if err != nil {
 		return nil, crex.Wrap(ErrHTTPRequest, err)
 	}

@@ -15,16 +15,23 @@ const (
 	PatternNamespace     = "/namespaces/{namespace}"                                                 // One namespace.
 	PatternResourceList  = "/namespaces/{namespace}/resources"                                       // Resources of a namespace.
 	PatternResource      = "/namespaces/{namespace}/resources/{resource}"                            // One resource.
-	PatternVersionList   = "/namespaces/{namespace}/resources/{resource}/versions"                   // Versions of a resource.
-	PatternVersion       = "/namespaces/{namespace}/resources/{resource}/versions/{version}"         // One version.
-	PatternArchive       = "/namespaces/{namespace}/resources/{resource}/versions/{version}/archive" // Archive of a version.
+	PatternReleaseList   = "/namespaces/{namespace}/resources/{resource}/releases"                   // Releases of a resource.
+	PatternRelease       = "/namespaces/{namespace}/resources/{resource}/releases/{version}"         // One release.
+	PatternReleasePublic = "/namespaces/{namespace}/resources/{resource}/releases/{version}/public"  // Public state of one release.
+	PatternArchive       = "/namespaces/{namespace}/resources/{resource}/releases/{version}/archive" // Archive of a release, for download.
 )
 
 // Names of the variable segments in the path patterns.
 const (
 	ParamNamespace = "namespace" // Namespace name.
 	ParamResource  = "resource"  // Resource name.
-	ParamVersion   = "version"   // Version string.
+	ParamVersion   = "version"   // Version of a release.
+)
+
+// Names of the query parameters that select a page of a list (see [Page]).
+const (
+	ParamCursor = "cursor" // Where the page starts.
+	ParamLimit  = "limit"  // Most items in the page.
 )
 
 // Returns the path of the namespace collection.
@@ -47,17 +54,22 @@ func ResourcePath(ns, res string) string {
 	return expand(PatternResource, ns, res)
 }
 
-// Returns the path of the versions of resource res.
-func VersionListPath(ns, res string) string {
-	return expand(PatternVersionList, ns, res)
+// Returns the path of the releases of resource res.
+func ReleaseListPath(ns, res string) string {
+	return expand(PatternReleaseList, ns, res)
 }
 
-// Returns the path of version ver of resource res.
-func VersionPath(ns, res, ver string) string {
-	return expand(PatternVersion, ns, res, ver)
+// Returns the path of the release of resource res at version ver.
+func ReleasePath(ns, res, ver string) string {
+	return expand(PatternRelease, ns, res, ver)
 }
 
-// Returns the path of the archive of version ver.
+// Returns the path of the public state of the release at version ver.
+func ReleasePublicPath(ns, res, ver string) string {
+	return expand(PatternReleasePublic, ns, res, ver)
+}
+
+// Returns the path to download the archive of the release at version ver from.
 func ArchivePath(ns, res, ver string) string {
 	return expand(PatternArchive, ns, res, ver)
 }

@@ -1,93 +1,75 @@
 package registry
 
-import "github.com/cruciblehq/utils-go/crex"
+import (
+	"github.com/cruciblehq/spec/reference"
+	"github.com/cruciblehq/utils-go/crex"
+)
 
-// Mutable properties of a namespace for creation or update.
+// Properties a client sets when creating a namespace.
 //
-// Used as the request body for namespace creation and update operations. The
-// name is the unique identifier for the namespace and cannot be changed once
-// created. For update requests, Name must match the URL path parameter or
-// update context. Contains only fields the user can change; fields the server
-// manages appear only in response types. The media type is
-// [MediaTypeNamespaceInfo].
+// The name is not among them. It comes from the path the namespace is created
+// at, and cannot change. Fields the server manages appear only in response
+// types. The media type is [MediaTypeNamespaceInfo].
 type NamespaceInfo struct {
-	Name        string `codec:"name"`        // Namespace name.
 	Description string `codec:"description"` // Description.
 }
 
 // Validates the namespace info.
 //
-// The name must conform to the registry naming rules (see [ValidateName]).
+// Any description is valid, so this always returns nil. It exists so that
+// every wire type has a Validate method.
 func (info *NamespaceInfo) Validate() error {
-	if err := ValidateName(info.Name); err != nil {
-		return crex.Wrap(ErrInvalidNamespace, err)
-	}
 	return nil
 }
 
-// Lightweight namespace representation for listings.
+// Fields a client can change on an existing namespace.
 //
-// Provides namespace metadata without nested resource details. Used in list
-// responses to keep payloads compact. Includes read-only fields like creation
-// timestamps and statistics that are not present in [NamespaceInfo].
-type NamespaceSummary struct {
-	Name          string `codec:"name"`          // Namespace name.
-	Description   string `codec:"description"`   // Description.
-	ResourceCount int    `codec:"resourceCount"` // Number of resources in this namespace.
-	CreatedAt     int64  `codec:"createdAt"`     // When the namespace was created.
-	UpdatedAt     int64  `codec:"updatedAt"`     // When the namespace was last updated.
+// The media type is [MediaTypeNamespaceUpdate].
+type NamespaceUpdate struct {
+	Description string `codec:"description"` // Description.
 }
 
-// Validates the namespace summary.
-func (s *NamespaceSummary) Validate() error {
-	if err := ValidateName(s.Name); err != nil {
-		return crex.Wrap(ErrInvalidNamespace, err)
-	}
-	if err := ValidateCount(s.ResourceCount); err != nil {
-		return crex.Wrap(ErrInvalidNamespace, err)
-	}
-	if err := ValidateTimestamps(s.CreatedAt, s.UpdatedAt); err != nil {
-		return crex.Wrap(ErrInvalidNamespace, err)
-	}
+// Validates the namespace update.
+//
+// Any description is valid, so this always returns nil. It exists so that
+// every wire type has a Validate method.
+func (u *NamespaceUpdate) Validate() error {
 	return nil
 }
 
-// Complete namespace with its resource listings.
+// Namespace, which groups resources under one name.
 //
-// Groups resources under one name. The resources list
-// contains lightweight [ResourceSummary] entries without full version details.
-// For complete resource information, fetch individual resources. The media type
-// is [MediaTypeNamespace].
+// Its resources are not included. List them with [Registry.ListResources].
+// The media type is [MediaTypeNamespace].
 type Namespace struct {
-	Name        string            `codec:"name"`        // Namespace name.
-	Description string            `codec:"description"` // Description.
-	Resources   []ResourceSummary `codec:"resources"`   // List of resources (summary form).
-	CreatedAt   int64             `codec:"createdAt"`   // When the namespace was created.
-	UpdatedAt   int64             `codec:"updatedAt"`   // When the namespace was last updated.
+	Name          string `codec:"name"`           // Namespace name.
+	Description   string `codec:"description"`    // Description.
+	ResourceCount int    `codec:"resource_count"` // Number of resources in this namespace.
+	CreatedAt     int64  `codec:"created_at"`     // When the namespace was created.
+	UpdatedAt     int64  `codec:"updated_at"`     // When the namespace was last updated.
 }
 
 // Validates the namespace.
 func (ns *Namespace) Validate() error {
-	if err := ValidateName(ns.Name); err != nil {
+	if err := reference.ValidateNamespace(ns.Name); err != nil {
 		return crex.Wrap(ErrInvalidNamespace, err)
 	}
-	if err := ValidateTimestamps(ns.CreatedAt, ns.UpdatedAt); err != nil {
+	if err := validateCount(ns.ResourceCount); err != nil {
 		return crex.Wrap(ErrInvalidNamespace, err)
 	}
-	for i := range ns.Resources {
-		if err := ns.Resources[i].Validate(); err != nil {
-			return crex.Wrap(ErrInvalidNamespace, err)
-		}
+	if err := validateTimestamps(ns.CreatedAt, ns.UpdatedAt); err != nil {
+		return crex.Wrap(ErrInvalidNamespace, err)
 	}
 	return nil
 }
 
-// Collection of namespaces.
+// One page of namespaces.
 //
 // Namespaces may be empty if the registry contains no namespaces. The media
 // type is [MediaTypeNamespaceList].
 type NamespaceList struct {
-	Namespaces []NamespaceSummary `codec:"namespaces"` // List of namespaces.
+	Namespaces []Namespace `codec:"namespaces"`            // Namespaces in the page.
+	NextCursor string      `codec:"next_cursor,omitempty"` // Cursor of the next page; empty on the last page.
 }
 
 // Validates the namespace list.

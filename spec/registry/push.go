@@ -14,10 +14,11 @@ import (
 // Pushes a resource package to the source's registry.
 //
 // Resolves the resource identifier, checks that the namespace exists, creates
-// the resource and the version if needed, then uploads archive and adds it to
-// the source's local cache. Pushing a private version again replaces its
-// archive. Returns [ErrVersionPublic] if the version is public, or [ErrVersionSuperseded]
-// if a public version with the same major and minor is higher.
+// the resource if needed, then creates the release from the archive and adds
+// the archive to the source's local cache. A release holds one build, so the
+// resource must not have a release with this version yet. Returns
+// [ErrReleaseExists] if it does, or [ErrReleaseSuperseded] if a public release
+// with the same major and minor has a higher version.
 func (s Source) Push(ctx context.Context, name, resourceType, version string, archive io.ReadSeeker) error {
 	id, err := reference.ParseIdentifier(name, resourceType)
 	if err != nil {
@@ -46,11 +47,7 @@ func (s Source) Push(ctx context.Context, name, resourceType, version string, ar
 		return err
 	}
 
-	if err := ensureVersion(ctx, client, id.Namespace(), id.Name(), version); err != nil {
-		return err
-	}
-
-	return uploadPackage(ctx, client, s.cache, pushed, version, archive)
+	return createRelease(ctx, client, s.cache, pushed, version, archive)
 }
 
 // Checks that the namespace exists in the registry.
@@ -86,11 +83,7 @@ func ensureResource(ctx context.Context, client *Client, namespace, resource, re
 		return crex.Wrap(ErrRegistryOperation, err)
 	}
 
-	resInfo := ResourceInfo{
-		Name: resource,
-		Type: resourceType,
-	}
-	_, err = client.CreateResource(ctx, namespace, resInfo)
+	_, err = client.CreateResource(ctx, namespace, resource, ResourceInfo{Type: resourceType})
 	if err != nil {
 		return crex.Wrap(ErrRegistryOperation, err)
 	}
@@ -98,47 +91,27 @@ func ensureResource(ctx context.Context, client *Client, namespace, resource, re
 	return nil
 }
 
-// Ensures the version exists, creating it if necessary.
+// Creates the release of the resource that ref names from archive.
 //
-// Returns [ErrVersionSuperseded] if a public version with the same major and
-// minor is higher.
-func ensureVersion(ctx context.Context, client *Client, namespace, resource, version string) error {
-	versionInfo := VersionInfo{
-		String: version,
-	}
-
-	_, err := client.CreateVersion(ctx, namespace, resource, versionInfo)
+// Returns [ErrReleaseExists] if the resource has a release with this version,
+// and [ErrReleaseSuperseded] if a public release with the same major and minor
+// has a higher version. After the release is created, rewinds archive and adds
+// it to the local cache in cacheDir, recorded for ref.
+func createRelease(ctx context.Context, client *Client, cacheDir string, ref *reference.Reference, version string, archive io.ReadSeeker) error {
+	created, err := client.CreateRelease(ctx, ref.Namespace(), ref.Name(), version, ReleaseInfo{}, archive)
 	var regErr *Error
 	switch {
 	case err == nil:
-		return nil
-	case errors.As(err, &regErr) && regErr.Code == ErrorCodeVersionExists:
-		return nil
-	case errors.As(err, &regErr) && regErr.Code == ErrorCodeVersionSuperseded:
-		return crex.Wrap(ErrVersionSuperseded, err)
+	case errors.As(err, &regErr) && regErr.Code == ErrorCodeReleaseExists:
+		return crex.Wrap(ErrReleaseExists, err)
+	case errors.As(err, &regErr) && regErr.Code == ErrorCodeReleaseSuperseded:
+		return crex.Wrap(ErrReleaseSuperseded, err)
 	default:
 		return crex.Wrap(ErrRegistryOperation, err)
 	}
-}
 
-// Uploads the package archive to the registry.
-//
-// Uploads archive as the version of the resource that ref names. Returns
-// [ErrVersionPublic] if the version is public. After a successful upload,
-// rewinds archive and adds it to the local cache in cacheDir, recorded for
-// ref.
-func uploadPackage(ctx context.Context, client *Client, cacheDir string, ref *reference.Reference, version string, archive io.ReadSeeker) error {
-	uploaded, err := client.UploadArchive(ctx, ref.Namespace(), ref.Name(), version, archive)
-	var regErr *Error
-	if errors.As(err, &regErr) && regErr.Code == ErrorCodeVersionPublic {
-		return crex.Wrap(ErrVersionPublic, err)
-	}
-	if err != nil {
-		return crex.Wrap(ErrRegistryOperation, err)
-	}
-
-	if err := updateLocalCache(cacheDir, ref.String(), archive, uploaded.Digest); err != nil {
-		// Cache errors are just logged, since the upload succeeded.
+	if err := updateLocalCache(cacheDir, ref.String(), archive, created.Digest); err != nil {
+		// Cache errors are just logged, since the release was created.
 		slog.Error("failed to update local cache", "error", err)
 	}
 
@@ -148,9 +121,9 @@ func uploadPackage(ctx context.Context, client *Client, cacheDir string, ref *re
 // Adds the pushed package to the local cache in cacheDir.
 //
 // Reads archive from its start and stores it for the reference ref, checking
-// digest when the registry reported one. This keeps the local cache in sync
-// with the registry, so a later pull does not download it again.
-func updateLocalCache(cacheDir, ref string, archive io.ReadSeeker, digest *string) error {
+// that it has the digest the registry reported. This keeps the local cache in
+// sync with the registry, so a later pull does not download it again.
+func updateLocalCache(cacheDir, ref string, archive io.ReadSeeker, digest string) error {
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
 		return crex.Wrap(ErrFileSystemOperation, err)
 	}
@@ -161,12 +134,7 @@ func updateLocalCache(cacheDir, ref string, archive io.ReadSeeker, digest *strin
 	}
 	defer localCache.Close()
 
-	if digest != nil && *digest != "" {
-		_, err = localCache.PutWithDigest(ref, *digest, archive)
-	} else {
-		_, err = localCache.Put(ref, archive)
-	}
-	if err != nil {
+	if _, err := localCache.PutWithDigest(ref, digest, archive); err != nil {
 		return crex.Wrap(ErrCacheOperation, err)
 	}
 	return nil

@@ -5,67 +5,10 @@ import (
 	"testing"
 )
 
-func TestNamespaceInfo_Validate_Valid(t *testing.T) {
-	info := NamespaceInfo{Name: "my-namespace"}
+func TestNamespaceInfo_Validate(t *testing.T) {
+	info := NamespaceInfo{Description: "anything"}
 	if err := info.Validate(); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
-func TestNamespaceInfo_Validate_Invalid_Name(t *testing.T) {
-	info := NamespaceInfo{Name: ""}
-	err := info.Validate()
-	if !errors.Is(err, ErrInvalidNamespace) {
-		t.Errorf("expected ErrInvalidNamespace, got %v", err)
-	}
-}
-
-func TestNamespaceSummary_Validate_Valid(t *testing.T) {
-	s := NamespaceSummary{
-		Name:          "my-namespace",
-		ResourceCount: 0,
-		CreatedAt:     1,
-		UpdatedAt:     1,
-	}
-	if err := s.Validate(); err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
-func TestNamespaceSummary_Validate_Invalid_Name(t *testing.T) {
-	s := NamespaceSummary{
-		Name:      "",
-		CreatedAt: 1,
-		UpdatedAt: 1,
-	}
-	err := s.Validate()
-	if !errors.Is(err, ErrInvalidNamespace) {
-		t.Errorf("expected ErrInvalidNamespace, got %v", err)
-	}
-}
-
-func TestNamespaceSummary_Validate_Invalid_NegativeCount(t *testing.T) {
-	s := NamespaceSummary{
-		Name:          "my-namespace",
-		ResourceCount: -1,
-		CreatedAt:     1,
-		UpdatedAt:     1,
-	}
-	err := s.Validate()
-	if !errors.Is(err, ErrInvalidNamespace) {
-		t.Errorf("expected ErrInvalidNamespace, got %v", err)
-	}
-}
-
-func TestNamespaceSummary_Validate_Invalid_Timestamps(t *testing.T) {
-	s := NamespaceSummary{
-		Name:      "my-namespace",
-		CreatedAt: 0,
-		UpdatedAt: 1,
-	}
-	err := s.Validate()
-	if !errors.Is(err, ErrInvalidNamespace) {
-		t.Errorf("expected ErrInvalidNamespace, got %v", err)
+		t.Errorf("Validate() = %v, want nil", err)
 	}
 }
 
@@ -80,14 +23,12 @@ func TestNamespace_Validate_Valid(t *testing.T) {
 	}
 }
 
-func TestNamespace_Validate_Valid_WithResources(t *testing.T) {
+func TestNamespace_Validate_Valid_WithResourceCount(t *testing.T) {
 	ns := Namespace{
-		Name: "my-namespace",
-		Resources: []ResourceSummary{
-			{Name: "my-resource", Type: "widget", CreatedAt: 1, UpdatedAt: 1},
-		},
-		CreatedAt: 1,
-		UpdatedAt: 1,
+		Name:          "my-namespace",
+		ResourceCount: 3,
+		CreatedAt:     1,
+		UpdatedAt:     1,
 	}
 	if err := ns.Validate(); err != nil {
 		t.Errorf("unexpected error: %v", err)
@@ -118,14 +59,12 @@ func TestNamespace_Validate_Invalid_Timestamps(t *testing.T) {
 	}
 }
 
-func TestNamespace_Validate_Invalid_NestedResource(t *testing.T) {
+func TestNamespace_Validate_Invalid_NegativeResourceCount(t *testing.T) {
 	ns := Namespace{
-		Name: "my-namespace",
-		Resources: []ResourceSummary{
-			{Name: "", Type: "widget", CreatedAt: 1, UpdatedAt: 1},
-		},
-		CreatedAt: 1,
-		UpdatedAt: 1,
+		Name:          "my-namespace",
+		ResourceCount: -1,
+		CreatedAt:     1,
+		UpdatedAt:     1,
 	}
 	err := ns.Validate()
 	if !errors.Is(err, ErrInvalidNamespace) {
@@ -142,9 +81,10 @@ func TestNamespaceList_Validate_Valid_Empty(t *testing.T) {
 
 func TestNamespaceList_Validate_Valid_NonEmpty(t *testing.T) {
 	l := NamespaceList{
-		Namespaces: []NamespaceSummary{
+		Namespaces: []Namespace{
 			{Name: "my-namespace", CreatedAt: 1, UpdatedAt: 1},
 		},
+		NextCursor: "abc",
 	}
 	if err := l.Validate(); err != nil {
 		t.Errorf("unexpected error: %v", err)
@@ -153,7 +93,7 @@ func TestNamespaceList_Validate_Valid_NonEmpty(t *testing.T) {
 
 func TestNamespaceList_Validate_Invalid_NestedNamespace(t *testing.T) {
 	l := NamespaceList{
-		Namespaces: []NamespaceSummary{
+		Namespaces: []Namespace{
 			{Name: "", CreatedAt: 1, UpdatedAt: 1},
 		},
 	}

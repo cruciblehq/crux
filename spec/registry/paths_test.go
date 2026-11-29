@@ -15,9 +15,10 @@ func TestPaths(t *testing.T) {
 		{NamespacePath("ns"), "/namespaces/ns"},
 		{ResourceListPath("ns"), "/namespaces/ns/resources"},
 		{ResourcePath("ns", "res"), "/namespaces/ns/resources/res"},
-		{VersionListPath("ns", "res"), "/namespaces/ns/resources/res/versions"},
-		{VersionPath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/versions/1.0.0"},
-		{ArchivePath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/versions/1.0.0/archive"},
+		{ReleaseListPath("ns", "res"), "/namespaces/ns/resources/res/releases"},
+		{ReleasePath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/releases/1.0.0"},
+		{ReleasePublicPath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/releases/1.0.0/public"},
+		{ArchivePath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/releases/1.0.0/archive"},
 	}
 	for _, tt := range tests {
 		if tt.got != tt.want {

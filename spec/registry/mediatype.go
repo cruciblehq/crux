@@ -15,17 +15,21 @@ const BodyFormat = codec.JSON
 //
 // Each follows the pattern application/vnd.crucible.{name}.v0. They are used
 // in Content-Type headers for request bodies and Accept headers for response
-// format negotiation.
+// format negotiation. Info types are the bodies of PUT requests that create an
+// entity, except [MediaTypeReleaseInfo], which is the message part of a
+// multipart body. Update types are the bodies of PATCH requests.
 const (
-	MediaTypeError         mediatype.MediaType = "application/vnd.crucible.error.v0"          // Error responses with codes and messages.
-	MediaTypeNamespaceInfo mediatype.MediaType = "application/vnd.crucible.namespace-info.v0" // Namespace create/update requests.
-	MediaTypeNamespace     mediatype.MediaType = "application/vnd.crucible.namespace.v0"      // Complete namespace with resource summaries.
-	MediaTypeNamespaceList mediatype.MediaType = "application/vnd.crucible.namespace-list.v0" // Collection of namespace summaries.
-	MediaTypeResourceInfo  mediatype.MediaType = "application/vnd.crucible.resource-info.v0"  // Resource create/update requests.
-	MediaTypeResource      mediatype.MediaType = "application/vnd.crucible.resource.v0"       // Complete resource with version summaries.
-	MediaTypeResourceList  mediatype.MediaType = "application/vnd.crucible.resource-list.v0"  // Collection of resource summaries.
-	MediaTypeVersionInfo   mediatype.MediaType = "application/vnd.crucible.version-info.v0"   // Version create/update requests.
-	MediaTypeVersion       mediatype.MediaType = "application/vnd.crucible.version.v0"        // Complete version with archive details.
-	MediaTypeVersionList   mediatype.MediaType = "application/vnd.crucible.version-list.v0"   // Collection of version summaries.
-	MediaTypeArchive       mediatype.MediaType = "application/vnd.crucible.archive.v0"        // Binary archive data (tar.zst format).
+	MediaTypeError           mediatype.MediaType = "application/vnd.crucible.error.v0"            // Error responses with codes and messages.
+	MediaTypeNamespaceInfo   mediatype.MediaType = "application/vnd.crucible.namespace-info.v0"   // Body that creates a namespace.
+	MediaTypeNamespaceUpdate mediatype.MediaType = "application/vnd.crucible.namespace-update.v0" // Body that changes a namespace.
+	MediaTypeNamespace       mediatype.MediaType = "application/vnd.crucible.namespace.v0"        // Namespace with its resource count.
+	MediaTypeNamespaceList   mediatype.MediaType = "application/vnd.crucible.namespace-list.v0"   // One page of namespaces.
+	MediaTypeResourceInfo    mediatype.MediaType = "application/vnd.crucible.resource-info.v0"    // Body that creates a resource.
+	MediaTypeResourceUpdate  mediatype.MediaType = "application/vnd.crucible.resource-update.v0"  // Body that changes a resource.
+	MediaTypeResource        mediatype.MediaType = "application/vnd.crucible.resource.v0"         // Resource with its release count and latest version.
+	MediaTypeResourceList    mediatype.MediaType = "application/vnd.crucible.resource-list.v0"    // One page of resources.
+	MediaTypeReleaseInfo     mediatype.MediaType = "application/vnd.crucible.release-info.v0"     // [ReleaseInfo], the message part of a release create request.
+	MediaTypeRelease         mediatype.MediaType = "application/vnd.crucible.release.v0"          // Release with archive details.
+	MediaTypeReleaseList     mediatype.MediaType = "application/vnd.crucible.release-list.v0"     // One page of releases.
+	MediaTypeArchive         mediatype.MediaType = "application/vnd.crucible.archive.v0"          // Archive (tar.zst), the data part of a release create request, and what a download returns.
 )

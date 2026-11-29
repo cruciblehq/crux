@@ -45,12 +45,10 @@ func TestError_Validate_AllCodes(t *testing.T) {
 		ErrorCodeNamespaceExists,
 		ErrorCodeNamespaceNotEmpty,
 		ErrorCodeResourceExists,
-		ErrorCodeResourceHasPublished,
-		ErrorCodeVersionExists,
-		ErrorCodeVersionPublic,
-		ErrorCodeVersionSuperseded,
-		ErrorCodeVersionPublished,
-		ErrorCodePreconditionFailed,
+		ErrorCodeResourceNotEmpty,
+		ErrorCodeReleaseExists,
+		ErrorCodeReleasePublic,
+		ErrorCodeReleaseSuperseded,
 		ErrorCodeInternalError,
 	}
 	for _, code := range codes {

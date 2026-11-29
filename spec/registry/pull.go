@@ -25,14 +25,15 @@ type PullResult struct {
 
 // Pulls the archive ref names into c and extracts it.
 //
-// For a resource in a registry, client must not be nil. The version is
+// For a resource in a registry, client must not be nil. The release is
 // resolved through the registry, applying the version constraint in ref.
-// The archive with that version's digest is used from c when present, and
+// When ref is frozen, the release must hold the build with ref's digest. The
+// archive with that release's digest is used from c when present, and
 // is downloaded and stored otherwise. For a local package archive, client
 // is not used and may be nil. When ref is frozen and c holds its digest,
 // the cached archive is used. Otherwise the file is copied into c. A frozen
-// ref whose file has another digest is refused with an error wrapping
-// [cache.ErrDigestMismatch].
+// ref whose release or file has another digest is refused with an error
+// wrapping [cache.ErrDigestMismatch].
 func Pull(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	var result *PullResult
 	var err error
@@ -61,25 +62,25 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 			Err()
 	}
 
-	ver, err := ResolveVersion(ctx, client, ref)
+	rel, err := ResolveRelease(ctx, client, ref)
 	if err != nil {
-		return nil, crex.Wrap(ErrResolveVersion, err)
+		return nil, crex.Wrap(ErrResolveRelease, err)
 	}
-	if ver.Digest == nil || *ver.Digest == "" {
-		return nil, ErrNoArchive
-	}
-	digest, err := reference.ParseDigest(*ver.Digest)
+	digest, err := reference.ParseDigest(rel.Digest)
 	if err != nil {
 		return nil, crex.Wrap(ErrDigestInvalid, err)
 	}
-	frozen, err := reference.New(&ref.Identifier, ver.String, digest)
+	if ref.IsFrozen() && !ref.Digest().Equal(digest) {
+		return nil, crex.Newf(cache.ErrDigestMismatch, "%q names the build with digest %q, but the release with version %s in the registry holds the build with digest %q", ref, ref.Digest(), rel.Version, digest)
+	}
+	frozen, err := reference.New(&ref.Identifier, rel.Version, digest)
 	if err != nil {
 		return nil, err
 	}
 
 	entry, err := c.Get(digest.String())
 	if errors.Is(err, cache.ErrNotFound) {
-		body, err := client.DownloadArchive(ctx, ref.Namespace(), ref.Name(), ver.String)
+		body, err := client.DownloadArchive(ctx, ref.Namespace(), ref.Name(), rel.Version)
 		if err != nil {
 			return nil, crex.Wrap(ErrDownload, err)
 		}
@@ -94,7 +95,7 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 
 	return &PullResult{
 		Reference: frozen.String(),
-		Version:   ver.String,
+		Version:   rel.Version,
 		Digest:    entry.Digest,
 		Size:      entry.Size,
 	}, nil

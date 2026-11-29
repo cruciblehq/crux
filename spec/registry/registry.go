@@ -7,135 +7,142 @@ import (
 
 // Interface for artifact registry operations.
 //
-// Provides hierarchical storage and retrieval of versioned artifacts organized
-// into namespaces and resources. Supports private (changeable) and public
-// (final) versions, and compressed archive distribution. Every operation takes
-// a context for cancellation and timeouts.
+// Provides hierarchical retrieval of artifact releases organized into
+// namespaces and resources, and compressed archive distribution. Releases
+// are private until made public. A private release can be deleted or made
+// public. A public release is final. Every operation takes a context for
+// cancellation and timeouts. Lists come one [Page] at a time, with order.
+// A list response holds a cursor for the next page, which is empty on the
+// last page. A page that is not valid fails with [ErrorCodeBadRequest], and
+// so does a cursor that the registry did not issue.
 type Registry interface {
 
-	// Creates a new namespace.
+	// Creates namespace.
 	//
-	// Namespace names may include lowercase letters (a–z), digits (0–9), and
-	// hyphens (-), must start and end with an alphanumeric character, and must
-	// not exceed 63 characters. The Description field is optional and may be
-	// empty. If a namespace with the given name already exists, the registry
-	// returns an error. The response includes the created namespace's metadata
-	// with an empty resources list.
-	CreateNamespace(ctx context.Context, info NamespaceInfo) (*Namespace, error)
+	// The name must be a valid namespace ([reference.ValidateNamespace]). The
+	// description may be empty. Fails with [ErrorCodeNamespaceExists] if the
+	// namespace exists. Returns the created namespace with no resources.
+	CreateNamespace(ctx context.Context, namespace string, info NamespaceInfo) (*Namespace, error)
 
-	// Retrieves namespace metadata and resource summaries.
+	// Retrieves namespace metadata.
 	//
-	// Returns namespace information along with lightweight summaries of all
-	// contained resources. Summaries include basic metadata (such as latest
-	// versions) but exclude full version histories. If the namespace does not
-	// exist, an error is returned.
+	// Returns the namespace with its resource count, but not its resources.
+	// List them with ListResources. Fails with [ErrorCodeNotFound] if the
+	// namespace does not exist.
 	ReadNamespace(ctx context.Context, namespace string) (*Namespace, error)
 
-	// Updates mutable namespace metadata.
+	// Changes the description of a namespace.
 	//
-	// Immutable identifiers cannot be changed. Updating metadata does not affect
-	// contained resources or their timestamps. If the namespace does not exist,
-	// the operation fails.
-	UpdateNamespace(ctx context.Context, namespace string, info NamespaceInfo) (*Namespace, error)
+	// The name cannot change. The update sets the namespace's UpdatedAt but does
+	// not touch its resources or their timestamps. The response is the updated
+	// namespace. If the namespace does not exist, the operation fails with
+	// [ErrorCodeNotFound].
+	UpdateNamespace(ctx context.Context, namespace string, update NamespaceUpdate) (*Namespace, error)
 
 	// Permanently deletes a namespace.
 	//
-	// Namespaces cannot be deleted if they contain any resources. The operation
-	// is idempotent, returning success if the namespace does not exist.
+	// A namespace that has resources cannot be deleted and fails with
+	// [ErrorCodeNamespaceNotEmpty]. Fails with [ErrorCodeNotFound] if the
+	// namespace does not exist.
 	DeleteNamespace(ctx context.Context, namespace string) error
 
-	// Lists all namespaces.
+	// Lists one page of namespaces.
 	//
-	// Returns a list of all existing namespaces and an empty list if none
-	// exist. The list order is up to the implementation.
-	ListNamespaces(ctx context.Context) (*NamespaceList, error)
+	// Namespaces are ordered by name. The list is empty if none exist. Fails
+	// with [ErrorCodeBadRequest] if the page is not valid or its cursor was
+	// not issued by the registry.
+	ListNamespaces(ctx context.Context, page Page) (*NamespaceList, error)
 
-	// Creates a new resource.
+	// Creates resource in namespace.
 	//
-	// Resource names follow the same constraints as namespace names. If a
-	// resource with the given name already exists in the namespace, an error
-	// is returned. The response includes the created resource's metadata with
-	// an empty version list.
-	CreateResource(ctx context.Context, namespace string, info ResourceInfo) (*Resource, error)
+	// The name must be a valid resource name ([reference.ValidateName]). Fails
+	// with [ErrorCodeResourceExists] if the resource exists, and with
+	// [ErrorCodeNotFound] if the namespace does not exist. Returns the created
+	// resource with no releases.
+	CreateResource(ctx context.Context, namespace, resource string, info ResourceInfo) (*Resource, error)
 
-	// Retrieves resource metadata with version summaries.
+	// Retrieves resource metadata.
 	//
-	// Returns resource information along with lightweight summaries of all
-	// versions. Summaries exclude full archive details. If the
-	// namespace or resource does not exist, an error is returned.
+	// Returns the resource with its release count and the version of its
+	// highest public release, but not its releases. List them with
+	// ListReleases. Fails with [ErrorCodeNotFound] if the namespace or resource
+	// does not exist.
 	ReadResource(ctx context.Context, namespace, resource string) (*Resource, error)
 
-	// Updates mutable resource metadata.
+	// Changes the description of a resource.
 	//
-	// Immutable identifiers cannot be changed. If the namespace or resource does
-	// not exist, the operation fails.
-	UpdateResource(ctx context.Context, namespace, resource string, info ResourceInfo) (*Resource, error)
+	// The name and type cannot change. The update sets the resource's UpdatedAt
+	// but does not touch its releases. The response is the updated resource.
+	// If the namespace or resource does not exist, the operation fails with
+	// [ErrorCodeNotFound].
+	UpdateResource(ctx context.Context, namespace, resource string, update ResourceUpdate) (*Resource, error)
 
 	// Permanently deletes a resource.
 	//
-	// Resources cannot be deleted if they contain any published versions. The
-	// operation is idempotent, returning success if the resource does not exist.
+	// A resource that has releases cannot be deleted and fails with
+	// [ErrorCodeResourceNotEmpty]. Fails with [ErrorCodeNotFound] if the
+	// namespace or resource does not exist.
 	DeleteResource(ctx context.Context, namespace, resource string) error
 
-	// Lists all resources in a namespace.
+	// Lists one page of the resources in a namespace.
 	//
-	// Returns a list of resource summaries including statistics and latest
-	// versions. The order is up to the implementation, and the list is empty
-	// if the namespace contains no resources. If the namespace does not exist,
-	// an error is returned.
-	ListResources(ctx context.Context, namespace string) (*ResourceList, error)
+	// Resources are ordered by name. The list is empty if the namespace has no
+	// resources. Fails with [ErrorCodeNotFound] if the namespace does not
+	// exist, and with [ErrorCodeBadRequest] if the page is not valid or its
+	// cursor was not issued by the registry.
+	ListResources(ctx context.Context, namespace string, page Page) (*ResourceList, error)
 
-	// Creates a new version.
+	// Retrieves release metadata with archive details.
 	//
-	// If a version with the given string already exists, an error is returned.
-	// The response includes the created version's metadata. Archive fields
-	// remain null until an archive is uploaded. Versions are created private.
-	// If a public version with the same major and minor is higher, the
-	// operation fails with [ErrorCodeVersionSuperseded].
-	CreateVersion(ctx context.Context, namespace, resource string, info VersionInfo) (*Version, error)
+	// Returns the complete release including archive size and digest. Fails
+	// with [ErrorCodeNotFound] if the namespace, resource, or release does not
+	// exist.
+	ReadRelease(ctx context.Context, namespace, resource, version string) (*Release, error)
 
-	// Retrieves version metadata with archive details.
+	// Makes a private release public.
 	//
-	// Returns complete version information including archive URL, size, and
-	// digest. If the namespace, resource, or version does not exist, an error
-	// is returned.
-	ReadVersion(ctx context.Context, namespace, resource, version string) (*Version, error)
+	// This cannot be undone. A public release is final and cannot be deleted.
+	// Fails with [ErrorCodeReleasePublic] if the release is already public,
+	// [ErrorCodeBadRequest] for a prerelease version,
+	// [ErrorCodeReleaseSuperseded] if a public release with the same major and
+	// minor has a higher version, and [ErrorCodeNotFound] if the release does
+	// not exist. Returns the release.
+	MakeReleasePublic(ctx context.Context, namespace, resource, version string) (*Release, error)
 
-	// Updates a version.
+	// Permanently deletes a release.
 	//
-	// Only private versions can be updated; a public version fails with
-	// [ErrorCodeVersionPublic]. Setting Public makes the version public, which
-	// requires an uploaded archive, a version that is not a prerelease, and no
-	// higher public version with the same major and minor
-	// ([ErrorCodeVersionSuperseded]).
-	UpdateVersion(ctx context.Context, namespace, resource, version string, info VersionInfo) (*Version, error)
+	// A public release cannot be deleted and fails with [ErrorCodeReleasePublic].
+	// Fails with [ErrorCodeNotFound] if the namespace, resource, or release
+	// does not exist.
+	DeleteRelease(ctx context.Context, namespace, resource, version string) error
 
-	// Permanently deletes a version.
+	// Lists one page of the releases of a resource.
 	//
-	// A public version cannot be deleted and fails with [ErrorCodeVersionPublic].
-	// The operation is idempotent.
-	DeleteVersion(ctx context.Context, namespace, resource, version string) error
+	// Releases are ordered by creation time, then by version. The list is
+	// empty if the resource has no releases. Fails with [ErrorCodeNotFound]
+	// if the namespace or resource does not exist, and with
+	// [ErrorCodeBadRequest] if the page is not valid or its cursor was not
+	// issued by the registry.
+	ListReleases(ctx context.Context, namespace, resource string, page Page) (*ReleaseList, error)
 
-	// Lists all versions for a resource.
+	// Creates the release at version from info and its archive.
 	//
-	// Returns a list of version summaries including timestamps. The list is
-	// empty if the resource has no versions. If the namespace or resource does
-	// not exist, an error is returned.
-	ListVersions(ctx context.Context, namespace, resource string) (*VersionList, error)
+	// Over HTTP, the request body has two parts: info as the message, then
+	// the archive as data. The release is created private, with the archive
+	// as its one build. A release never exists without its archive. Fails
+	// with [ErrorCodeReleaseExists] if the resource has a release with this
+	// version, even when the archive is the same, with
+	// [ErrorCodeReleaseSuperseded] if a public release with the same major and
+	// minor has a higher version, and with [ErrorCodeNotFound] if the
+	// namespace or resource does not exist. When creation fails, nothing is
+	// recorded. The digest is the SHA-256 of the archive data. Returns the
+	// created release.
+	CreateRelease(ctx context.Context, namespace, resource, version string, info ReleaseInfo, archive io.Reader) (*Release, error)
 
-	// Uploads a version archive.
-	//
-	// Uploads the archive data for a version. A private version's archive can
-	// be replaced by uploading again; a public version fails with
-	// [ErrorCodeVersionPublic]. The digest is calculated from the archive data
-	// using SHA-256 for integrity verification. Returns the updated version
-	// with populated archive metadata.
-	UploadArchive(ctx context.Context, namespace, resource, version string, archive io.Reader) (*Version, error)
-
-	// Downloads a version archive.
+	// Downloads the archive of a release.
 	//
 	// Returns a reader for the archive data. The caller is responsible for
-	// closing the reader. If the namespace, resource, or version does not
-	// exist, or if the version has no uploaded archive, an error is returned.
+	// closing the reader. Fails with [ErrorCodeNotFound] if the namespace,
+	// resource, or release does not exist.
 	DownloadArchive(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error)
 }

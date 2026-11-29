@@ -1,115 +1,91 @@
 package registry
 
-import "github.com/cruciblehq/utils-go/crex"
+import (
+	"github.com/cruciblehq/spec/reference"
+	"github.com/cruciblehq/utils-go/crex"
+)
 
-// Mutable properties of a resource for creation or update.
+// Properties a client sets when creating a resource.
 //
-// Used as the request body for resource creation and update operations. For
-// update requests, the name field must match the URL path parameter or update
-// context. Contains only fields the user can change. The media type is
+// The name is not among them. It comes from the path the resource is created
+// at. Neither the name nor the type can change once created. The media type is
 // [MediaTypeResourceInfo].
 type ResourceInfo struct {
-	Name        string `codec:"name"`        // Resource name.
 	Type        string `codec:"type"`        // Resource type (e.g., "widget", "service").
 	Description string `codec:"description"` // Description.
 }
 
 // Validates the resource info.
 //
-// The name must conform to the registry naming rules (see [ValidateName])
-// and the type must not be empty.
+// The type must contain only lowercase letters ([reference.ValidateType]).
 func (info *ResourceInfo) Validate() error {
-	if err := ValidateName(info.Name); err != nil {
-		return crex.Wrap(ErrInvalidResource, err)
-	}
-	if err := ValidateResourceType(info.Type); err != nil {
+	if err := reference.ValidateType(info.Type); err != nil {
 		return crex.Wrap(ErrInvalidResource, err)
 	}
 	return nil
 }
 
-// Lightweight resource representation for listings.
+// Fields a client can change on an existing resource.
 //
-// Provides resource metadata without nested version details. Used in namespace
-// listings and resource lists to keep payloads compact. Includes read-only
-// fields like timestamps, statistics, and latest version information to help
-// with navigation decisions.
-type ResourceSummary struct {
-	Name          string  `codec:"name"`          // Resource name.
-	Type          string  `codec:"type"`          // Resource type (e.g., "widget", "service").
-	Description   string  `codec:"description"`   // Description.
-	LatestVersion *string `codec:"latestVersion"` // Most recent version string (null if no versions).
-	VersionCount  int     `codec:"versionCount"`  // Number of versions for this resource.
-	CreatedAt     int64   `codec:"createdAt"`     // When the resource was created.
-	UpdatedAt     int64   `codec:"updatedAt"`     // When the resource was last updated.
+// The media type is [MediaTypeResourceUpdate].
+type ResourceUpdate struct {
+	Description string `codec:"description"` // Description.
 }
 
-// Validates the resource summary.
-func (s *ResourceSummary) Validate() error {
-	if err := ValidateName(s.Name); err != nil {
-		return crex.Wrap(ErrInvalidResource, err)
-	}
-	if err := ValidateResourceType(s.Type); err != nil {
-		return crex.Wrap(ErrInvalidResource, err)
-	}
-	if s.LatestVersion != nil {
-		if err := ValidateVersionString(*s.LatestVersion); err != nil {
-			return crex.Wrap(ErrInvalidResource, err)
-		}
-	}
-	if err := ValidateCount(s.VersionCount); err != nil {
-		return crex.Wrap(ErrInvalidResource, err)
-	}
-	if err := ValidateTimestamps(s.CreatedAt, s.UpdatedAt); err != nil {
-		return crex.Wrap(ErrInvalidResource, err)
-	}
+// Validates the resource update.
+//
+// Any description is valid, so this always returns nil. It exists so that
+// every wire type has a Validate method.
+func (u *ResourceUpdate) Validate() error {
 	return nil
 }
 
-// Complete resource with all its versions.
+// Groups the releases of one artifact.
 //
-// Provides comprehensive resource information including metadata and versions.
-// The versions list contains lightweight summary entries without full archive
-// details. For complete version information, fetch version
-// details. Includes scoping information to identify the resource's location. The
+// Its releases are not included. List them with [Registry.ListReleases]. The
 // media type is [MediaTypeResource].
 type Resource struct {
-	Namespace   string           `codec:"namespace"`   // Namespace this resource belongs to.
-	Name        string           `codec:"name"`        // Resource name.
-	Type        string           `codec:"type"`        // Resource type (e.g., "widget", "service").
-	Description string           `codec:"description"` // Description.
-	Versions    []VersionSummary `codec:"versions"`    // List of versions (summary form).
-	CreatedAt   int64            `codec:"createdAt"`   // When the resource was created.
-	UpdatedAt   int64            `codec:"updatedAt"`   // When the resource was last updated.
+	Namespace     string  `codec:"namespace"`      // Namespace this resource belongs to.
+	Name          string  `codec:"name"`           // Resource name.
+	Type          string  `codec:"type"`           // Resource type (e.g., "widget", "service").
+	Description   string  `codec:"description"`    // Description.
+	LatestVersion *string `codec:"latest_version"` // Version of the highest public release, by semantic version order; null when the resource has no public release.
+	ReleaseCount  int     `codec:"release_count"`  // Number of releases for this resource.
+	CreatedAt     int64   `codec:"created_at"`     // When the resource was created.
+	UpdatedAt     int64   `codec:"updated_at"`     // When the resource was last updated.
 }
 
 // Validates the resource.
 func (r *Resource) Validate() error {
-	if err := ValidateName(r.Namespace); err != nil {
+	if err := reference.ValidateNamespace(r.Namespace); err != nil {
 		return crex.Wrap(ErrInvalidResource, err)
 	}
-	if err := ValidateName(r.Name); err != nil {
+	if err := reference.ValidateName(r.Name); err != nil {
 		return crex.Wrap(ErrInvalidResource, err)
 	}
-	if err := ValidateResourceType(r.Type); err != nil {
+	if err := reference.ValidateType(r.Type); err != nil {
 		return crex.Wrap(ErrInvalidResource, err)
 	}
-	if err := ValidateTimestamps(r.CreatedAt, r.UpdatedAt); err != nil {
-		return crex.Wrap(ErrInvalidResource, err)
-	}
-	for i := range r.Versions {
-		if err := r.Versions[i].Validate(); err != nil {
+	if r.LatestVersion != nil {
+		if err := validateVersionString(*r.LatestVersion); err != nil {
 			return crex.Wrap(ErrInvalidResource, err)
 		}
+	}
+	if err := validateCount(r.ReleaseCount); err != nil {
+		return crex.Wrap(ErrInvalidResource, err)
+	}
+	if err := validateTimestamps(r.CreatedAt, r.UpdatedAt); err != nil {
+		return crex.Wrap(ErrInvalidResource, err)
 	}
 	return nil
 }
 
-// Collection of resources.
+// One page of resources.
 //
 // The media type is [MediaTypeResourceList].
 type ResourceList struct {
-	Resources []ResourceSummary `codec:"resources"` // List of resources.
+	Resources  []Resource `codec:"resources"`             // Resources in the page.
+	NextCursor string     `codec:"next_cursor,omitempty"` // Cursor of the next page; empty on the last page.
 }
 
 // Validates the resource list.
