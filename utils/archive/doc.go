@@ -17,6 +17,9 @@
 // links, and reject any entry that would land outside the destination with
 // [ErrInvalidPath].
 //
+// [ReadFile] returns the contents of one regular file in an archive without
+// extracting the rest, up to a size limit.
+//
 // [Rebase] copies an uncompressed tar stream while moving its entries to
 // another directory, which is useful to place an archive at a different path
 // before applying it.
