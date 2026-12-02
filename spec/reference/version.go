@@ -35,7 +35,8 @@ const versionComponents = 3
 //
 // Versions must include major, minor, and patch components with optional "v"
 // or "V" prefix. Prereleases must follow the format "identifier.number"
-// (e.g., "alpha.1", "beta.2", "rc.3").
+// (e.g., "alpha.1", "beta.2", "rc.3"). Surrounding spaces are ignored. Build
+// metadata after "+" is kept in Build. Use [Version.String] for the identity.
 func ParseVersion(version string) (*Version, error) {
 	s := strings.TrimSpace(version)
 	s = strings.TrimPrefix(s, "v")
@@ -106,7 +107,13 @@ func (v *Version) Validate() error {
 	return nil
 }
 
-// Returns the canonical string representation (e.g., "1.2.3-alpha.1+001").
+// Returns the canonical form, which is the version's identity.
+//
+// The form is "MAJOR.MINOR.PATCH[-PRERELEASE]", such as "1.2.3" or
+// "1.2.3-alpha.1", with no "v" prefix and no spaces. Build metadata is kept
+// in Build but is not part of the identity, so versions that differ only in
+// build metadata are the same version. Programs that key on a version use
+// this form, never the text it was parsed from.
 func (v *Version) String() string {
 	var sb strings.Builder
 	sb.WriteString(strconv.Itoa(v.Major))
@@ -117,10 +124,6 @@ func (v *Version) String() string {
 	if v.Prerelease != "" {
 		sb.WriteString("-")
 		sb.WriteString(v.Prerelease)
-	}
-	if v.Build != "" {
-		sb.WriteString("+")
-		sb.WriteString(v.Build)
 	}
 	return sb.String()
 }
@@ -142,7 +145,8 @@ func (v *Version) IsPrerelease() bool {
 // A stable version is always greater than a prerelease of the same
 // major.minor.patch (e.g., "1.0.0" > "1.0.0-alpha.1").
 //
-// Build metadata is ignored for comparison purposes.
+// Build metadata is ignored, so versions that differ only in build metadata
+// compare equal.
 func (v *Version) Compare(other *Version) (int, bool) {
 	if c := compareInt(v.Major, other.Major); c != 0 {
 		return c, true

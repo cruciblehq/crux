@@ -351,15 +351,22 @@ func TestVersion_String_WithPrerelease(t *testing.T) {
 
 func TestVersion_String_WithBuild(t *testing.T) {
 	v := &Version{Major: 1, Minor: 2, Patch: 3, Build: "001"}
-	if v.String() != "1.2.3+001" {
-		t.Errorf("String() = %q, want %q", v.String(), "1.2.3+001")
+	if v.String() != "1.2.3" {
+		t.Errorf("String() = %q, want %q", v.String(), "1.2.3")
 	}
 }
 
 func TestVersion_String_WithPrereleaseAndBuild(t *testing.T) {
 	v := &Version{Major: 1, Minor: 2, Patch: 3, Prerelease: "alpha.1", Build: "001"}
-	if v.String() != "1.2.3-alpha.1+001" {
-		t.Errorf("String() = %q, want %q", v.String(), "1.2.3-alpha.1+001")
+	if v.String() != "1.2.3-alpha.1" {
+		t.Errorf("String() = %q, want %q", v.String(), "1.2.3-alpha.1")
+	}
+}
+
+func TestVersion_String_Parsed(t *testing.T) {
+	v := mustParseVersion(t, " v1.2.3-rc.1+build.7 ")
+	if v.String() != "1.2.3-rc.1" {
+		t.Errorf("String() = %q, want %q", v.String(), "1.2.3-rc.1")
 	}
 }
 
@@ -466,6 +473,18 @@ func TestVersion_Compare_PatchGreater(t *testing.T) {
 func TestVersion_Compare_Equal(t *testing.T) {
 	a := mustParseVersion(t, "1.2.3")
 	b := mustParseVersion(t, "1.2.3")
+	cmp, valid := a.Compare(b)
+	if !valid {
+		t.Error("expected valid comparison")
+	}
+	if cmp != 0 {
+		t.Errorf("Compare() = %d, want 0", cmp)
+	}
+}
+
+func TestVersion_Compare_IgnoresBuild(t *testing.T) {
+	a := mustParseVersion(t, "1.2.3-rc.1+build.1")
+	b := mustParseVersion(t, "1.2.3-rc.1+build.2")
 	cmp, valid := a.Compare(b)
 	if !valid {
 		t.Error("expected valid comparison")
