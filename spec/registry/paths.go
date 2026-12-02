@@ -1,9 +1,6 @@
 package registry
 
-import (
-	"net/url"
-	"strings"
-)
+import "github.com/cruciblehq/utils-go/httpx"
 
 // URL path patterns of the registry API.
 //
@@ -41,50 +38,35 @@ func NamespaceListPath() string {
 
 // Returns the path of namespace ns.
 func NamespacePath(ns string) string {
-	return expand(PatternNamespace, ns)
+	return httpx.ExpandPath(PatternNamespace, ns)
 }
 
 // Returns the path of the resources in namespace ns.
 func ResourceListPath(ns string) string {
-	return expand(PatternResourceList, ns)
+	return httpx.ExpandPath(PatternResourceList, ns)
 }
 
 // Returns the path of resource res in namespace ns.
 func ResourcePath(ns, res string) string {
-	return expand(PatternResource, ns, res)
+	return httpx.ExpandPath(PatternResource, ns, res)
 }
 
 // Returns the path of the releases of resource res.
 func ReleaseListPath(ns, res string) string {
-	return expand(PatternReleaseList, ns, res)
+	return httpx.ExpandPath(PatternReleaseList, ns, res)
 }
 
 // Returns the path of the release of resource res at version ver.
 func ReleasePath(ns, res, ver string) string {
-	return expand(PatternRelease, ns, res, ver)
+	return httpx.ExpandPath(PatternRelease, ns, res, ver)
 }
 
 // Returns the path of the public state of the release at version ver.
 func ReleasePublicPath(ns, res, ver string) string {
-	return expand(PatternReleasePublic, ns, res, ver)
+	return httpx.ExpandPath(PatternReleasePublic, ns, res, ver)
 }
 
 // Returns the path to download the archive of the release at version ver from.
 func ArchivePath(ns, res, ver string) string {
-	return expand(PatternArchive, ns, res, ver)
-}
-
-// Replaces the variable segments of pattern with values, in order.
-//
-// Each value is escaped as a single path segment.
-func expand(pattern string, values ...string) string {
-	segments := strings.Split(pattern, "/")
-	next := 0
-	for i, s := range segments {
-		if strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
-			segments[i] = url.PathEscape(values[next])
-			next++
-		}
-	}
-	return strings.Join(segments, "/")
+	return httpx.ExpandPath(PatternArchive, ns, res, ver)
 }
