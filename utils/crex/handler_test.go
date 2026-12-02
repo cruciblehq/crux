@@ -11,14 +11,14 @@ import (
 )
 
 func TestNewHandler(t *testing.T) {
-	h := NewHandler()
+	h := NewHandler(nil)
 
 	if h == nil {
 		t.Fatal("NewHandler() returned nil")
 	}
 
-	if h.Level() != slog.LevelInfo {
-		t.Errorf("Level() = %v, want %v", h.Level(), slog.LevelInfo)
+	if !h.Enabled(context.Background(), slog.LevelInfo) || h.Enabled(context.Background(), slog.LevelDebug) {
+		t.Error("NewHandler(nil) level is not info")
 	}
 
 	// Verify default stream is os.Stderr (can't test exact value but can verify it's not nil)
@@ -27,36 +27,30 @@ func TestNewHandler(t *testing.T) {
 	}
 }
 
-func TestNewHandlerWithLevel(t *testing.T) {
-	level := slog.LevelWarn
-	h := NewHandlerWithLevel(level)
+func TestNewHandler_Level(t *testing.T) {
+	h := NewHandler(slog.LevelWarn)
 
-	if h == nil {
-		t.Fatal("NewHandlerWithLevel() returned nil")
+	if h.Enabled(context.Background(), slog.LevelInfo) {
+		t.Error("Enabled(info) = true, want false at warn")
 	}
-
-	if h.Level() != level {
-		t.Errorf("Level() = %v, want %v", h.Level(), level)
+	if !h.Enabled(context.Background(), slog.LevelWarn) {
+		t.Error("Enabled(warn) = false, want true at warn")
 	}
 }
 
-func TestHandler_SetLevel(t *testing.T) {
-	h := NewHandler()
-	newLevel := slog.LevelDebug
+func TestNewHandler_LevelVar(t *testing.T) {
+	var level slog.LevelVar
+	h := NewHandler(&level)
 
-	result := h.SetLevel(newLevel)
+	level.Set(slog.LevelDebug)
 
-	if result != h {
-		t.Error("SetLevel() did not return the handler for chaining")
-	}
-
-	if h.Level() != newLevel {
-		t.Errorf("Level() = %v, want %v", h.Level(), newLevel)
+	if !h.Enabled(context.Background(), slog.LevelDebug) {
+		t.Error("Enabled(debug) = false, want true after the level var changed")
 	}
 }
 
 func TestHandler_SetStream(t *testing.T) {
-	h := NewHandler()
+	h := NewHandler(nil)
 	var buf bytes.Buffer
 
 	result := h.SetStream(&buf)
@@ -71,7 +65,7 @@ func TestHandler_SetStream(t *testing.T) {
 }
 
 func TestHandler_SetFormatter(t *testing.T) {
-	h := NewHandler()
+	h := NewHandler(nil)
 	formatter := NewPrettyFormatter(false)
 
 	result := h.SetFormatter(formatter)
@@ -102,7 +96,7 @@ func TestHandler_Enabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := NewHandlerWithLevel(tt.handlerLevel)
+			h := NewHandler(tt.handlerLevel)
 
 			got := h.Enabled(context.Background(), tt.recordLevel)
 			if got != tt.want {
@@ -114,7 +108,7 @@ func TestHandler_Enabled(t *testing.T) {
 
 func TestHandler_Handle(t *testing.T) {
 	var buf bytes.Buffer
-	h := NewHandler().
+	h := NewHandler(nil).
 		SetStream(&buf).
 		SetFormatter(NewPrettyFormatter(false))
 
@@ -136,7 +130,7 @@ func TestHandler_Handle(t *testing.T) {
 
 func TestHandler_HandleBuffering(t *testing.T) {
 	var buf bytes.Buffer
-	h := NewHandler().SetStream(&buf)
+	h := NewHandler(nil).SetStream(&buf)
 	// No formatter set - should buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "test message", 0)
@@ -171,7 +165,7 @@ func TestHandler_HandleBuffering(t *testing.T) {
 
 func TestHandler_FlushMultiple(t *testing.T) {
 	var buf bytes.Buffer
-	h := NewHandler().SetStream(&buf)
+	h := NewHandler(nil).SetStream(&buf)
 	// No formatter - buffer records
 
 	for i := 0; i < 3; i++ {
@@ -200,7 +194,7 @@ func TestHandler_FlushMultiple(t *testing.T) {
 
 func TestHandler_FlushEmpty(t *testing.T) {
 	var buf bytes.Buffer
-	h := NewHandler().
+	h := NewHandler(nil).
 		SetStream(&buf).
 		SetFormatter(NewPrettyFormatter(false))
 
@@ -220,7 +214,7 @@ func TestHandler_FlushEmpty(t *testing.T) {
 
 func TestHandler_FlushNoFormatter(t *testing.T) {
 	var buf bytes.Buffer
-	h := NewHandler().SetStream(&buf)
+	h := NewHandler(nil).SetStream(&buf)
 	// No formatter set
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "test", 0)
@@ -247,7 +241,7 @@ func TestHandler_WithAttrs(t *testing.T) {
 	formatter := NewPrettyFormatter(false)
 	formatter.Verbose = true
 
-	h := NewHandler().
+	h := NewHandler(nil).
 		SetStream(&buf).
 		SetFormatter(formatter)
 
@@ -278,7 +272,7 @@ func TestHandler_WithGroup(t *testing.T) {
 	formatter := NewPrettyFormatter(false)
 	formatter.Verbose = true
 
-	h := NewHandler().
+	h := NewHandler(nil).
 		SetStream(&buf).
 		SetFormatter(formatter)
 
@@ -300,7 +294,7 @@ func TestHandler_WithGroup(t *testing.T) {
 }
 
 func TestHandler_WithGroup_Empty(t *testing.T) {
-	h := NewHandler()
+	h := NewHandler(nil)
 
 	// Empty group names should be ignored
 	h2 := h.WithGroup("")
@@ -316,7 +310,7 @@ func TestHandler_WithGroup_Nested(t *testing.T) {
 	formatter := NewPrettyFormatter(false)
 	formatter.Verbose = true
 
-	h := NewHandler().
+	h := NewHandler(nil).
 		SetStream(&buf).
 		SetFormatter(formatter)
 
@@ -339,7 +333,7 @@ func TestHandler_WithGroup_Nested(t *testing.T) {
 
 func TestHandler_ConcurrentHandle(t *testing.T) {
 	var buf bytes.Buffer
-	h := NewHandler().
+	h := NewHandler(nil).
 		SetStream(&buf).
 		SetFormatter(NewPrettyFormatter(false))
 
@@ -366,7 +360,7 @@ func TestHandler_ConcurrentHandle(t *testing.T) {
 
 func TestHandler_ConcurrentFlush(t *testing.T) {
 	var buf bytes.Buffer
-	h := NewHandler().SetStream(&buf)
+	h := NewHandler(nil).SetStream(&buf)
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "test", 0)
 	if err := h.Handle(context.Background(), record); err != nil {
@@ -393,7 +387,7 @@ func TestHandler_ConcurrentFlush(t *testing.T) {
 
 func TestHandler_LevelFiltering(t *testing.T) {
 	var buf bytes.Buffer
-	h := NewHandlerWithLevel(slog.LevelWarn).
+	h := NewHandler(slog.LevelWarn).
 		SetStream(&buf).
 		SetFormatter(NewPrettyFormatter(false))
 

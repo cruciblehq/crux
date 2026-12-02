@@ -56,14 +56,15 @@
 // Example:
 //
 //	// At startup (before CLI parsing)
-//	handler := crex.NewHandler()
+//	var level slog.LevelVar
+//	handler := crex.NewHandler(&level)
 //	slog.SetDefault(slog.New(handler))
 //
 //	// Logs are buffered
 //	slog.Info("initializing")
 //
 //	// After CLI parsing
-//	handler.SetLevel(slog.LevelDebug)
+//	level.Set(slog.LevelDebug)
 //	handler.SetFormatter(crex.NewPrettyFormatter(true))
 //	handler.Flush()
 //

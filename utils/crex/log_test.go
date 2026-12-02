@@ -12,7 +12,7 @@ func newBufferLogger(verbose bool) (*slog.Logger, Handler, *bytes.Buffer) {
 	buf := &bytes.Buffer{}
 	f := NewPrettyFormatter(false)
 	f.Verbose = verbose
-	h := NewHandler()
+	h := NewHandler(nil)
 	h.SetStream(buf)
 	h.SetFormatter(f)
 	return slog.New(h), h, buf

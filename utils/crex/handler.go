@@ -13,30 +13,15 @@ import (
 // using a specified [Formatter].
 //
 // The handler supports setting log attributes and groups, and allows dynamic
-// configuration of the output stream and formatter. The handler buffers log
-// records until a formatter is set. At that point, it starts flushing buffered
-// records to the output stream. The flush can happen implicitly on the next log
-// record or explicitly by calling [Handler.Flush].
+// configuration of the output stream and formatter. Its minimum level is the
+// [slog.Leveler] given to [NewHandler]. The handler buffers log records until
+// a formatter is set. At that point, it starts flushing buffered records to
+// the output stream. The flush can happen implicitly on the next log record
+// or explicitly by calling [Handler.Flush].
 //
 // The handler is safe for concurrent use.
 type Handler interface {
 	slog.Handler
-
-	// Sets the minimum level for the handler.
-	//
-	// Only log records with a level equal to or higher than this level will be
-	// processed. The default level is [slog.LevelInfo]. The method returns the
-	// handler itself to allow method chaining. The current log level can be
-	// retrieved using [Handler.Level]. Setting the log level only affects new
-	// records; it does not retroactively filter already buffered records.
-	SetLevel(slog.Level) Handler
-
-	// Returns the current minimum level of the handler.
-	//
-	// Only log records with a level equal to or higher than this level are
-	// processed. The default level is [slog.LevelInfo]. The log level can
-	// be changed using [Handler.SetLevel].
-	Level() slog.Level
 
 	// Sets the output stream for the handler.
 	SetStream(io.Writer) Handler
@@ -68,8 +53,8 @@ type Handler interface {
 // Holds the mutable state shared between a parent handler and its children
 // (created via WithAttrs/WithGroup).
 type sharedState struct {
-	mux       sync.RWMutex    // Guards all other fields.
-	level     slog.Level      // Minimum level for records to be processed.
+	mux       sync.RWMutex    // Guards buffer, formatter, and stream.
+	level     slog.Leveler    // Minimum level for records to be processed.
 	buffer    []RecordContext // Buffered records pending a formatter.
 	formatter Formatter       // Formatter used to write records; nil means buffer-only.
 	stream    io.Writer       // Destination stream; defaults to os.Stderr.
@@ -82,13 +67,14 @@ type handler struct {
 	groups []string     // Active group path, accumulated via WithGroup.
 }
 
-// Creates a new [Handler] with the default level ([slog.LevelInfo]).
-func NewHandler() Handler {
-	return NewHandlerWithLevel(slog.LevelInfo)
-}
-
-// Creates a new [Handler] with the given minimum log level.
-func NewHandlerWithLevel(level slog.Level) Handler {
+// Creates a new [Handler] that processes records at level or above.
+//
+// level may be a fixed [slog.Level], or a [*slog.LevelVar] to change the
+// level while the handler is in use. A nil level means [slog.LevelInfo].
+func NewHandler(level slog.Leveler) Handler {
+	if level == nil {
+		level = slog.LevelInfo
+	}
 	return &handler{
 		state: &sharedState{
 			level:     level,
@@ -99,24 +85,6 @@ func NewHandlerWithLevel(level slog.Level) Handler {
 		attrs:  make([]slog.Attr, 0),
 		groups: make([]string, 0),
 	}
-}
-
-// Acquires the shared write lock and updates the minimum log level.
-func (h *handler) SetLevel(level slog.Level) Handler {
-	h.state.mux.Lock()
-	defer h.state.mux.Unlock()
-
-	h.state.level = level
-
-	return h
-}
-
-// Acquires the shared read lock and returns the current minimum log level.
-func (h *handler) Level() slog.Level {
-	h.state.mux.RLock()
-	defer h.state.mux.RUnlock()
-
-	return h.state.level
 }
 
 // Acquires the shared write lock and updates the output stream.
@@ -196,10 +164,7 @@ func (h *handler) flush() (bool, error) {
 
 // Whether the given level meets the handler's current minimum level.
 func (h *handler) Enabled(_ context.Context, level slog.Level) bool {
-	h.state.mux.RLock()
-	defer h.state.mux.RUnlock()
-
-	return level >= h.state.level
+	return level >= h.state.level.Level()
 }
 
 // Appends a clone of the record (with local attrs merged) to the shared buffer
