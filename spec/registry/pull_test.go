@@ -46,7 +46,7 @@ func TestPull_FrozenToAnotherBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Pull(context.Background(), client, c, ref.WithDefaults(client.registry, "")); !errors.Is(err, cache.ErrDigestMismatch) {
-		t.Errorf("Pull() = %v, want %v", err, cache.ErrDigestMismatch)
+	if _, err := Pull(context.Background(), client, c, ref.WithDefaults(client.registry, "")); !errors.Is(err, cache.ErrInvalidArchive) {
+		t.Errorf("Pull() = %v, want %v", err, cache.ErrInvalidArchive)
 	}
 }

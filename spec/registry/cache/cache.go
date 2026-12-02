@@ -15,6 +15,7 @@ import (
 	"github.com/cruciblehq/utils-go/archive"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/utils-go/iox"
 )
 
 const (
@@ -113,9 +114,9 @@ func (c *Cache) Has(digest string) (bool, error) {
 	return file.PathExists(filepath.Join(dir, metaFilename))
 }
 
-// Returns the entry of the archive with digest.
+// Gets the entry of the archive with digest.
 //
-// Returns [ErrNotFound] if the cache does not hold it.
+// Returns [ErrEntryNotFound] if the cache does not hold it.
 func (c *Cache) Get(digest string) (*Entry, error) {
 	dir, _, err := c.entryPaths(digest)
 	if err != nil {
@@ -126,12 +127,12 @@ func (c *Cache) Get(digest string) (*Entry, error) {
 	return readMeta(filepath.Join(dir, metaFilename))
 }
 
-// Returns a reader for the archive with digest.
+// Opens a reader for the archive with digest.
 //
 // The caller is responsible for closing the returned reader. The cache's read
 // lock is held until the reader is closed, preventing concurrent writes from
-// modifying the archive during the read. Returns [ErrNotFound] if the cache
-// does not hold the archive.
+// modifying the archive during the read. Returns [ErrEntryNotFound] if the
+// cache does not hold the archive.
 func (c *Cache) OpenArchive(digest string) (io.ReadCloser, error) {
 	dir, _, err := c.entryPaths(digest)
 	if err != nil {
@@ -144,16 +145,19 @@ func (c *Cache) OpenArchive(digest string) (io.ReadCloser, error) {
 		c.mu.RUnlock()
 		return nil, err
 	}
-	return &lockedReadCloser{file: f, unlock: c.mu.RUnlock}, nil
+	return iox.NewReadCloser(f, func() error {
+		defer c.mu.RUnlock()
+		return f.Close()
+	}), nil
 }
 
-// Returns the directory holding the extracted contents of the archive with
-// digest.
+// Extracts the archive with digest and returns the directory holding its
+// contents.
 //
 // The archive is extracted on the first call, atomically, and later calls
 // return the same directory. The archive is assumed to be a tar archive
-// compressed with Zstandard (tar.zst). Returns [ErrNotFound] if the cache does
-// not hold the archive.
+// compressed with Zstandard (tar.zst). Returns [ErrEntryNotFound] if the
+// cache does not hold the archive.
 func (c *Cache) Extract(digest string) (string, error) {
 	dir, dest, err := c.entryPaths(digest)
 	if err != nil {
@@ -188,7 +192,7 @@ func (c *Cache) Extract(digest string) (string, error) {
 	return dest, nil
 }
 
-// Stores archive under its digest, computed while writing.
+// Puts archive into the cache under its digest, computed while writing.
 //
 // ref is the reference the archive is stored for, and may be empty. When the
 // cache already holds the digest, the stored archive is kept, since its
@@ -199,10 +203,10 @@ func (c *Cache) Put(ref string, archive io.Reader) (*Entry, error) {
 	return c.put(ref, "", archive)
 }
 
-// Stores archive like [Cache.Put], and checks that its digest is
+// Puts archive like [Cache.Put], and checks that its digest is
 // expectedDigest.
 //
-// Returns an error wrapping [ErrDigestMismatch] when the digests differ, and
+// Returns an error wrapping [ErrInvalidArchive] when the digests differ, and
 // then nothing is kept.
 func (c *Cache) PutWithDigest(ref, expectedDigest string, archive io.Reader) (*Entry, error) {
 	if _, err := digestPath(expectedDigest); err != nil {
@@ -213,11 +217,11 @@ func (c *Cache) PutWithDigest(ref, expectedDigest string, archive io.Reader) (*E
 	return c.put(ref, expectedDigest, archive)
 }
 
-// Removes the archive with digest, its metadata, and its extracted contents.
+// Deletes the archive with digest, its metadata, and its extracted contents.
 //
-// Deleting a digest the cache does not hold is not an error. Returns an error
-// wrapping [ErrInvalidDigest] when digest is not valid. Directories left empty
-// are removed on a best effort basis.
+// Returns an error wrapping [ErrEntryNotFound] when the cache does not hold
+// digest, and [ErrInvalidDigest] when digest is not valid. Directories left
+// empty are removed on a best effort basis.
 func (c *Cache) Delete(digest string) error {
 	dir, extracted, err := c.entryPaths(digest)
 	if err != nil {
@@ -226,12 +230,23 @@ func (c *Cache) Delete(digest string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	exists, err := file.PathExists(filepath.Join(dir, metaFilename))
+	if err != nil {
+		return crex.SystemError(descCannotReadCache, "failed to check the cache entry").
+			Recovery(recoveryClearCache).
+			Cause(err).
+			Err()
+	}
+	if !exists {
+		return crex.Newf(ErrEntryNotFound, "the cache holds no archive with digest %q", digest)
+	}
+
 	err = errors.Join(
 		os.RemoveAll(dir),
 		os.RemoveAll(extracted),
 	)
 	if err != nil {
-		err = crex.SystemError("cannot remove cache entry", "failed to delete cached files").
+		err = crex.SystemError("cannot delete cache entry", "failed to remove cached files").
 			Recoveryf("Make sure you can modify %s, then try again.", c.root).
 			Cause(err).
 			Err()
@@ -243,7 +258,7 @@ func (c *Cache) Delete(digest string) error {
 		{filepath.Dir(extracted), c.extractedRoot()},
 	} {
 		if pErr := file.RemoveEmptyParents(pair[0], pair[1]); pErr != nil {
-			slog.Error("failed to prune empty directory", "dir", pair[0], "error", pErr)
+			slog.Error("failed to remove empty directory", "dir", pair[0], "error", pErr)
 		}
 	}
 
@@ -275,7 +290,7 @@ func (c *Cache) List() ([]*Entry, error) {
 	return entries, nil
 }
 
-// Removes all entries from the cache, including extracted contents.
+// Clears the cache, deleting all entries and their extracted contents.
 func (c *Cache) Clear() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -315,7 +330,7 @@ func (c *Cache) entryPaths(digest string) (string, string, error) {
 	return filepath.Join(c.archivesRoot(), rel), filepath.Join(c.extractedRoot(), rel), nil
 }
 
-// Stores archive under its digest and records ref.
+// Puts archive under its digest and records ref.
 //
 // When expectedDigest is not empty and the archive has another digest,
 // nothing is kept. The caller holds the write lock.
@@ -338,7 +353,7 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 	defer staged.Abort()
 
 	if expectedDigest != "" && digest != expectedDigest {
-		return nil, crex.Newf(ErrDigestMismatch, "archive has digest %q where %q is expected", digest, expectedDigest)
+		return nil, crex.Newf(ErrInvalidArchive, "archive has digest %q where %q is expected", digest, expectedDigest)
 	}
 
 	dir, _, err := c.entryPaths(digest)
@@ -358,7 +373,7 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 		}
 		return existing, nil
 	}
-	if !errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, ErrEntryNotFound) {
 		return nil, err
 	}
 

@@ -12,22 +12,22 @@ import (
 	"github.com/cruciblehq/utils-go/file"
 )
 
-// Opens a file, returning [ErrNotFound] if it doesn't exist.
+// Opens a file, returning [ErrEntryNotFound] if it doesn't exist.
 func openFile(path string) (*os.File, error) {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
-		return nil, ErrNotFound
+		return nil, ErrEntryNotFound
 	}
 	return f, err
 }
 
 // Reads and parses an entry metadata file.
 //
-// Returns [ErrNotFound] if the file doesn't exist.
+// Returns [ErrEntryNotFound] if the file doesn't exist.
 func readMeta(metaPath string) (*Entry, error) {
 	data, err := os.ReadFile(metaPath)
 	if os.IsNotExist(err) {
-		return nil, ErrNotFound
+		return nil, ErrEntryNotFound
 	}
 	if err != nil {
 		return nil, crex.SystemError(descCannotReadCache, "failed to read the cache metadata file").

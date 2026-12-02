@@ -17,11 +17,11 @@ import (
 // the resource if needed, then creates the release from the archive and adds
 // the archive to the source's local cache. The version may be written in any
 // form [reference.ParseVersion] accepts. Push sends only its canonical form,
-// as [reference.Version.String] writes it, so build metadata and a "v" prefix
-// are dropped. A release holds one build, so the resource must not have a
-// release with this version yet. Returns [ErrReleaseExists] if it does, or
-// [ErrReleaseSuperseded] if a public release with the same major and minor has
-// a higher version.
+// as [reference.Version.String] writes it, so build metadata and a "v"
+// prefix are dropped. A release holds one build, so the resource must not
+// have a release with this version yet. Returns [ErrReleaseExists] if it
+// does, or [ErrReleaseSuperseded] if a public release with the same major and
+// minor has a higher version.
 func (s Source) Push(ctx context.Context, name, resourceType, version string, archive io.ReadSeeker) error {
 	id, err := reference.ParseIdentifier(name, resourceType)
 	if err != nil {
@@ -61,8 +61,8 @@ func (s Source) Push(ctx context.Context, name, resourceType, version string, ar
 
 // Checks that the namespace exists in the registry.
 //
-// Returns [ErrNamespaceNotFound] on a 404 response, or [ErrRegistryOperation]
-// for other failures.
+// Returns [ErrNamespaceNotFound] on a 404 response, or the client's error for
+// other failures.
 func verifyNamespace(ctx context.Context, client *Client, namespace string) error {
 	_, err := client.ReadNamespace(ctx, namespace)
 	if err == nil {
@@ -74,7 +74,7 @@ func verifyNamespace(ctx context.Context, client *Client, namespace string) erro
 		return crex.Wrap(ErrNamespaceNotFound, err)
 	}
 
-	return crex.Wrap(ErrRegistryOperation, err)
+	return err
 }
 
 // Ensures the resource exists, creating it if necessary.
@@ -89,15 +89,11 @@ func ensureResource(ctx context.Context, client *Client, namespace, resource, re
 
 	var regErr *Error
 	if !errors.As(err, &regErr) || regErr.Code != ErrorCodeNotFound {
-		return crex.Wrap(ErrRegistryOperation, err)
+		return err
 	}
 
 	_, err = client.CreateResource(ctx, namespace, resource, ResourceInfo{Type: resourceType})
-	if err != nil {
-		return crex.Wrap(ErrRegistryOperation, err)
-	}
-
-	return nil
+	return err
 }
 
 // Creates the release of the resource that ref names from archive.
@@ -116,7 +112,7 @@ func createRelease(ctx context.Context, client *Client, cacheDir string, ref *re
 	case errors.As(err, &regErr) && regErr.Code == ErrorCodeReleaseSuperseded:
 		return crex.Wrap(ErrReleaseSuperseded, err)
 	default:
-		return crex.Wrap(ErrRegistryOperation, err)
+		return err
 	}
 
 	if err := updateLocalCache(cacheDir, ref.String(), archive, created.Digest); err != nil {
@@ -134,17 +130,15 @@ func createRelease(ctx context.Context, client *Client, cacheDir string, ref *re
 // sync with the registry, so a later pull does not download it again.
 func updateLocalCache(cacheDir, ref string, archive io.ReadSeeker, digest string) error {
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
-		return crex.Wrap(ErrFileSystemOperation, err)
+		return err
 	}
 
 	localCache, err := cache.Open(cacheDir)
 	if err != nil {
-		return crex.Wrap(ErrCacheOperation, err)
+		return err
 	}
 	defer localCache.Close()
 
-	if _, err := localCache.PutWithDigest(ref, digest, archive); err != nil {
-		return crex.Wrap(ErrCacheOperation, err)
-	}
-	return nil
+	_, err = localCache.PutWithDigest(ref, digest, archive)
+	return err
 }

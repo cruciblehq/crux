@@ -26,20 +26,21 @@ func TestNewSource(t *testing.T) {
 	}
 }
 
-func TestNewSource_Missing(t *testing.T) {
-	cases := []struct {
-		registry  reference.Registry
-		namespace string
-		cache     string
-	}{
-		{reference.Registry{}, "acme", "/cache"},
-		{hub, "", "/cache"},
-		{hub, "acme", ""},
+func TestNewSource_MissingRegistry(t *testing.T) {
+	if _, err := NewSource(reference.Registry{}, "acme", "/cache", nil); !errors.Is(err, ErrMissingRegistry) {
+		t.Errorf("NewSource() = %v, want %v", err, ErrMissingRegistry)
 	}
-	for _, c := range cases {
-		if _, err := NewSource(c.registry, c.namespace, c.cache, nil); !errors.Is(err, ErrMissingOption) {
-			t.Errorf("NewSource(%+v) = %v, want %v", c, err, ErrMissingOption)
-		}
+}
+
+func TestNewSource_MissingNamespace(t *testing.T) {
+	if _, err := NewSource(hub, "", "/cache", nil); !errors.Is(err, ErrMissingNamespace) {
+		t.Errorf("NewSource() = %v, want %v", err, ErrMissingNamespace)
+	}
+}
+
+func TestNewSource_MissingCache(t *testing.T) {
+	if _, err := NewSource(hub, "acme", "", nil); !errors.Is(err, ErrMissingCache) {
+		t.Errorf("NewSource() = %v, want %v", err, ErrMissingCache)
 	}
 }
 
@@ -67,8 +68,8 @@ func TestSourcePull_LocalResourceRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := src.Pull(context.Background(), ref); !errors.Is(err, ErrLocalResource) {
-		t.Errorf("Pull() = %v, want %v", err, ErrLocalResource)
+	if _, err := src.Pull(context.Background(), ref); !errors.Is(err, ErrUnsupportedLocalResource) {
+		t.Errorf("Pull() = %v, want %v", err, ErrUnsupportedLocalResource)
 	}
 }
 
@@ -169,8 +170,8 @@ func TestSourcePull_LocalFileWrongDigest(t *testing.T) {
 	}
 	ref := testLocalRef(t, src, testPackageFile(t, testPackage(t)), wrong.String())
 
-	if _, err := src.Pull(context.Background(), ref); !errors.Is(err, cache.ErrDigestMismatch) {
-		t.Errorf("Pull() = %v, want %v", err, cache.ErrDigestMismatch)
+	if _, err := src.Pull(context.Background(), ref); !errors.Is(err, cache.ErrInvalidArchive) {
+		t.Errorf("Pull() = %v, want %v", err, cache.ErrInvalidArchive)
 	}
 }
 

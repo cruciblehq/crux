@@ -33,7 +33,7 @@ type PullResult struct {
 // is not used and may be nil. When ref is frozen and c holds its digest,
 // the cached archive is used. Otherwise the file is copied into c. A frozen
 // ref whose release or file has another digest is refused with an error
-// wrapping [cache.ErrDigestMismatch].
+// wrapping [cache.ErrInvalidArchive].
 func Pull(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	var result *PullResult
 	var err error
@@ -48,7 +48,7 @@ func Pull(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Re
 
 	result.Extracted, err = c.Extract(result.Digest)
 	if err != nil {
-		return nil, crex.Wrap(ErrCacheOperation, err)
+		return nil, err
 	}
 	return result, nil
 }
@@ -64,14 +64,14 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 
 	rel, err := ResolveRelease(ctx, client, ref)
 	if err != nil {
-		return nil, crex.Wrap(ErrResolveRelease, err)
+		return nil, err
 	}
 	digest, err := reference.ParseDigest(rel.Digest)
 	if err != nil {
-		return nil, crex.Wrap(ErrDigestInvalid, err)
+		return nil, crex.Wrap(ErrInvalidDigest, err)
 	}
 	if ref.IsFrozen() && !ref.Digest().Equal(digest) {
-		return nil, crex.Newf(cache.ErrDigestMismatch, "%q names the build with digest %q, but the release with version %s in the registry holds the build with digest %q", ref, ref.Digest(), rel.Version, digest)
+		return nil, crex.Newf(cache.ErrInvalidArchive, "%q names the build with digest %q, but the release with version %s in the registry holds the build with digest %q", ref, ref.Digest(), rel.Version, digest)
 	}
 	frozen, err := reference.New(&ref.Identifier, rel.Version, digest)
 	if err != nil {
@@ -79,18 +79,18 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 	}
 
 	entry, err := c.Get(digest.String())
-	if errors.Is(err, cache.ErrNotFound) {
+	if errors.Is(err, cache.ErrEntryNotFound) {
 		body, err := client.DownloadArchive(ctx, ref.Namespace(), ref.Name(), rel.Version)
 		if err != nil {
-			return nil, crex.Wrap(ErrDownload, err)
+			return nil, err
 		}
 		defer body.Close()
 		entry, err = c.PutWithDigest(frozen.String(), digest.String(), body)
 		if err != nil {
-			return nil, crex.Wrap(ErrCacheOperation, err)
+			return nil, err
 		}
 	} else if err != nil {
-		return nil, crex.Wrap(ErrCacheOperation, err)
+		return nil, err
 	}
 
 	return &PullResult{
@@ -104,14 +104,17 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 // Stores the local package archive ref names in c, unless ref is frozen and c
 // already holds its digest.
 func pullLocal(c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
-	entry, err := storeLocal(c, ref)
+	entry, err := putLocal(c, ref)
 	if err != nil {
 		return nil, err
 	}
 
 	digest, err := reference.ParseDigest(entry.Digest)
 	if err != nil {
-		return nil, crex.Wrap(ErrCacheOperation, err)
+		return nil, crex.SystemErrorf("cannot read cache", "the cache entry has the invalid digest %q", entry.Digest).
+			Recovery("Clear the cache and try again.").
+			Cause(err).
+			Err()
 	}
 	frozen, err := reference.New(&ref.Identifier, "", digest)
 	if err != nil {
@@ -125,33 +128,30 @@ func pullLocal(c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	}, nil
 }
 
-// Returns the cache entry of the local package archive ref names, copying
+// Returns the cache entry of the local package archive ref names, putting
 // the file into c when needed.
-func storeLocal(c *cache.Cache, ref *reference.Reference) (*cache.Entry, error) {
+func putLocal(c *cache.Cache, ref *reference.Reference) (*cache.Entry, error) {
 	if ref.IsFrozen() {
 		entry, err := c.Get(ref.Digest().String())
 		if err == nil {
 			return entry, nil
 		}
-		if !errors.Is(err, cache.ErrNotFound) {
-			return nil, crex.Wrap(ErrCacheOperation, err)
+		if !errors.Is(err, cache.ErrEntryNotFound) {
+			return nil, err
 		}
 	}
 
 	f, err := os.Open(ref.LocalPath())
 	if err != nil {
-		return nil, crex.Wrapf(ErrFileSystemOperation, err, "local file %q", ref.LocalPath())
+		return nil, crex.UserErrorf("cannot read local resource", "the file %q could not be opened", ref.LocalPath()).
+			Recovery("Check the path of the local resource, then try again.").
+			Cause(err).
+			Err()
 	}
 	defer f.Close()
 
-	var entry *cache.Entry
 	if ref.IsFrozen() {
-		entry, err = c.PutWithDigest(ref.String(), ref.Digest().String(), f)
-	} else {
-		entry, err = c.Put(ref.String(), f)
+		return c.PutWithDigest(ref.String(), ref.Digest().String(), f)
 	}
-	if err != nil {
-		return nil, crex.Wrap(ErrCacheOperation, err)
-	}
-	return entry, nil
+	return c.Put(ref.String(), f)
 }

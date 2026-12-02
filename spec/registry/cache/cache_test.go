@@ -81,7 +81,7 @@ func TestOpen_CreatesDirectory(t *testing.T) {
 	}
 }
 
-func TestClose_Idempotent(t *testing.T) {
+func TestCacheClose_Idempotent(t *testing.T) {
 	c := testOpen(t)
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestClose_Idempotent(t *testing.T) {
 	}
 }
 
-func TestPut(t *testing.T) {
+func TestCachePut(t *testing.T) {
 	c := testOpen(t)
 	data := testArchive(t, map[string]string{"hello.txt": "world"})
 
@@ -111,7 +111,7 @@ func TestPut(t *testing.T) {
 	}
 }
 
-func TestPut_Layout(t *testing.T) {
+func TestCachePut_Layout(t *testing.T) {
 	c := testOpen(t)
 	data := []byte("content")
 	digest := testDigest(t, data)
@@ -129,7 +129,7 @@ func TestPut_Layout(t *testing.T) {
 	}
 }
 
-func TestGet(t *testing.T) {
+func TestCacheGet(t *testing.T) {
 	c := testOpen(t)
 	entry := testPut(t, c, "acme/api 1.0.0", []byte("content"))
 
@@ -142,14 +142,14 @@ func TestGet(t *testing.T) {
 	}
 }
 
-func TestGet_NotFound(t *testing.T) {
+func TestCacheGet_NotFound(t *testing.T) {
 	c := testOpen(t)
-	if _, err := c.Get(testDigest(t, []byte("absent"))); !errors.Is(err, ErrNotFound) {
-		t.Errorf("Get() = %v, want %v", err, ErrNotFound)
+	if _, err := c.Get(testDigest(t, []byte("absent"))); !errors.Is(err, ErrEntryNotFound) {
+		t.Errorf("Get() = %v, want %v", err, ErrEntryNotFound)
 	}
 }
 
-func TestPut_SameContentTwice(t *testing.T) {
+func TestCachePut_SameContentTwice(t *testing.T) {
 	c := testOpen(t)
 	data := []byte("content")
 
@@ -171,7 +171,7 @@ func TestPut_SameContentTwice(t *testing.T) {
 	}
 }
 
-func TestPut_SameContentEmptyReference(t *testing.T) {
+func TestCachePut_SameContentEmptyReference(t *testing.T) {
 	c := testOpen(t)
 	data := []byte("content")
 
@@ -183,7 +183,7 @@ func TestPut_SameContentEmptyReference(t *testing.T) {
 	}
 }
 
-func TestPutWithDigest(t *testing.T) {
+func TestCachePutWithDigest(t *testing.T) {
 	c := testOpen(t)
 	data := []byte("content")
 
@@ -196,13 +196,13 @@ func TestPutWithDigest(t *testing.T) {
 	}
 }
 
-func TestPutWithDigest_Mismatch(t *testing.T) {
+func TestCachePutWithDigest_Mismatch(t *testing.T) {
 	c := testOpen(t)
 	data := []byte("content")
 
 	_, err := c.PutWithDigest("acme/api 1.0.0", testDigest(t, []byte("other")), bytes.NewReader(data))
-	if !errors.Is(err, ErrDigestMismatch) {
-		t.Fatalf("PutWithDigest() = %v, want %v", err, ErrDigestMismatch)
+	if !errors.Is(err, ErrInvalidArchive) {
+		t.Fatalf("PutWithDigest() = %v, want %v", err, ErrInvalidArchive)
 	}
 	if has, _ := c.Has(testDigest(t, data)); has {
 		t.Error("Has() = true after a mismatch, want false")
@@ -216,14 +216,14 @@ func TestPutWithDigest_Mismatch(t *testing.T) {
 	}
 }
 
-func TestPutWithDigest_InvalidDigest(t *testing.T) {
+func TestCachePutWithDigest_InvalidDigest(t *testing.T) {
 	c := testOpen(t)
 	if _, err := c.PutWithDigest("", "sha256:../../x", bytes.NewReader([]byte("content"))); !errors.Is(err, ErrInvalidDigest) {
 		t.Errorf("PutWithDigest() = %v, want %v", err, ErrInvalidDigest)
 	}
 }
 
-func TestHas(t *testing.T) {
+func TestCacheHas(t *testing.T) {
 	c := testOpen(t)
 	entry := testPut(t, c, "", []byte("content"))
 
@@ -233,7 +233,7 @@ func TestHas(t *testing.T) {
 	}
 }
 
-func TestHas_Absent(t *testing.T) {
+func TestCacheHas_Absent(t *testing.T) {
 	c := testOpen(t)
 
 	has, err := c.Has(testDigest(t, []byte("absent")))
@@ -242,7 +242,7 @@ func TestHas_Absent(t *testing.T) {
 	}
 }
 
-func TestOpenArchive(t *testing.T) {
+func TestCacheOpenArchive(t *testing.T) {
 	c := testOpen(t)
 	data := []byte("content")
 	entry := testPut(t, c, "", data)
@@ -261,14 +261,14 @@ func TestOpenArchive(t *testing.T) {
 	}
 }
 
-func TestOpenArchive_NotFound(t *testing.T) {
+func TestCacheOpenArchive_NotFound(t *testing.T) {
 	c := testOpen(t)
-	if _, err := c.OpenArchive(testDigest(t, []byte("absent"))); !errors.Is(err, ErrNotFound) {
-		t.Errorf("OpenArchive() = %v, want %v", err, ErrNotFound)
+	if _, err := c.OpenArchive(testDigest(t, []byte("absent"))); !errors.Is(err, ErrEntryNotFound) {
+		t.Errorf("OpenArchive() = %v, want %v", err, ErrEntryNotFound)
 	}
 }
 
-func TestExtract(t *testing.T) {
+func TestCacheExtract(t *testing.T) {
 	c := testOpen(t)
 	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
 
@@ -285,7 +285,7 @@ func TestExtract(t *testing.T) {
 	}
 }
 
-func TestExtract_Once(t *testing.T) {
+func TestCacheExtract_Once(t *testing.T) {
 	c := testOpen(t)
 	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
 
@@ -310,14 +310,14 @@ func TestExtract_Once(t *testing.T) {
 	}
 }
 
-func TestExtract_NotFound(t *testing.T) {
+func TestCacheExtract_NotFound(t *testing.T) {
 	c := testOpen(t)
-	if _, err := c.Extract(testDigest(t, []byte("absent"))); !errors.Is(err, ErrNotFound) {
-		t.Errorf("Extract() = %v, want %v", err, ErrNotFound)
+	if _, err := c.Extract(testDigest(t, []byte("absent"))); !errors.Is(err, ErrEntryNotFound) {
+		t.Errorf("Extract() = %v, want %v", err, ErrEntryNotFound)
 	}
 }
 
-func TestDelete(t *testing.T) {
+func TestCacheDelete(t *testing.T) {
 	c := testOpen(t)
 	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
 	dir, err := c.Extract(entry.Digest)
@@ -336,14 +336,14 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-func TestDelete_Idempotent(t *testing.T) {
+func TestCacheDelete_NotFound(t *testing.T) {
 	c := testOpen(t)
-	if err := c.Delete(testDigest(t, []byte("absent"))); err != nil {
-		t.Errorf("Delete() = %v, want nil", err)
+	if err := c.Delete(testDigest(t, []byte("absent"))); !errors.Is(err, ErrEntryNotFound) {
+		t.Errorf("Delete() = %v, want %v", err, ErrEntryNotFound)
 	}
 }
 
-func TestList(t *testing.T) {
+func TestCacheList(t *testing.T) {
 	c := testOpen(t)
 	a := testPut(t, c, "acme/a 1.0.0", []byte("a"))
 	b := testPut(t, c, "acme/b 1.0.0", []byte("b"))
@@ -364,7 +364,7 @@ func TestList(t *testing.T) {
 	}
 }
 
-func TestList_Empty(t *testing.T) {
+func TestCacheList_Empty(t *testing.T) {
 	c := testOpen(t)
 	entries, err := c.List()
 	if err != nil || len(entries) != 0 {
@@ -372,7 +372,7 @@ func TestList_Empty(t *testing.T) {
 	}
 }
 
-func TestClear(t *testing.T) {
+func TestCacheClear(t *testing.T) {
 	c := testOpen(t)
 	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
 	if _, err := c.Extract(entry.Digest); err != nil {

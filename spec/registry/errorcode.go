@@ -1,6 +1,10 @@
 package registry
 
-import "github.com/cruciblehq/utils-go/crex"
+import (
+	"net/http"
+
+	"github.com/cruciblehq/utils-go/crex"
+)
 
 // Classification of a registry error.
 //
@@ -25,28 +29,38 @@ const (
 	ErrorCodeInternalError     ErrorCode = "internal_error"      // Unexpected server error occurred.
 )
 
-// Set of known error codes for validation.
-var validErrorCodes = map[ErrorCode]bool{
-	ErrorCodeBadRequest:        true,
-	ErrorCodeUnauthorized:      true,
-	ErrorCodeNotFound:          true,
-	ErrorCodeNamespaceExists:   true,
-	ErrorCodeNamespaceNotEmpty: true,
-	ErrorCodeResourceExists:    true,
-	ErrorCodeResourceNotEmpty:  true,
-	ErrorCodeReleaseExists:     true,
-	ErrorCodeReleasePublic:     true,
-	ErrorCodeReleaseSuperseded: true,
-	ErrorCodeArchiveTooLarge:   true,
-	ErrorCodeInternalError:     true,
+// HTTP status of each known error code.
+var errorCodeStatus = map[ErrorCode]int{
+	ErrorCodeBadRequest:        http.StatusBadRequest,
+	ErrorCodeUnauthorized:      http.StatusUnauthorized,
+	ErrorCodeNotFound:          http.StatusNotFound,
+	ErrorCodeNamespaceExists:   http.StatusConflict,
+	ErrorCodeNamespaceNotEmpty: http.StatusConflict,
+	ErrorCodeResourceExists:    http.StatusConflict,
+	ErrorCodeResourceNotEmpty:  http.StatusConflict,
+	ErrorCodeReleaseExists:     http.StatusConflict,
+	ErrorCodeReleasePublic:     http.StatusConflict,
+	ErrorCodeReleaseSuperseded: http.StatusConflict,
+	ErrorCodeArchiveTooLarge:   http.StatusRequestEntityTooLarge,
+	ErrorCodeInternalError:     http.StatusInternalServerError,
 }
 
 // Checks that the error code is a known value.
 //
-// Returns an error wrapping [ErrErrorCodeInvalid] when it is not.
+// Returns an error wrapping [ErrInvalidErrorCode] when it is not.
 func validateErrorCode(code ErrorCode) error {
-	if !validErrorCodes[code] {
-		return crex.Newf(ErrErrorCodeInvalid, "error code %q is not a known registry error code", code)
+	if _, ok := errorCodeStatus[code]; !ok {
+		return crex.Newf(ErrInvalidErrorCode, "error code %q is not a known registry error code", code)
 	}
 	return nil
+}
+
+// Returns the HTTP status of a response that carries an [Error] with the code.
+//
+// Unknown codes map to 500.
+func (c ErrorCode) HTTPStatus() int {
+	if status, ok := errorCodeStatus[c]; ok {
+		return status
+	}
+	return http.StatusInternalServerError
 }

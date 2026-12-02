@@ -21,11 +21,11 @@
 //	    <algorithm>/<hash[:2]>/<hash[2:]>/
 //	      ...                                     Archive contents
 //
-// Archives and extracted contents are stored in parallel trees. Removing an
-// entry with [Cache.Delete] or [Cache.Clear] removes both the archive and any
-// extracted contents.
+// Archives and extracted contents are stored in parallel trees. Deleting an
+// entry with [Cache.Delete], or clearing the cache with [Cache.Clear], removes
+// both the archive and any extracted contents.
 //
-// Opening the cache and storing an archive:
+// Opening the cache and putting an archive:
 //
 //	c, err := cache.Open(root)
 //	if err != nil {

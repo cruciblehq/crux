@@ -24,16 +24,16 @@ func TestError_Validate_Valid(t *testing.T) {
 func TestError_Validate_Invalid_Code(t *testing.T) {
 	e := &Error{Code: "unknown_code", Message: "some message"}
 	err := e.Validate()
-	if !errors.Is(err, ErrErrorCodeInvalid) {
-		t.Errorf("expected ErrErrorCodeInvalid, got %v", err)
+	if !errors.Is(err, ErrInvalidErrorCode) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidErrorCode)
 	}
 }
 
 func TestError_Validate_Invalid_EmptyMessage(t *testing.T) {
 	e := &Error{Code: ErrorCodeNotFound, Message: ""}
 	err := e.Validate()
-	if !errors.Is(err, ErrErrorMessageEmpty) {
-		t.Errorf("expected ErrErrorMessageEmpty, got %v", err)
+	if !errors.Is(err, ErrMissingErrorMessage) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingErrorMessage)
 	}
 }
 

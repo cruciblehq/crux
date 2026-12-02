@@ -54,32 +54,32 @@ func TestRelease_Validate_Invalid_Version(t *testing.T) {
 func TestRelease_Validate_Invalid_ZeroSize(t *testing.T) {
 	r := validRelease()
 	r.Size = 0
-	if err := r.Validate(); !errors.Is(err, ErrSizeInvalid) {
-		t.Errorf("Validate() = %v, want %v", err, ErrSizeInvalid)
+	if err := r.Validate(); !errors.Is(err, ErrInvalidSize) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidSize)
 	}
 }
 
 func TestRelease_Validate_Invalid_NegativeSize(t *testing.T) {
 	r := validRelease()
 	r.Size = -1
-	if err := r.Validate(); !errors.Is(err, ErrSizeInvalid) {
-		t.Errorf("Validate() = %v, want %v", err, ErrSizeInvalid)
+	if err := r.Validate(); !errors.Is(err, ErrInvalidSize) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidSize)
 	}
 }
 
 func TestRelease_Validate_Invalid_Digest(t *testing.T) {
 	r := validRelease()
 	r.Digest = "invalid-digest"
-	if err := r.Validate(); !errors.Is(err, ErrDigestInvalid) {
-		t.Errorf("Validate() = %v, want %v", err, ErrDigestInvalid)
+	if err := r.Validate(); !errors.Is(err, ErrInvalidDigest) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidDigest)
 	}
 }
 
 func TestRelease_Validate_Invalid_MissingDigest(t *testing.T) {
 	r := validRelease()
 	r.Digest = ""
-	if err := r.Validate(); !errors.Is(err, ErrDigestInvalid) {
-		t.Errorf("Validate() = %v, want %v", err, ErrDigestInvalid)
+	if err := r.Validate(); !errors.Is(err, ErrInvalidDigest) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidDigest)
 	}
 }
 

@@ -27,21 +27,22 @@ type Source struct {
 //
 // The registry, namespace, and cache directory are required. credentials may
 // be nil, and then no credential is sent. Returns an error wrapping
-// [ErrMissingOption] if a required parameter is zero or empty.
+// [ErrMissingRegistry], [ErrMissingNamespace], or [ErrMissingCache] when the
+// matching parameter is zero or empty.
 func NewSource(registry reference.Registry, namespace, cacheDir string, credentials Credentials) (Source, error) {
 	if registry.IsZero() {
 		return Source{}, crex.ProgrammingError("missing registry", "a registry is required").
-			Cause(crex.Wrap(ErrMissingOption, ErrMissingRegistry)).
+			Cause(ErrMissingRegistry).
 			Err()
 	}
 	if namespace == "" {
 		return Source{}, crex.ProgrammingError("missing namespace", "a namespace is required").
-			Cause(crex.Wrap(ErrMissingOption, ErrMissingNamespace)).
+			Cause(ErrMissingNamespace).
 			Err()
 	}
 	if cacheDir == "" {
 		return Source{}, crex.ProgrammingError("missing cache directory", "a cache directory is required").
-			Cause(crex.Wrap(ErrMissingOption, ErrMissingCache)).
+			Cause(ErrMissingCache).
 			Err()
 	}
 	return Source{registry: registry, namespace: namespace, cache: cacheDir, credentials: credentials}, nil
@@ -61,11 +62,11 @@ func (s Source) WithoutLocalResources() Source {
 	return s
 }
 
-// Returns an error wrapping [ErrLocalResource] when the source refuses ref
-// because it is a local resource.
+// Returns an error wrapping [ErrUnsupportedLocalResource] when the source
+// refuses ref because it is a local resource.
 func (s Source) Admit(ref *reference.Reference) error {
 	if s.noLocalResources && ref.IsLocal() {
-		return crex.Newf(ErrLocalResource, "%q is a local resource, which this source refuses", ref)
+		return crex.Newf(ErrUnsupportedLocalResource, "%q is a local resource, which this source refuses", ref)
 	}
 	return nil
 }
@@ -97,7 +98,7 @@ func (s Source) Pull(ctx context.Context, ref *reference.Reference) (*PullResult
 
 	localCache, err := cache.Open(s.cache)
 	if err != nil {
-		return nil, crex.Wrap(ErrCacheOperation, err)
+		return nil, err
 	}
 	defer localCache.Close()
 

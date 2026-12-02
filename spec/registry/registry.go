@@ -9,7 +9,7 @@ import (
 //
 // Provides hierarchical retrieval of artifact releases organized into
 // namespaces and resources, and compressed archive distribution. Releases
-// are private until made public. A private release can be deleted or made
+// are private until made public. A private release can be removed or made
 // public. A public release is final. Every operation takes a context for
 // cancellation and timeouts. Lists come one [Page] at a time, with order.
 // A list response holds a cursor for the next page, which is empty on the
@@ -24,7 +24,7 @@ type Registry interface {
 	// namespace exists. Returns the created namespace with no resources.
 	CreateNamespace(ctx context.Context, namespace string, info NamespaceInfo) (*Namespace, error)
 
-	// Retrieves namespace metadata.
+	// Reads namespace metadata.
 	//
 	// Returns the namespace with its resource count, but not its resources.
 	// List them with ListResources. Fails with [ErrorCodeNotFound] if the
@@ -39,12 +39,12 @@ type Registry interface {
 	// [ErrorCodeNotFound].
 	UpdateNamespace(ctx context.Context, namespace string, update NamespaceUpdate) (*Namespace, error)
 
-	// Permanently deletes a namespace.
+	// Permanently removes a namespace.
 	//
-	// A namespace that has resources cannot be deleted and fails with
+	// A namespace that has resources cannot be removed and fails with
 	// [ErrorCodeNamespaceNotEmpty]. Fails with [ErrorCodeNotFound] if the
-	// namespace does not exist.
-	DeleteNamespace(ctx context.Context, namespace string) error
+	// namespace does not exist, so removing a namespace twice fails.
+	RemoveNamespace(ctx context.Context, namespace string) error
 
 	// Lists one page of namespaces.
 	//
@@ -61,7 +61,7 @@ type Registry interface {
 	// resource with no releases.
 	CreateResource(ctx context.Context, namespace, resource string, info ResourceInfo) (*Resource, error)
 
-	// Retrieves resource metadata.
+	// Reads resource metadata.
 	//
 	// Returns the resource with its release count and the version of its
 	// highest public release, but not its releases. List them with
@@ -77,12 +77,13 @@ type Registry interface {
 	// [ErrorCodeNotFound].
 	UpdateResource(ctx context.Context, namespace, resource string, update ResourceUpdate) (*Resource, error)
 
-	// Permanently deletes a resource.
+	// Permanently removes a resource.
 	//
-	// A resource that has releases cannot be deleted and fails with
+	// A resource that has releases cannot be removed and fails with
 	// [ErrorCodeResourceNotEmpty]. Fails with [ErrorCodeNotFound] if the
-	// namespace or resource does not exist.
-	DeleteResource(ctx context.Context, namespace, resource string) error
+	// namespace or resource does not exist, so removing a resource twice
+	// fails.
+	RemoveResource(ctx context.Context, namespace, resource string) error
 
 	// Lists one page of the resources in a namespace.
 	//
@@ -92,7 +93,7 @@ type Registry interface {
 	// cursor was not issued by the registry.
 	ListResources(ctx context.Context, namespace string, page Page) (*ResourceList, error)
 
-	// Retrieves release metadata with archive details.
+	// Reads release metadata with archive details.
 	//
 	// Returns the complete release including archive size and digest. Fails
 	// with [ErrorCodeNotFound] if the namespace, resource, or release does not
@@ -101,7 +102,7 @@ type Registry interface {
 
 	// Makes a private release public.
 	//
-	// This cannot be undone. A public release is final and cannot be deleted.
+	// This cannot be undone. A public release is final and cannot be removed.
 	// Fails with [ErrorCodeReleasePublic] if the release is already public,
 	// [ErrorCodeBadRequest] for a prerelease version,
 	// [ErrorCodeReleaseSuperseded] if a public release with the same major and
@@ -109,12 +110,12 @@ type Registry interface {
 	// not exist. Returns the release.
 	MakeReleasePublic(ctx context.Context, namespace, resource, version string) (*Release, error)
 
-	// Permanently deletes a release.
+	// Permanently removes a release.
 	//
-	// A public release cannot be deleted and fails with [ErrorCodeReleasePublic].
+	// A public release cannot be removed and fails with [ErrorCodeReleasePublic].
 	// Fails with [ErrorCodeNotFound] if the namespace, resource, or release
-	// does not exist.
-	DeleteRelease(ctx context.Context, namespace, resource, version string) error
+	// does not exist, so removing a release twice fails.
+	RemoveRelease(ctx context.Context, namespace, resource, version string) error
 
 	// Lists one page of the releases of a resource.
 	//

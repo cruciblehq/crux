@@ -25,7 +25,7 @@ func (e *Error) Validate() error {
 		return err
 	}
 	if e.Message == "" {
-		return ErrErrorMessageEmpty
+		return ErrMissingErrorMessage
 	}
 	return nil
 }

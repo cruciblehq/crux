@@ -55,7 +55,7 @@ func TestClient_SendsCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.DeleteNamespace(context.Background(), "acme"); err != nil {
+	if err := c.RemoveNamespace(context.Background(), "acme"); err != nil {
 		t.Fatal(err)
 	}
 	if *auth != "Bearer secret" {
@@ -71,7 +71,7 @@ func TestClient_NoCredential(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := c.DeleteNamespace(context.Background(), "acme"); err != nil {
+		if err := c.RemoveNamespace(context.Background(), "acme"); err != nil {
 			t.Fatal(err)
 		}
 		if *auth != "" {
@@ -86,8 +86,8 @@ func TestClient_CredentialError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.DeleteNamespace(context.Background(), "acme"); !errors.Is(err, errUnreadable) {
-		t.Errorf("DeleteNamespace() = %v, want %v", err, errUnreadable)
+	if err := c.RemoveNamespace(context.Background(), "acme"); !errors.Is(err, errUnreadable) {
+		t.Errorf("RemoveNamespace() = %v, want %v", err, errUnreadable)
 	}
 }
 

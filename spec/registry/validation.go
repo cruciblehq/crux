@@ -14,10 +14,10 @@ import (
 func validateVersionString(version string) error {
 	v, err := reference.ParseVersion(version)
 	if err != nil {
-		return crex.Wrap(ErrVersionInvalid, err)
+		return crex.Wrap(ErrInvalidVersion, err)
 	}
 	if v.String() != version {
-		return crex.Newf(ErrVersionInvalid, "version %q must be written as %q", version, v)
+		return crex.Newf(ErrInvalidVersion, "version %q must be written as %q", version, v)
 	}
 	return nil
 }
@@ -28,13 +28,13 @@ func validateVersionString(version string) error {
 // must not precede createdAt.
 func validateTimestamps(createdAt, updatedAt int64) error {
 	if createdAt <= 0 {
-		return ErrTimestampInvalid
+		return crex.Newf(ErrInvalidTimestamp, "creation time %d is not a positive unix time", createdAt)
 	}
 	if updatedAt <= 0 {
-		return ErrTimestampInvalid
+		return crex.Newf(ErrInvalidTimestamp, "update time %d is not a positive unix time", updatedAt)
 	}
 	if updatedAt < createdAt {
-		return ErrTimestampOrder
+		return crex.Newf(ErrInvalidTimestamp, "update time %d is before creation time %d", updatedAt, createdAt)
 	}
 	return nil
 }
@@ -46,10 +46,10 @@ func validateTimestamps(createdAt, updatedAt int64) error {
 func validateDigest(digest string) error {
 	d, err := reference.ParseDigest(digest)
 	if err != nil {
-		return crex.Wrap(ErrDigestInvalid, err)
+		return crex.Wrap(ErrInvalidDigest, err)
 	}
 	if d.String() != digest {
-		return crex.Newf(ErrDigestInvalid, "digest %q must be written as %q", digest, d)
+		return crex.Newf(ErrInvalidDigest, "digest %q must be written as %q", digest, d)
 	}
 	return nil
 }
@@ -59,7 +59,7 @@ func validateDigest(digest string) error {
 // Counts must not be negative.
 func validateCount(n int) error {
 	if n < 0 {
-		return ErrCountNegative
+		return crex.Newf(ErrInvalidCount, "count %d is negative", n)
 	}
 	return nil
 }

@@ -45,12 +45,12 @@ func NewClient(registry reference.Registry, credentials Credentials, httpClient 
 
 // Creates namespace.
 func (c *Client) CreateNamespace(ctx context.Context, namespace string, info NamespaceInfo) (*Namespace, error) {
-	body, err := codec.Encode(info, BodyFormat)
+	body, err := encodeBody(info)
 	if err != nil {
-		return nil, crex.Wrap(ErrRequestEncode, err)
+		return nil, err
 	}
 
-	req, err := c.newRequest(ctx, http.MethodPut, NamespacePath(namespace), nil, bytes.NewReader(body))
+	req, err := c.newRequest(ctx, http.MethodPut, NamespacePath(namespace), nil, body)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (c *Client) CreateNamespace(ctx context.Context, namespace string, info Nam
 	return &ns, nil
 }
 
-// Retrieves namespace metadata.
+// Reads namespace metadata.
 func (c *Client) ReadNamespace(ctx context.Context, namespace string) (*Namespace, error) {
 	req, err := c.newRequest(ctx, http.MethodGet, NamespacePath(namespace), nil, nil)
 	if err != nil {
@@ -81,12 +81,12 @@ func (c *Client) ReadNamespace(ctx context.Context, namespace string) (*Namespac
 
 // Changes the description of a namespace.
 func (c *Client) UpdateNamespace(ctx context.Context, namespace string, update NamespaceUpdate) (*Namespace, error) {
-	body, err := codec.Encode(update, BodyFormat)
+	body, err := encodeBody(update)
 	if err != nil {
-		return nil, crex.Wrap(ErrRequestEncode, err)
+		return nil, err
 	}
 
-	req, err := c.newRequest(ctx, http.MethodPatch, NamespacePath(namespace), nil, bytes.NewReader(body))
+	req, err := c.newRequest(ctx, http.MethodPatch, NamespacePath(namespace), nil, body)
 	if err != nil {
 		return nil, err
 	}
@@ -100,8 +100,8 @@ func (c *Client) UpdateNamespace(ctx context.Context, namespace string, update N
 	return &ns, nil
 }
 
-// Permanently deletes a namespace.
-func (c *Client) DeleteNamespace(ctx context.Context, namespace string) error {
+// Permanently removes a namespace.
+func (c *Client) RemoveNamespace(ctx context.Context, namespace string) error {
 	req, err := c.newRequest(ctx, http.MethodDelete, NamespacePath(namespace), nil, nil)
 	if err != nil {
 		return err
@@ -126,12 +126,12 @@ func (c *Client) ListNamespaces(ctx context.Context, page Page) (*NamespaceList,
 
 // Creates resource in namespace.
 func (c *Client) CreateResource(ctx context.Context, namespace, resource string, info ResourceInfo) (*Resource, error) {
-	body, err := codec.Encode(info, BodyFormat)
+	body, err := encodeBody(info)
 	if err != nil {
-		return nil, crex.Wrap(ErrRequestEncode, err)
+		return nil, err
 	}
 
-	req, err := c.newRequest(ctx, http.MethodPut, ResourcePath(namespace, resource), nil, bytes.NewReader(body))
+	req, err := c.newRequest(ctx, http.MethodPut, ResourcePath(namespace, resource), nil, body)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +145,7 @@ func (c *Client) CreateResource(ctx context.Context, namespace, resource string,
 	return &res, nil
 }
 
-// Retrieves resource metadata.
+// Reads resource metadata.
 func (c *Client) ReadResource(ctx context.Context, namespace, resource string) (*Resource, error) {
 	req, err := c.newRequest(ctx, http.MethodGet, ResourcePath(namespace, resource), nil, nil)
 	if err != nil {
@@ -162,12 +162,12 @@ func (c *Client) ReadResource(ctx context.Context, namespace, resource string) (
 
 // Changes the description of a resource.
 func (c *Client) UpdateResource(ctx context.Context, namespace, resource string, update ResourceUpdate) (*Resource, error) {
-	body, err := codec.Encode(update, BodyFormat)
+	body, err := encodeBody(update)
 	if err != nil {
-		return nil, crex.Wrap(ErrRequestEncode, err)
+		return nil, err
 	}
 
-	req, err := c.newRequest(ctx, http.MethodPatch, ResourcePath(namespace, resource), nil, bytes.NewReader(body))
+	req, err := c.newRequest(ctx, http.MethodPatch, ResourcePath(namespace, resource), nil, body)
 	if err != nil {
 		return nil, err
 	}
@@ -181,8 +181,8 @@ func (c *Client) UpdateResource(ctx context.Context, namespace, resource string,
 	return &res, nil
 }
 
-// Permanently deletes a resource.
-func (c *Client) DeleteResource(ctx context.Context, namespace, resource string) error {
+// Permanently removes a resource.
+func (c *Client) RemoveResource(ctx context.Context, namespace, resource string) error {
 	req, err := c.newRequest(ctx, http.MethodDelete, ResourcePath(namespace, resource), nil, nil)
 	if err != nil {
 		return err
@@ -205,7 +205,7 @@ func (c *Client) ListResources(ctx context.Context, namespace string, page Page)
 	return &list, nil
 }
 
-// Retrieves release metadata with archive details.
+// Reads release metadata with archive details.
 func (c *Client) ReadRelease(ctx context.Context, namespace, resource, version string) (*Release, error) {
 	req, err := c.newRequest(ctx, http.MethodGet, ReleasePath(namespace, resource, version), nil, nil)
 	if err != nil {
@@ -235,8 +235,8 @@ func (c *Client) MakeReleasePublic(ctx context.Context, namespace, resource, ver
 	return &rel, nil
 }
 
-// Permanently deletes a release.
-func (c *Client) DeleteRelease(ctx context.Context, namespace, resource, version string) error {
+// Permanently removes a release.
+func (c *Client) RemoveRelease(ctx context.Context, namespace, resource, version string) error {
 	req, err := c.newRequest(ctx, http.MethodDelete, ReleasePath(namespace, resource, version), nil, nil)
 	if err != nil {
 		return err
@@ -293,25 +293,22 @@ func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, versi
 	}
 	req.Header.Set(httpx.HeaderAccept, MediaTypeArchive.String())
 
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(req)
 	if err != nil {
-		return nil, crex.SystemError("cannot reach registry", "the request to the registry failed").
-			Cause(crex.Wrap(ErrHTTPExecute, err)).
+		return nil, err
+	}
+	return resp.Body, nil
+}
+
+// Encodes v as a request body in [BodyFormat].
+func encodeBody(v any) (io.Reader, error) {
+	data, err := codec.Encode(v, BodyFormat)
+	if err != nil {
+		return nil, crex.ProgrammingError("cannot encode request", "the request body could not be encoded").
+			Cause(err).
 			Err()
 	}
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		defer resp.Body.Close()
-		regErr, err := decodeRegistryError(resp)
-		if err != nil {
-			return nil, crex.SystemErrorf("registry request failed", "the server returned status %d (%s)", resp.StatusCode, resp.Status).
-				Cause(ErrHTTPStatus).
-				Err()
-		}
-		return nil, regErr
-	}
-
-	return resp.Body, nil
+	return bytes.NewReader(data), nil
 }
 
 // Creates an HTTP request with the given method, path, query, and body, and
@@ -319,7 +316,7 @@ func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, versi
 func (c *Client) newRequest(ctx context.Context, method, path string, query url.Values, body io.Reader) (*http.Request, error) {
 	req, err := httpx.NewRequest(ctx, method, c.registry.String(), path, query, body)
 	if err != nil {
-		return nil, crex.Wrap(ErrHTTPRequest, err)
+		return nil, err
 	}
 	if c.credentials == nil {
 		return req, nil
@@ -334,29 +331,43 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 	return req, nil
 }
 
-// Executes an HTTP request and decodes the response body into result.
+// Sends an HTTP request and returns the response when its status is in the
+// 2xx range.
 //
 // A response outside the 2xx range carries an [Error], which is returned as
 // is. If that error cannot be decoded, a system error is returned instead.
-// result may be nil when no body is expected.
-func (c *Client) do(req *http.Request, result any) error {
+// The caller closes the body of the returned response.
+func (c *Client) send(req *http.Request) (*http.Response, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return crex.SystemError("cannot reach registry", "the request to the registry failed").
-			Cause(crex.Wrap(ErrHTTPExecute, err)).
+		return nil, crex.SystemError("cannot reach registry", "the request to the registry failed").
+			Recovery("Check your network connection and try again.").
+			Cause(err).
 			Err()
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		regErr, err := decodeRegistryError(resp)
-		if err != nil {
-			return crex.SystemErrorf("registry request failed", "the server returned status %d (%s)", resp.StatusCode, resp.Status).
-				Cause(ErrHTTPStatus).
-				Err()
-		}
-		return regErr
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return resp, nil
 	}
+
+	defer resp.Body.Close()
+	regErr, err := decodeRegistryError(resp)
+	if err != nil {
+		return nil, crex.SystemErrorf("registry request failed", "the registry answered with status %d (%s) and an unreadable error", resp.StatusCode, resp.Status).
+			Cause(err).
+			Err()
+	}
+	return nil, regErr
+}
+
+// Sends an HTTP request and decodes the response body into result.
+//
+// Fails as [Client.send] does. result may be nil when no body is expected.
+func (c *Client) do(req *http.Request, result any) error {
+	resp, err := c.send(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
 
 	if result != nil {
 		data, err := io.ReadAll(resp.Body)
@@ -365,7 +376,7 @@ func (c *Client) do(req *http.Request, result any) error {
 		}
 		if err != nil {
 			return crex.SystemError("cannot read registry response", "the registry returned an unreadable response").
-				Cause(crex.Wrap(ErrResponseDecode, err)).
+				Cause(err).
 				Err()
 		}
 	}

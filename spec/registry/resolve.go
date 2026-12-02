@@ -11,9 +11,10 @@ import (
 // Resolves a reference to a specific release with full metadata.
 //
 // First checks that the resource has the type of the reference, and returns
-// [ErrTypeMismatch] if not. Then lists every release and finds the one with
-// the highest version that satisfies the version constraint. Returns the full
-// [Release] with digest and archive details.
+// an error wrapping [ErrInvalidResourceType] if not. Then lists every release
+// and finds the one with the highest version that satisfies the version
+// constraint, and returns an error wrapping [ErrReleaseNotFound] if none
+// does. Returns the full [Release] with digest and archive details.
 func ResolveRelease(ctx context.Context, client *Client, ref *reference.Reference) (*Release, error) {
 	if err := checkResourceType(ctx, client, ref); err != nil {
 		return nil, err
@@ -24,7 +25,7 @@ func ResolveRelease(ctx context.Context, client *Client, ref *reference.Referenc
 
 // Checks that the resource ref names has the type of ref in the registry.
 //
-// Returns an error wrapping [ErrTypeMismatch] when the types differ.
+// Returns an error wrapping [ErrInvalidResourceType] when the types differ.
 func checkResourceType(ctx context.Context, client *Client, ref *reference.Reference) error {
 	res, err := client.ReadResource(ctx, ref.Namespace(), ref.Name())
 	if err != nil {
@@ -32,7 +33,7 @@ func checkResourceType(ctx context.Context, client *Client, ref *reference.Refer
 	}
 
 	if res.Type != ref.Type() {
-		return crex.Newf(ErrTypeMismatch, "resource %q has type %q where %q is expected", ref.Path(), res.Type, ref.Type())
+		return crex.Newf(ErrInvalidResourceType, "resource %q has type %q where %q is expected", ref.Path(), res.Type, ref.Type())
 	}
 	return nil
 }
@@ -57,12 +58,12 @@ func resolveVersionConstraint(ctx context.Context, client *Client, ref *referenc
 	}
 
 	if len(releases) == 0 {
-		return nil, crex.Newf(ErrNoReleases, `resource "%s/%s"`, ref.Namespace(), ref.Name())
+		return nil, crex.Newf(ErrReleaseNotFound, `resource "%s/%s" has no releases`, ref.Namespace(), ref.Name())
 	}
 
 	latestVersion := FindLatestVersion(releases, ref.Version())
 	if latestVersion == nil {
-		return nil, crex.Newf(ErrNoMatchingVersion, "constraint %q", ref.Version())
+		return nil, crex.Newf(ErrReleaseNotFound, `resource "%s/%s" has no release that satisfies the constraint %q`, ref.Namespace(), ref.Name(), ref.Version())
 	}
 
 	return client.ReadRelease(ctx, ref.Namespace(), ref.Name(), latestVersion.String())

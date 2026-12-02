@@ -24,8 +24,8 @@ func TestOpenFile(t *testing.T) {
 }
 
 func TestOpenFile_NotFound(t *testing.T) {
-	if _, err := openFile(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, ErrNotFound) {
-		t.Errorf("openFile() = %v, want %v", err, ErrNotFound)
+	if _, err := openFile(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, ErrEntryNotFound) {
+		t.Errorf("openFile() = %v, want %v", err, ErrEntryNotFound)
 	}
 }
 
@@ -49,8 +49,8 @@ func TestReadMeta(t *testing.T) {
 }
 
 func TestReadMeta_NotFound(t *testing.T) {
-	if _, err := readMeta(filepath.Join(t.TempDir(), "missing.json")); !errors.Is(err, ErrNotFound) {
-		t.Errorf("readMeta() = %v, want %v", err, ErrNotFound)
+	if _, err := readMeta(filepath.Join(t.TempDir(), "missing.json")); !errors.Is(err, ErrEntryNotFound) {
+		t.Errorf("readMeta() = %v, want %v", err, ErrEntryNotFound)
 	}
 }
 

@@ -49,7 +49,7 @@ func (r *Release) Validate() error {
 		return crex.Wrap(ErrInvalidRelease, err)
 	}
 	if r.Size <= 0 {
-		return crex.Wrap(ErrInvalidRelease, ErrSizeInvalid)
+		return crex.Wrap(ErrInvalidRelease, crex.Newf(ErrInvalidSize, "archive size %d is not positive", r.Size))
 	}
 	if err := validateDigest(r.Digest); err != nil {
 		return crex.Wrap(ErrInvalidRelease, err)
