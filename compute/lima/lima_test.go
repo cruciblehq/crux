@@ -92,7 +92,7 @@ func TestLimaURL(t *testing.T) {
 
 func TestLimaEnv_ContainsLimaHome(t *testing.T) {
 	env := limaEnv()
-	want := fmt.Sprintf("LIMA_HOME=%s", dirs.VM())
+	want := fmt.Sprintf("LIMA_HOME=%s", dirs.LimaHome())
 	if slices.Contains(env, want) {
 		return
 	}

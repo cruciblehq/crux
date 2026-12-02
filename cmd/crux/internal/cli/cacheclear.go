@@ -9,7 +9,8 @@ import (
 )
 
 // Represents the 'crux cache clear' command.
-type CacheClearCmd struct{}
+type CacheClearCmd struct {
+}
 
 // Executes the cache clear command.
 func (c *CacheClearCmd) Run(_ context.Context) error {

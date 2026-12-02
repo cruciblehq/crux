@@ -5,7 +5,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/cruciblehq/crux/authority"
@@ -36,13 +35,13 @@ func openAuthority() (*authority.Authority, error) {
 // The record keeps the instance identifier and token so crux can enroll the
 // instance once it boots. The provider places the returned JSON where the
 // agent on the instance reads it.
-func newInstance(name string) ([]byte, error) {
+func createInstanceRecord(name string) ([]byte, error) {
 	auth, err := openAuthority()
 	if err != nil {
 		return nil, err
 	}
-	rec := instances.New()
-	if err := instances.Save(dirs.Instances(), name, rec); err != nil {
+	rec, err := instances.Create(dirs.Instances(), name)
+	if err != nil {
 		return nil, err
 	}
 	return codec.Encode(trust.Enrollment{
@@ -62,12 +61,12 @@ func connectInstance(ctx context.Context, name, addr string) (agent.Agent, error
 	if err != nil {
 		return nil, err
 	}
-	rec, err := instances.Load(dirs.Instances(), name)
+	rec, err := instances.Read(dirs.Instances(), name)
 	if err != nil {
 		return nil, err
 	}
 	if !rec.Enrolled() {
-		return nil, crex.Newf(ErrNotEnrolled, "instance %q has not enrolled", name)
+		return nil, crex.Newf(ErrInstanceNotEnrolled, "instance %q has not enrolled", name)
 	}
 	cert, err := auth.Client()
 	if err != nil {
@@ -87,7 +86,7 @@ func enrollInstance(ctx context.Context, name, addr string) error {
 	if err != nil {
 		return err
 	}
-	rec, err := instances.Load(dirs.Instances(), name)
+	rec, err := instances.Read(dirs.Instances(), name)
 	if err != nil {
 		return err
 	}
@@ -106,7 +105,7 @@ func enrollInstance(ctx context.Context, name, addr string) error {
 	}
 
 	rec.Token = nil
-	return instances.Save(dirs.Instances(), name, rec)
+	return instances.Update(dirs.Instances(), name, rec)
 }
 
 // Returns a client for enrolling the agent on the instance at addr.
@@ -118,13 +117,7 @@ func dialEnrollment(auth *authority.Authority, addr string) (*client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &client{
-		base: (&url.URL{Scheme: "https", Host: addr}).String(),
-		client: &http.Client{Transport: &http.Transport{
-			TLSClientConfig:   trust.EnrollConfig(cert),
-			ForceAttemptHTTP2: true,
-		}},
-	}, nil
+	return newClient(addr, trust.EnrollConfig(cert)), nil
 }
 
 // Asks the agent on the instance name for its certificate request and checks
@@ -133,17 +126,17 @@ func dialEnrollment(auth *authority.Authority, addr string) (*client, error) {
 // The agent must prove it holds token on this TLS session, and the request
 // must carry the key the agent used in TLS.
 func requestEnrollment(ctx context.Context, r *client, name string, token []byte) (*x509.CertificateRequest, error) {
-	resp, err := r.send(ctx, agent.EndpointEnroll, agent.MediaTypeEnrollRequest, agent.EnrollRequest{})
+	resp, err := r.send(ctx, http.MethodPost, agent.EnrollPath(), "", nil)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 	var er agent.EnrollResponse
-	if err := decodeResponse(resp, agent.MediaTypeEnrollResponse, &er); err != nil {
+	if err := decodeResponse(resp, http.StatusOK, agent.MediaTypeEnrollResponse, &er); err != nil {
 		return nil, err
 	}
 	if resp.TLS == nil {
-		return nil, crex.Newf(ErrNotEnrolled, "enrollment response for instance %q did not arrive over TLS", name)
+		return nil, crex.Newf(ErrInstanceNotEnrolled, "enrollment response for instance %q did not arrive over TLS", name)
 	}
 	return trust.VerifyEnrollment(*resp.TLS, er.Request, er.Proof, token)
 }
@@ -156,7 +149,7 @@ func certifyInstance(ctx context.Context, r *client, auth *authority.Authority, 
 		return err
 	}
 	req := agent.CertifyRequest{Certificate: der}
-	return r.call(ctx, agent.EndpointCertify, agent.MediaTypeCertifyRequest, req, agent.MediaTypeCertifyResponse, &agent.CertifyResponse{})
+	return r.call(ctx, http.MethodPost, agent.CertifyPath(), agent.MediaTypeCertifyRequest, req, http.StatusNoContent, "", nil)
 }
 
 // Blocks until the instance name at addr is enrolled and healthy.
@@ -185,7 +178,7 @@ func instanceReady(ctx context.Context, name, addr string) error {
 	ctx, cancel := context.WithTimeout(ctx, instanceTryTimeout)
 	defer cancel()
 
-	rec, err := instances.Load(dirs.Instances(), name)
+	rec, err := instances.Read(dirs.Instances(), name)
 	if err != nil {
 		return err
 	}

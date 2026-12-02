@@ -13,6 +13,8 @@ import (
 )
 
 // Represents the 'crux cache remove' command.
+//
+// Removes the entries of the given references.
 type CacheRemoveCmd struct {
 	Type       string   `arg:"" help:"Resource type (machine, runtime, service, interface, template, widget, or blueprint)."`
 	References []string `arg:"" help:"References to remove (e.g., namespace/resource 1.0.0)."`
@@ -20,6 +22,12 @@ type CacheRemoveCmd struct {
 
 // Executes the cache remove command.
 func (c *CacheRemoveCmd) Run(_ context.Context) error {
+	localCache, err := cache.Open(dirs.Registry())
+	if err != nil {
+		return err
+	}
+	defer localCache.Close()
+
 	slog.Info("removing cache entries...")
 
 	resType, err := manifest.ParseResourceType(c.Type)
@@ -28,12 +36,6 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 			Recovery("Use a valid resource type such as 'widget' or 'service'.").
 			Err()
 	}
-
-	localCache, err := cache.Open(dirs.Registry())
-	if err != nil {
-		return err
-	}
-	defer localCache.Close()
 
 	for _, refStr := range c.References {
 		if err := removeReference(localCache, resType, refStr); err != nil {

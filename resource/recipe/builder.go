@@ -10,8 +10,8 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Author label recorded in the OCI history of the final exported image.
-const commitAuthorExport = "export"
+// Text recorded as created_by in the history of the final exported image.
+const createdByExport = "crux: export"
 
 // Orchestrates a recipe build pipeline against an instance.
 //
@@ -48,30 +48,30 @@ func (b *Builder) Build(ctx context.Context, recipe *manifest.Recipe, entrypoint
 	}
 
 	stageImages := make(map[string]agent.ImageID)
-	var currentCtr agent.Container
+	var current agent.ContainerID
 	defer func() {
-		if currentCtr != nil {
-			currentCtr.Destroy(ctx)
+		if current != "" {
+			b.agent.RemoveContainer(ctx, current)
 		}
 	}()
 
 	for i := range recipe.Stages {
-		if currentCtr != nil {
-			currentCtr.Destroy(ctx)
-			currentCtr = nil
+		if current != "" {
+			b.agent.RemoveContainer(ctx, current)
+			current = ""
 		}
-		ctr, err := b.runStage(ctx, i+1, &recipe.Stages[i], stageImages)
+		id, err := b.runStage(ctx, i+1, &recipe.Stages[i], stageImages)
 		if err != nil {
 			return err
 		}
-		currentCtr = ctr
+		current = id
 	}
 
-	if err := b.setEntrypoint(ctx, currentCtr, entrypoint); err != nil {
+	if err := b.setEntrypoint(ctx, current, entrypoint); err != nil {
 		return err
 	}
 
-	return b.exportImage(ctx, currentCtr, w)
+	return b.exportImage(ctx, current, w)
 }
 
 // Sets the image entrypoint on the container before it is committed.
@@ -79,28 +79,28 @@ func (b *Builder) Build(ctx context.Context, recipe *manifest.Recipe, entrypoint
 // The entrypoint comes from the resource config rather than from a step, so
 // it is applied as an image config update after all stages and steps have
 // run.
-func (b *Builder) setEntrypoint(ctx context.Context, ctr agent.Container, entrypoint []string) error {
+func (b *Builder) setEntrypoint(ctx context.Context, ctr agent.ContainerID, entrypoint []string) error {
 	if len(entrypoint) == 0 {
 		return nil
 	}
-	cfg, err := ctr.Inspect(ctx)
+	cfg, err := b.agent.ReadContainerImageConfig(ctx, ctr)
 	if err != nil {
 		return crex.Wrap(ErrBuild, err)
 	}
 	cfg.Entrypoint = entrypoint
-	if err := ctr.Configure(ctx, cfg); err != nil {
+	if err := b.agent.UpdateContainerImageConfig(ctx, ctr, cfg); err != nil {
 		return crex.Wrap(ErrBuild, err)
 	}
 	return nil
 }
 
 // Commits the container and writes its image to w as an OCI tar archive.
-func (b *Builder) exportImage(ctx context.Context, ctr agent.Container, w io.Writer) error {
-	ref, err := ctr.Commit(ctx, commitAuthorExport)
+func (b *Builder) exportImage(ctx context.Context, ctr agent.ContainerID, w io.Writer) error {
+	ref, err := b.agent.CommitContainer(ctx, ctr, createdByExport)
 	if err != nil {
 		return crex.Wrap(ErrBuild, err)
 	}
-	if err := b.agent.Export(ctx, ref, w); err != nil {
+	if err := b.agent.ExportImage(ctx, ref, w); err != nil {
 		return crex.Wrap(ErrBuild, err)
 	}
 	return nil

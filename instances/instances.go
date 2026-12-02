@@ -24,21 +24,35 @@ func (r Record) Enrolled() bool {
 	return len(r.Token) == 0
 }
 
-// Returns a record for a new instance with a fresh identifier and token.
-func New() Record {
-	return Record{
+// Creates the record for a new instance name in dir.
+//
+// The record gets a fresh identifier and token. Returns [ErrRecordExists]
+// when dir already holds a record for name.
+func Create(dir, name string) (Record, error) {
+	exists, err := file.PathExists(path(dir, name))
+	if err != nil {
+		return Record{}, err
+	}
+	if exists {
+		return Record{}, crex.Newf(ErrRecordExists, "a record for instance %q exists", name)
+	}
+	r := Record{
 		ID:    trust.NewInstanceID(),
 		Token: trust.NewToken(),
 	}
+	if err := write(dir, name, r); err != nil {
+		return Record{}, err
+	}
+	return r, nil
 }
 
 // Reads the record for the instance name from dir.
 //
-// Returns [ErrNotFound] when there is no record.
-func Load(dir, name string) (Record, error) {
+// Returns [ErrRecordNotFound] when there is no record.
+func Read(dir, name string) (Record, error) {
 	data, err := os.ReadFile(path(dir, name))
 	if errors.Is(err, fs.ErrNotExist) {
-		return Record{}, crex.Newf(ErrNotFound, "no record for instance %q", name)
+		return Record{}, crex.Newf(ErrRecordNotFound, "no record for instance %q", name)
 	}
 	if err != nil {
 		return Record{}, err
@@ -53,8 +67,33 @@ func Load(dir, name string) (Record, error) {
 	return r, nil
 }
 
+// Replaces the record for the instance name in dir with r.
+//
+// Returns [ErrRecordNotFound] when there is no record.
+func Update(dir, name string, r Record) error {
+	exists, err := file.PathExists(path(dir, name))
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return crex.Newf(ErrRecordNotFound, "no record for instance %q", name)
+	}
+	return write(dir, name, r)
+}
+
+// Removes the record for the instance name from dir.
+//
+// Returns [ErrRecordNotFound] when there is no record.
+func Remove(dir, name string) error {
+	err := os.Remove(path(dir, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return crex.Newf(ErrRecordNotFound, "no record for instance %q", name)
+	}
+	return err
+}
+
 // Writes the record for the instance name to dir.
-func Save(dir, name string, r Record) error {
+func write(dir, name string, r Record) error {
 	if err := os.MkdirAll(dir, file.OwnerDirMode); err != nil {
 		return err
 	}
@@ -63,14 +102,6 @@ func Save(dir, name string, r Record) error {
 		return err
 	}
 	return file.WriteFile(path(dir, name), data, file.OwnerFileMode)
-}
-
-// Deletes the record for the instance name from dir, if there is one.
-func Remove(dir, name string) error {
-	if err := os.Remove(path(dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
 }
 
 // Returns the file of the record for the instance name.

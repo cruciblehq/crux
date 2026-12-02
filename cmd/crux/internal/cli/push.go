@@ -71,10 +71,6 @@ func pushError(err error) error {
 		return crex.UserError(descPushPackage, "the resource name in crucible.yaml is invalid").
 			Recovery("Use the format 'namespace/resource' in resource.name, then try again.").
 			Reclassify(err)
-	case errors.Is(err, registry.ErrRegistryOperation):
-		return crex.SystemError(descPushPackage, "the registry could not accept the package upload").
-			Recovery("Check your network connection and try again.").
-			Reclassify(err)
 	default:
 		return err
 	}

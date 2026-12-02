@@ -46,8 +46,8 @@ func TestConfigTemplate_IsValid(t *testing.T) {
 		`install -m 0755 "/mnt/crucible/machine/cruxd-aarch64" /usr/local/bin/cruxd`,
 		`cat > "/etc/crucible/enrollment.json" <<'EOF'`,
 		`{"instance":"abc"}`,
-		"Environment=CRUXD_ENROLLMENT=/etc/crucible/enrollment.json",
-		`export CRUXD_ENROLLMENT="/etc/crucible/enrollment.json"`,
+		"ExecStart=/usr/local/bin/cruxd --port 2789 --enrollment /etc/crucible/enrollment.json",
+		`command_args="--port 2789 --enrollment /etc/crucible/enrollment.json"`,
 		"guestPort: 2789",
 		"hostPort: 2789",
 	}

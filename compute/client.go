@@ -7,9 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync/atomic"
 
 	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/utils-go/codec"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
@@ -19,6 +19,24 @@ import (
 // Make sure the HTTP client satisfies the agent contract.
 var _ agent.Agent = (*client)(nil)
 
+// Sentinels of spec/agent that each error code in an [agent.Error] maps to.
+//
+// Codes without a sentinel are only tagged with [ErrCruxd].
+var errorCodeSentinels = map[agent.ErrorCode]error{
+	agent.ErrorCodeImageNotFound:       agent.ErrImageNotFound,
+	agent.ErrorCodePathNotFound:        agent.ErrPathNotFound,
+	agent.ErrorCodeContainerNotFound:   agent.ErrContainerNotFound,
+	agent.ErrorCodeContainerStarted:    agent.ErrContainerStarted,
+	agent.ErrorCodeContainerNotStarted: agent.ErrContainerNotStarted,
+	agent.ErrorCodeBlueprintNotFound:   agent.ErrBlueprintNotFound,
+	agent.ErrorCodeBlueprintExists:     agent.ErrBlueprintExists,
+	agent.ErrorCodeBlueprintStarted:    agent.ErrBlueprintStarted,
+	agent.ErrorCodeBlueprintNotStarted: agent.ErrBlueprintNotStarted,
+	agent.ErrorCodeLocalResource:       agent.ErrUnsupportedLocalResource,
+	agent.ErrorCodeDigestMismatch:      agent.ErrInvalidDigest,
+	agent.ErrorCodeAgentNotEnrolled:    ErrInstanceNotEnrolled,
+}
+
 // Client for cruxd, the agent on an instance, over HTTPS.
 //
 // Each method sends one request to cruxd and maps its response back to the
@@ -26,6 +44,7 @@ var _ agent.Agent = (*client)(nil)
 type client struct {
 	base   string       // Base URL of the cruxd endpoint.
 	client *http.Client // Client used for every request.
+	closed atomic.Bool  // Whether Close was called.
 }
 
 // Connects to cruxd at addr over TLS with cfg.
@@ -35,247 +54,141 @@ type client struct {
 // learns about revoked certificates. Returns an error when cruxd cannot be
 // reached or reports a protocol version other than [agent.Version].
 func Dial(ctx context.Context, addr string, cfg *tls.Config, revocations []byte) (agent.Agent, error) {
-	r := &client{
+	c := newClient(addr, cfg)
+	var resp agent.HandshakeResponse
+	req := agent.HandshakeRequest{Version: agent.Version, Revocations: revocations}
+	if err := c.call(ctx, http.MethodPost, agent.HandshakePath(), agent.MediaTypeHandshakeRequest, req, http.StatusOK, agent.MediaTypeHandshakeResponse, &resp); err != nil {
+		return nil, err
+	}
+	if resp.Version != agent.Version {
+		return nil, crex.Newf(ErrUnsupportedAgentVersion, "cruxd speaks protocol version %q where version %q is expected", resp.Version, agent.Version)
+	}
+	return c, nil
+}
+
+// Returns a client for cruxd at addr over TLS with cfg, without a handshake.
+func newClient(addr string, cfg *tls.Config) *client {
+	return &client{
 		base: (&url.URL{Scheme: "https", Host: addr}).String(),
 		client: &http.Client{Transport: &http.Transport{
 			TLSClientConfig:   cfg,
 			ForceAttemptHTTP2: true,
 		}},
 	}
-	var resp agent.HandshakeResponse
-	req := agent.HandshakeRequest{Version: agent.Version, Revocations: revocations}
-	if err := r.call(ctx, agent.EndpointHandshake, agent.MediaTypeHandshakeRequest, req, agent.MediaTypeHandshakeResponse, &resp); err != nil {
-		return nil, err
-	}
-	if resp.Version != agent.Version {
-		return nil, crex.Newf(ErrIncompatibleCruxd, "cruxd speaks protocol version %q where version %q is expected", resp.Version, agent.Version)
-	}
-	return r, nil
-}
-
-// Imports an OCI image archive into the agent's own store.
-func (r *client) Import(ctx context.Context, archive io.Reader) (agent.ImageID, error) {
-	resp, err := r.sendData(ctx, agent.EndpointImport, agent.MediaTypeImportRequest, agent.ImportRequest{}, agent.MediaTypeImageArchive, archive)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	var out agent.ImportResponse
-	if err := decodeResponse(resp, agent.MediaTypeImportResponse, &out); err != nil {
-		return "", err
-	}
-	return out.Image, nil
-}
-
-// Exports the named image as an OCI tar archive written to w.
-func (r *client) Export(ctx context.Context, ref agent.ImageID, w io.Writer) error {
-	resp, err := r.send(ctx, agent.EndpointExport, agent.MediaTypeExportRequest, agent.ExportRequest{Image: ref})
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	archive, err := decodeData(resp, agent.MediaTypeExportResponse, &agent.ExportResponse{}, agent.MediaTypeImageArchive)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(w, archive); err != nil {
-		return crex.Wrap(ErrCruxd, err)
-	}
-	return nil
-}
-
-// Extracts a directory tree from the named image as a tar stream.
-//
-// The returned [io.ReadCloser] streams the data part of the response and must
-// be closed by the caller.
-func (r *client) Extract(ctx context.Context, ref agent.ImageID, path string) (io.ReadCloser, error) {
-	resp, err := r.send(ctx, agent.EndpointExtract, agent.MediaTypeExtractRequest, agent.ExtractRequest{Image: ref, Path: path})
-	if err != nil {
-		return nil, err
-	}
-	tree, err := decodeData(resp, agent.MediaTypeExtractResponse, &agent.ExtractResponse{}, agent.MediaTypeFileTree)
-	if err != nil {
-		resp.Body.Close()
-		return nil, err
-	}
-	return struct {
-		io.Reader
-		io.Closer
-	}{tree, resp.Body}, nil
-}
-
-// Returns the OCI image config for the named image.
-func (r *client) Inspect(ctx context.Context, ref agent.ImageID) (agent.ImageConfig, error) {
-	var out agent.InspectImageResponse
-	req := agent.InspectImageRequest{Image: ref}
-	if err := r.call(ctx, agent.EndpointInspect, agent.MediaTypeInspectImageRequest, req, agent.MediaTypeInspectImageResponse, &out); err != nil {
-		return agent.ImageConfig{}, err
-	}
-	return out.Config, nil
-}
-
-// Removes the named image from the agent's image store.
-func (r *client) Remove(ctx context.Context, ref agent.ImageID) error {
-	return r.call(ctx, agent.EndpointRemove, agent.MediaTypeRemoveRequest, agent.RemoveRequest{Image: ref}, agent.MediaTypeRemoveResponse, &agent.RemoveResponse{})
-}
-
-// Creates a new container from a previously imported image.
-func (r *client) Load(ctx context.Context, ref agent.ImageID, opts agent.ExecOptions) (agent.Container, error) {
-	var out agent.LoadResponse
-	req := agent.LoadRequest{Image: ref, Options: opts}
-	if err := r.call(ctx, agent.EndpointLoad, agent.MediaTypeLoadRequest, req, agent.MediaTypeLoadResponse, &out); err != nil {
-		return nil, err
-	}
-	return &container{client: r, id: out.ID}, nil
-}
-
-// Runs the slices of a blueprint on the instance.
-func (r *client) Apply(ctx context.Context, req agent.ApplyRequest) error {
-	return r.call(ctx, agent.EndpointApply, agent.MediaTypeApplyRequest, req, agent.MediaTypeApplyResponse, &agent.ApplyResponse{})
-}
-
-// Imports a package archive into the store of blueprint.
-func (r *client) ImportPackage(ctx context.Context, blueprint manifest.BlueprintID, archive io.Reader) error {
-	resp, err := r.sendData(ctx, agent.EndpointImportPackage, agent.MediaTypeImportPackageRequest, agent.ImportPackageRequest{Blueprint: blueprint}, agent.MediaTypePackageArchive, archive)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	return decodeResponse(resp, agent.MediaTypeImportPackageResponse, &agent.ImportPackageResponse{})
-}
-
-// Returns the state of blueprint on the instance.
-func (r *client) InspectBlueprint(ctx context.Context, blueprint manifest.BlueprintID) (agent.BlueprintStatus, error) {
-	var out agent.InspectBlueprintResponse
-	if err := r.call(ctx, agent.EndpointInspectBlueprint, agent.MediaTypeInspectBlueprintRequest, agent.InspectBlueprintRequest{Blueprint: blueprint}, agent.MediaTypeInspectBlueprintResponse, &out); err != nil {
-		return agent.BlueprintStatus{}, err
-	}
-	return out.Status, nil
-}
-
-// Returns the blueprints the instance runs.
-func (r *client) ListBlueprints(ctx context.Context) ([]manifest.BlueprintID, error) {
-	var out agent.ListBlueprintsResponse
-	if err := r.call(ctx, agent.EndpointListBlueprints, agent.MediaTypeListBlueprintsRequest, agent.ListBlueprintsRequest{}, agent.MediaTypeListBlueprintsResponse, &out); err != nil {
-		return nil, err
-	}
-	return out.Blueprints, nil
-}
-
-// Destroys everything blueprint has on the node.
-func (r *client) DestroyBlueprint(ctx context.Context, blueprint manifest.BlueprintID) error {
-	return r.call(ctx, agent.EndpointDestroyBlueprint, agent.MediaTypeDestroyBlueprintRequest, agent.DestroyBlueprintRequest{Blueprint: blueprint}, agent.MediaTypeDestroyBlueprintResponse, &agent.DestroyBlueprintResponse{})
 }
 
 // Checks that cruxd and the services it depends on can serve requests.
-func (r *client) Health(ctx context.Context) error {
-	return r.call(ctx, agent.EndpointHealth, agent.MediaTypeHealthRequest, agent.HealthRequest{}, agent.MediaTypeHealthResponse, &agent.HealthResponse{})
+func (c *client) Health(ctx context.Context) error {
+	return c.call(ctx, http.MethodGet, agent.HealthPath(), "", nil, http.StatusNoContent, "", nil)
 }
 
 // Releases idle connections to cruxd.
 //
-// Does not affect images or containers on the instance. Always returns nil.
-func (r *client) Close() error {
-	r.client.CloseIdleConnections()
+// Does not affect images, containers, or blueprints on the instance. Later
+// requests fail with [agent.ErrClosed]. Always returns nil.
+func (c *client) Close() error {
+	if c.closed.Swap(true) {
+		return nil
+	}
+	c.client.CloseIdleConnections()
 	return nil
 }
 
-// Sends req to endpoint and decodes the response into out.
-func (r *client) call(ctx context.Context, endpoint string, reqType mediatype.MediaType, req any, respType mediatype.MediaType, out any) error {
-	resp, err := r.send(ctx, endpoint, reqType, req)
+// Sends a request and checks that its response has status.
+//
+// When inType is not empty, in is encoded as the body with that media type.
+// When outType is not empty, the response must carry a body of that media
+// type, which is decoded into out.
+func (c *client) call(ctx context.Context, method, path string, inType mediatype.MediaType, in any, status int, outType mediatype.MediaType, out any) error {
+	resp, err := c.send(ctx, method, path, inType, in)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	return decodeResponse(resp, respType, out)
+	if outType == "" {
+		return checkResponse(resp, status, "")
+	}
+	return decodeResponse(resp, status, outType, out)
 }
 
-// Encodes req in [agent.BodyFormat] and posts it to endpoint.
+// Sends a request with v encoded in [agent.BodyFormat] as a body of media
+// type mt.
 //
-// The caller must close the response body.
-func (r *client) send(ctx context.Context, endpoint string, reqType mediatype.MediaType, req any) (*http.Response, error) {
-	body, err := codec.Encode(req, agent.BodyFormat)
+// An empty mt sends no body. The caller must close the response body.
+func (c *client) send(ctx context.Context, method, path string, mt mediatype.MediaType, v any) (*http.Response, error) {
+	if mt == "" {
+		return c.do(ctx, method, path, nil, "", nil)
+	}
+	body, err := codec.Encode(v, agent.BodyFormat)
 	if err != nil {
 		return nil, crex.Wrap(ErrCruxd, err)
 	}
-	return r.post(ctx, endpoint, reqType.With(agent.BodyFormat), bytes.NewReader(body))
+	return c.do(ctx, method, path, nil, mt.With(agent.BodyFormat), bytes.NewReader(body))
 }
 
-// Posts msg as the message part and data as the data part of a multipart body.
+// Sends a request with method to path under the base URL.
 //
-// The body is streamed, so data is not held in memory. The caller must close
-// the response body.
-func (r *client) sendData(ctx context.Context, endpoint string, mt mediatype.MediaType, msg any, dataType mediatype.MediaType, data io.Reader) (*http.Response, error) {
-	body, pw := io.Pipe()
-	mw := httpx.NewMultipartWriter(pw, mt, agent.BodyFormat)
-	go func() {
-		pw.CloseWithError(mw.Write(msg, dataType, data))
-	}()
-	return r.post(ctx, endpoint, mw.ContentType(), body)
-}
-
-// Posts body to endpoint with the given content type.
-//
-// The caller must close the response body.
-func (r *client) post(ctx context.Context, endpoint, contentType string, body io.Reader) (*http.Response, error) {
-	req, err := httpx.NewRequest(ctx, http.MethodPost, r.base, endpoint, nil, body)
+// query may be nil. When body is not nil, it is sent with contentType. Fails
+// with [agent.ErrClosed] after [client.Close]. The caller must close the
+// response body.
+func (c *client) do(ctx context.Context, method, path string, query url.Values, contentType string, body io.Reader) (*http.Response, error) {
+	if c.closed.Load() {
+		return nil, agent.ErrClosed
+	}
+	req, err := httpx.NewRequest(ctx, method, c.base, path, query, body)
 	if err != nil {
 		return nil, crex.Wrap(ErrCruxd, err)
 	}
-	req.Header.Set(httpx.HeaderContentType, contentType)
-	resp, err := r.client.Do(req)
+	if body != nil {
+		req.Header.Set(httpx.HeaderContentType, contentType)
+	}
+	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, crex.Wrap(ErrCruxd, err)
 	}
 	return resp, nil
 }
 
-// Checks resp for a failure and decodes its body into out.
-func decodeResponse(resp *http.Response, mt mediatype.MediaType, out any) error {
-	if err := checkResponse(resp, mt.With(agent.BodyFormat)); err != nil {
+// Checks resp for a failure and decodes its body of media type mt into out.
+func decodeResponse(resp *http.Response, status int, mt mediatype.MediaType, out any) error {
+	if err := checkResponse(resp, status, mt.With(agent.BodyFormat)); err != nil {
 		return err
 	}
 	return decodeBody(resp.Body, out)
 }
 
-// Checks resp for a failure, decodes its message part into out, and returns
-// its data part.
-//
-// The data part reads from the response body, which must stay open until the
-// data part is read.
-func decodeData(resp *http.Response, mt mediatype.MediaType, out any, dataType mediatype.MediaType) (io.Reader, error) {
-	if err := checkResponse(resp, ""); err != nil {
-		return nil, err
-	}
-	data, err := httpx.ReadMultipart(resp.Header.Get(httpx.HeaderContentType), resp.Body, mt, agent.BodyFormat, out, dataType)
-	if err != nil {
-		return nil, crex.Wrap(ErrCruxd, err)
-	}
-	return data, nil
-}
-
 // Returns the failure carried by resp, if any.
 //
-// An [agent.Error] payload is an operation failure, whatever the status, and
-// is returned wrapped so callers can inspect it. Any other response with a
-// status other than 200 is a transport failure. When expected is not empty,
-// the response must carry that content type.
-func checkResponse(resp *http.Response, expected string) error {
+// An [agent.Error] body is an operation failure, whatever the status, and is
+// returned by [operationError]. Any other response with a status other than
+// status is a transport failure. When contentType is not empty, the response
+// must carry that content type.
+func checkResponse(resp *http.Response, status int, contentType string) error {
 	ct := resp.Header.Get(httpx.HeaderContentType)
 	if mediatype.Matches(ct, agent.MediaTypeError.With(agent.BodyFormat)) {
 		var e agent.Error
 		if err := decodeBody(io.LimitReader(resp.Body, httpx.MaxErrorPayload), &e); err != nil {
 			return err
 		}
-		return crex.Wrap(ErrCruxd, &e)
+		return operationError(&e)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return crex.Newf(ErrCruxd, "cruxd returned status %d with %q", resp.StatusCode, httpx.ErrorBody(resp))
+	if resp.StatusCode != status {
+		return crex.Newf(ErrCruxd, "cruxd answered with status %d where %d is expected: %q", resp.StatusCode, status, httpx.ErrorBody(resp))
 	}
-	if expected != "" && !mediatype.Matches(ct, expected) {
-		return crex.Newf(ErrCruxd, "cruxd responded with media type %q where %q is expected", ct, expected)
+	if contentType != "" && !mediatype.Matches(ct, contentType) {
+		return crex.Newf(ErrCruxd, "cruxd answered with media type %q where %q is expected", ct, contentType)
 	}
 	return nil
+}
+
+// Returns e as an error wrapping [ErrCruxd], tagged with the sentinel of its
+// code when it has one, so callers can match it with errors.Is.
+func operationError(e *agent.Error) error {
+	err := crex.Wrap(ErrCruxd, e)
+	if sentinel, ok := errorCodeSentinels[e.Code]; ok {
+		return crex.Tag(err, sentinel)
+	}
+	return err
 }
 
 // Reads r to the end and decodes it into out.

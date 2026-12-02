@@ -16,7 +16,7 @@ import (
 const (
 	app           = "crux"      // Subdirectory under each XDG base directory.
 	limaName      = "lima"      // Vendored Lima installation.
-	vmName        = "vm"        // Lima home holding the VM.
+	limaHomeName  = "vm"        // Lima home holding the Lima VM.
 	registryName  = "registry"  // Registry cache.
 	tempName      = "tmp"       // Temporary staging files.
 	trustName     = "trust"     // Certificate authority certificates and revocation list.
@@ -44,9 +44,9 @@ func Lima() string {
 	return filepath.Join(data(), limaName)
 }
 
-// Returns the Lima home directory that holds the VM.
-func VM() string {
-	return filepath.Join(data(), vmName)
+// Returns the Lima home directory that holds the Lima VM.
+func LimaHome() string {
+	return filepath.Join(data(), limaHomeName)
 }
 
 // Returns the directory for the registry cache.

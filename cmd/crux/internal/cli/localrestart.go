@@ -8,17 +8,17 @@ import (
 )
 
 // Returns a user error for a failed 'restart' when the cause is a known
-// local environment state.
+// local instance state.
 func localRestartError(err error) error {
-	return localError(err, "cannot restart local environment", "Run 'crux local start' instead of 'crux local restart'.")
+	return localError(err, "cannot restart local instance", "Run 'crux local start' instead of 'crux local restart'.")
 }
 
 // Represents the 'crux local restart' command.
 type LocalRestartCmd struct{}
 
-// Stops and restarts the local environment, preserving state.
+// Stops the local instance if it is started, then starts it, keeping its data.
 func (c *LocalRestartCmd) Run(ctx context.Context) error {
-	slog.Info("restarting local environment...")
+	slog.Info("restarting local instance...")
 
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
@@ -26,14 +26,23 @@ func (c *LocalRestartCmd) Run(ctx context.Context) error {
 	}
 	name := compute.DefaultLocalInstanceID()
 
-	if err := p.Stop(ctx, name); err != nil {
+	state, err := p.ReadInstanceState(ctx, name)
+	if err != nil {
+		return localRestartError(err)
+	}
+	switch state {
+	case compute.StateNotCreated:
+		return localRestartError(compute.ErrInstanceNotFound)
+	case compute.StateStarted:
+		if err := p.StopInstance(ctx, name); err != nil {
+			return localRestartError(err)
+		}
+	}
+
+	if err := p.StartInstance(ctx, name); err != nil {
 		return localRestartError(err)
 	}
 
-	if err := p.Start(ctx, name); err != nil {
-		return localRestartError(err)
-	}
-
-	slog.Info("local environment restarted")
+	slog.Info("local instance restarted")
 	return nil
 }

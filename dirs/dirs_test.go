@@ -14,7 +14,7 @@ func TestDirs(t *testing.T) {
 		want string
 	}{
 		{"Lima", Lima(), filepath.Join(xdg.DataHome, "crux", "lima")},
-		{"VM", VM(), filepath.Join(xdg.DataHome, "crux", "vm")},
+		{"LimaHome", LimaHome(), filepath.Join(xdg.DataHome, "crux", "vm")},
 		{"Registry", Registry(), filepath.Join(xdg.CacheHome, "crux", "registry")},
 		{"Temp", Temp(), filepath.Join(xdg.CacheHome, "crux", "tmp")},
 		{"Trust", Trust(), filepath.Join(xdg.DataHome, "crux", "trust")},

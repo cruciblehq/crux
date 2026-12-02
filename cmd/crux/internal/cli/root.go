@@ -9,6 +9,7 @@ import (
 	"github.com/alecthomas/kong"
 	"github.com/cruciblehq/crux/cmd/crux/internal"
 	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/utils-go/file"
 )
 
 // Represents the root command for the Crux CLI.
@@ -63,29 +64,20 @@ func configureLogger() {
 	}
 
 	// Configure formatter
-	formatter := crex.NewPrettyFormatter(isatty(os.Stderr))
+	formatter := crex.NewPrettyFormatter(file.IsTerminal(os.Stderr))
 	formatter.Verbose = RootCmd.Verbose
 
-	// Configure handler
+	// Configure level
 	if RootCmd.Debug {
-		handler.SetLevel(slog.LevelDebug)
+		internal.LogLevel.Set(slog.LevelDebug)
 	} else if RootCmd.Quiet {
-		handler.SetLevel(slog.LevelWarn)
+		internal.LogLevel.Set(slog.LevelWarn)
 	} else {
-		handler.SetLevel(slog.LevelInfo)
+		internal.LogLevel.Set(slog.LevelInfo)
 	}
 
 	// Commit
 	handler.SetFormatter(formatter)
 	handler.SetStream(os.Stderr)
 	handler.Flush()
-}
-
-// Whether the given file is an interactive terminal.
-func isatty(f *os.File) bool {
-	fileInfo, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return (fileInfo.Mode() & os.ModeCharDevice) != 0
 }

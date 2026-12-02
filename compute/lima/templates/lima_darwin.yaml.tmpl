@@ -18,13 +18,13 @@ disk: {{ .Disk }}
 # into its internal storage directory and does not support downloading from an
 # external source or unpacking archives. The image must be prepared in advance
 # in the path provided here. Lima also does not validate the image content; if
-# the image is incompatible with the host architecture, provisioning will fail.
+# the image is incompatible with the host architecture, creating the VM will fail.
 images:
   - location: {{ .ImagePath }}
     arch: {{ .Arch }}
 
 # Disable Lima's built-in containerd management. The machine image is prepared
-# by Crucible provisioning, and Lima must not launch a parallel instance.
+# by Crucible, and Lima must not start a parallel instance.
 containerd:
   system: false
   user: false
@@ -87,8 +87,7 @@ provision:
       Requires=containerd.service
 
       [Service]
-      Environment=CRUXD_ENROLLMENT={{ .EnrollmentPath }}
-      ExecStart=/usr/local/bin/cruxd
+      ExecStart=/usr/local/bin/cruxd --port {{ .CruxdPort }} --enrollment {{ .EnrollmentPath }}
       Restart=on-failure
 
       [Install]
@@ -102,7 +101,7 @@ provision:
       #!/sbin/openrc-run
       description="Crucible machine agent"
       command="/usr/local/bin/cruxd"
-      export CRUXD_ENROLLMENT="{{ .EnrollmentPath }}"
+      command_args="--port {{ .CruxdPort }} --enrollment {{ .EnrollmentPath }}"
       command_background=true
       pidfile="/run/cruxd.pid"
       depend() {

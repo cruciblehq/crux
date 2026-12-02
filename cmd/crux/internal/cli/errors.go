@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	ErrUnexpectedState = crex.New("unexpected local environment state")
+	ErrUnexpectedState = crex.New("unexpected local instance state")
 	ErrImport          = crex.New("import failed")
 )
 

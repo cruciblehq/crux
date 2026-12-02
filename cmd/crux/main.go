@@ -43,8 +43,8 @@ func main() {
 // The initial log level is derived from build-time linker flags. The CLI
 // reconfigures and flushes the handler after parsing flags.
 func logger() *slog.Logger {
-	handler := crex.NewHandler()
-	handler.SetLevel(logLevel())
+	internal.LogLevel.Set(logLevel())
+	handler := crex.NewHandler(&internal.LogLevel)
 	return slog.New(handler.WithGroup(internal.Name))
 }
 

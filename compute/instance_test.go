@@ -7,7 +7,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -57,13 +56,13 @@ func startInstance(t *testing.T, enrollment, token []byte) string {
 	m := &fakeInstance{key: key, cert: &tls.Certificate{Certificate: [][]byte{self.Raw}, PrivateKey: key}, token: token, id: e.Instance}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc(agent.EndpointEnroll, m.enroll)
-	mux.HandleFunc(agent.EndpointCertify, m.certify)
-	mux.HandleFunc(agent.EndpointHandshake, func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(t, w, agent.MediaTypeHandshakeResponse, agent.HandshakeResponse{Version: agent.Version})
+	mux.HandleFunc(route(http.MethodPost, agent.PatternEnroll), m.enroll)
+	mux.HandleFunc(route(http.MethodPost, agent.PatternCertify), m.certify)
+	mux.HandleFunc(route(http.MethodPost, agent.PatternHandshake), func(w http.ResponseWriter, r *http.Request) {
+		writeBody(t, w, http.StatusOK, agent.MediaTypeHandshakeResponse, agent.HandshakeResponse{Version: agent.Version})
 	})
-	mux.HandleFunc(agent.EndpointHealth, func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(t, w, agent.MediaTypeHealthResponse, agent.HealthResponse{})
+	mux.HandleFunc(route(http.MethodGet, agent.PatternHealth), func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
 	})
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -103,27 +102,22 @@ func (m *fakeInstance) enroll(w http.ResponseWriter, r *http.Request) {
 
 func (m *fakeInstance) certify(w http.ResponseWriter, r *http.Request) {
 	var req agent.CertifyRequest
-	data, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := codec.Decode(data, &req, agent.BodyFormat); err != nil {
+	if err := httpx.DecodeRequest(r, agent.MediaTypeCertifyRequest, agent.BodyFormat, &req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	m.mu.Lock()
 	m.cert = &tls.Certificate{Certificate: [][]byte{req.Certificate}, PrivateKey: m.key}
 	m.mu.Unlock()
-	_ = httpx.Write(w, agent.MediaTypeCertifyResponse, agent.BodyFormat, http.StatusOK, agent.CertifyResponse{})
+	w.WriteHeader(http.StatusNoContent)
 }
 
-func TestNewInstance(t *testing.T) {
+func TestCreateInstanceRecord(t *testing.T) {
 	useStateDirs(t)
 
-	data, err := newInstance("crux")
+	data, err := createInstanceRecord("crux")
 	if err != nil {
-		t.Fatalf("newInstance() = %v, want nil", err)
+		t.Fatalf("createInstanceRecord() = %v, want nil", err)
 	}
 	var e trust.Enrollment
 	if err := codec.Decode(data, &e, codec.JSON); err != nil {
@@ -132,7 +126,7 @@ func TestNewInstance(t *testing.T) {
 	if _, _, err := e.Verify(); err != nil {
 		t.Errorf("enrollment Verify() = %v, want nil", err)
 	}
-	rec, err := instances.Load(dirs.Instances(), "crux")
+	rec, err := instances.Read(dirs.Instances(), "crux")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,11 +137,11 @@ func TestNewInstance(t *testing.T) {
 
 func TestEnrollAndConnect(t *testing.T) {
 	useStateDirs(t)
-	data, err := newInstance("crux")
+	data, err := createInstanceRecord("crux")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec, err := instances.Load(dirs.Instances(), "crux")
+	rec, err := instances.Read(dirs.Instances(), "crux")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +150,7 @@ func TestEnrollAndConnect(t *testing.T) {
 	if err := waitForInstance(context.Background(), "crux", addr); err != nil {
 		t.Fatalf("waitForInstance() = %v, want nil", err)
 	}
-	rec, err = instances.Load(dirs.Instances(), "crux")
+	rec, err = instances.Read(dirs.Instances(), "crux")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +170,7 @@ func TestEnrollAndConnect(t *testing.T) {
 
 func TestEnrollWrongToken(t *testing.T) {
 	useStateDirs(t)
-	data, err := newInstance("crux")
+	data, err := createInstanceRecord("crux")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,12 +183,12 @@ func TestEnrollWrongToken(t *testing.T) {
 
 func TestConnectNotEnrolled(t *testing.T) {
 	useStateDirs(t)
-	if _, err := newInstance("crux"); err != nil {
+	if _, err := createInstanceRecord("crux"); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := connectInstance(context.Background(), "crux", "127.0.0.1:1"); !errors.Is(err, ErrNotEnrolled) {
-		t.Errorf("connectInstance() = %v, want %v", err, ErrNotEnrolled)
+	if _, err := connectInstance(context.Background(), "crux", "127.0.0.1:1"); !errors.Is(err, ErrInstanceNotEnrolled) {
+		t.Errorf("connectInstance() = %v, want %v", err, ErrInstanceNotEnrolled)
 	}
 }
 

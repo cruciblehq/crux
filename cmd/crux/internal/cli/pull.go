@@ -61,26 +61,14 @@ func (c *PullCmd) Run(ctx context.Context) error {
 }
 
 // Maps a failure to pull the resource referenced by raw to a user error.
+//
+// Failures of the registry, the network, or the cache arrive already
+// classified and are returned as they are.
 func pullError(err error, raw string) error {
-	const description = "cannot pull resource"
-	switch {
-	case errors.Is(err, registry.ErrNoReleases), errors.Is(err, registry.ErrNoMatchingVersion), errors.Is(err, registry.ErrTypeMismatch):
+	if errors.Is(err, registry.ErrReleaseNotFound) || errors.Is(err, registry.ErrInvalidResourceType) {
 		return crex.UserError("resource not found", raw).
 			Recovery("Check the resource reference and version, then try again.").
 			Reclassify(err)
-	case errors.Is(err, registry.ErrResolveRelease):
-		return crex.SystemError(description, "the registry could not resolve the requested release").
-			Recovery("Check your network connection and try again.").
-			Reclassify(err)
-	case errors.Is(err, registry.ErrDownload):
-		return crex.SystemError(description, "the resource archive could not be downloaded from the registry").
-			Recovery("Check your network connection and try again.").
-			Reclassify(err)
-	case errors.Is(err, registry.ErrCacheOperation):
-		return crex.SystemError(description, "the local cache could not store or extract the resource archive").
-			Recovery("Run 'crux cache clear' and try again.").
-			Reclassify(err)
-	default:
-		return err
 	}
+	return err
 }

@@ -65,10 +65,10 @@ const (
 	limaArchAMD64 = "x86_64"  // AMD64 (Lima uses x86_64).
 )
 
-// Status strings returned by limactl list.
+// State strings that limactl list reports in its Status field.
 const (
-	limaStatusRunning = "Running" // Lima instance is running.
-	limaStatusStopped = "Stopped" // Lima instance is stopped.
+	limaStateRunning = "Running" // Lima instance is started.
+	limaStateStopped = "Stopped" // Lima instance is stopped.
 )
 
 // Shared recovery guidance for local Lima command failures.
@@ -146,7 +146,7 @@ func ensureLima(ctx context.Context) error {
 	if err != nil {
 		return crex.SystemError(description, "failed to build the download request").
 			Recovery("If the problem persists, report it to the Crucible team.").
-			Cause(crex.Wrap(ErrLimaDownload, err)).
+			Cause(err).
 			Err()
 	}
 
@@ -154,15 +154,14 @@ func ensureLima(ctx context.Context) error {
 	if err != nil {
 		return crex.SystemError(description, "the download request failed").
 			Recovery("Check your network connection and try again.").
-			Cause(crex.Wrap(ErrLimaDownload, err)).
+			Cause(err).
 			Err()
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return crex.SystemErrorf(description, "the download server returned status %d", resp.StatusCode).
+		return crex.SystemErrorf(description, "the download server answered %s with HTTP status %d", limaURL(), resp.StatusCode).
 			Recovery("Check your network connection and try again.").
-			Cause(crex.Newf(ErrLimaDownload, "unexpected status %d from %s", resp.StatusCode, limaURL())).
 			Err()
 	}
 
@@ -185,37 +184,36 @@ func extractLima(r io.Reader, dest string) error {
 	if err := os.RemoveAll(dest); err != nil {
 		return crex.SystemError(description, "failed to remove the previous Lima install").
 			Recovery("Check the permissions of the crux data directory, then try again.").
-			Cause(crex.Wrap(ErrLimaDownload, err)).
+			Cause(err).
 			Err()
 	}
 	if err := archive.Extract(r, dest, archive.Gzip); err != nil {
 		return crex.SystemError(description, "failed to extract the Lima archive").
 			Recovery("Free up disk space, then try again.").
-			Cause(crex.Wrap(ErrLimaDownload, err)).
+			Cause(err).
 			Err()
 	}
 
 	if _, err := os.Stat(filepath.Join(dest, limaBinDir, limactlName)); err != nil {
 		return crex.SystemError(description, "the Lima archive did not contain limactl").
 			Recovery("If the problem persists, report it to the Crucible team.").
-			Cause(crex.Newf(ErrLimaDownload, "limactl not found in archive")).
 			Err()
 	}
 	return nil
 }
 
-// Runs a command inside the VM.
+// Executes a command inside the VM.
 //
 // Blocks until the command completes or the context is cancelled. The command
-// runs as the default Lima user inside the guest. The caller must ensure the
-// VM is running before calling this function. A non-zero exit code is
+// executes as the default Lima user inside the guest. The caller must ensure
+// the VM is started before calling this function. A non-zero exit code is
 // returned, not reported as an error.
 func limaGuestExec(ctx context.Context, stdout, stderr io.Writer, command string, args ...string) (int, error) {
 	code, err := process.Run(ctx, limactl(append([]string{"shell", "--workdir", guestWorkdir, limaInstanceName, command}, args...), nil, stdout, stderr))
 	if err != nil {
-		return code, crex.SystemError("cannot run command in local environment", "the command could not be started in the virtual machine").
+		return code, crex.SystemError("cannot execute command in local environment", "the command could not be started in the virtual machine").
 			Recovery(recoveryRestartLocalEnvironment).
-			Cause(crex.Wrap(ErrInstanceExec, err)).
+			Cause(err).
 			Err()
 	}
 	return code, nil
@@ -225,13 +223,13 @@ func limaGuestExec(ctx context.Context, stdout, stderr io.Writer, command string
 //
 // Runs limactl list to enumerate all instances in the crux LIMA_HOME directory.
 // Names are returned sorted lexicographically. Returns an empty slice when no
-// instances have been provisioned.
+// instances have been created.
 func limaList(ctx context.Context) ([]string, error) {
 	out, err := process.Output(ctx, limactl([]string{"list", "--format={{.Name}}"}, nil, nil, nil))
 	if err != nil {
 		return nil, crex.SystemError("cannot list local machines", "limactl failed to list its virtual machines").
 			Recovery(recoveryRestartLocalEnvironment).
-			Cause(crex.Wrap(ErrLimaCtl, err)).
+			Cause(err).
 			Err()
 	}
 	names := strings.Fields(out)
@@ -239,33 +237,30 @@ func limaList(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-// Runs a limactl subcommand synchronously.
+// Executes a limactl subcommand synchronously.
 //
 // Blocks until the command exits or the context is cancelled. Lima's stderr is
 // kept out of the user's terminal and included in the error when the command
 // fails.
-func limactlRun(ctx context.Context, args ...string) error {
-	if err := process.Check(ctx, limactl(args, nil, nil, nil)); err != nil {
-		return crex.Wrap(ErrLimaCtl, err)
-	}
-	return nil
+func limactlExec(ctx context.Context, args ...string) error {
+	return process.Check(ctx, limactl(args, nil, nil, nil))
 }
 
-// Runs a limactl subcommand synchronously with TTY disabled.
+// Executes a limactl subcommand synchronously with TTY disabled.
 //
 // Some limactl commands (e.g. start) emit interactive output (like progress
 // bars) that does not render well when captured. This is a wrapper around
-// limactlRun that adds the --tty=false flag to disable interactive output
+// limactlExec that adds the --tty=false flag to disable interactive output
 // for commands where this is an issue.
-func limactlRunNoTTY(ctx context.Context, args ...string) error {
-	return limactlRun(ctx, append([]string{"--tty=false"}, args...)...)
+func limactlExecNoTTY(ctx context.Context, args ...string) error {
+	return limactlExec(ctx, append([]string{"--tty=false"}, args...)...)
 }
 
-// Queries the Lima instance status string.
+// Reads the state string limactl reports for the Lima instance.
 //
-// Returns the raw status string from limactl (e.g. "Running", "Stopped"), or
-// an empty string if the instance does not exist.
-func limaInstanceStatus(ctx context.Context) string {
+// Returns the raw string from limactl (e.g. "Running", "Stopped"), or an
+// empty string if the instance does not exist.
+func limaInstanceState(ctx context.Context) string {
 	out, err := process.Output(ctx, limactl([]string{"list", "--format={{.Status}}", limaInstanceName}, nil, nil, nil))
 	if err != nil {
 		return ""
@@ -292,5 +287,5 @@ func limactl(args []string, stdin io.Reader, stdout, stderr io.Writer) process.C
 // and TMPDIR are preserved from the current process so that limactl can find
 // system tools and resolve user directories.
 func limaEnv() []string {
-	return append([]string{fmt.Sprintf("LIMA_HOME=%s", dirs.VM())}, process.Environ("PATH", "HOME", "USER", "TMPDIR")...)
+	return append([]string{fmt.Sprintf("LIMA_HOME=%s", dirs.LimaHome())}, process.Environ("PATH", "HOME", "USER", "TMPDIR")...)
 }

@@ -2,24 +2,25 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 
 	"github.com/cruciblehq/crux/compute"
 )
 
 // Returns a user error for a failed 'reset' when the cause is a known
-// local environment state.
+// local instance state.
 func localResetError(err error) error {
-	return localError(err, "cannot reset local environment", "Run 'crux local start' to start the local environment first.")
+	return localError(err, "cannot reset local instance", "Run 'crux local start' to start the local instance first.")
 }
 
 // Represents the 'crux local reset' command.
 type LocalResetCmd struct{}
 
-// Deprovisions the local instance and provisions it again from scratch.
+// Removes the local instance if it exists and creates it again from scratch.
+//
+// Creating the instance also starts it.
 func (c *LocalResetCmd) Run(ctx context.Context) error {
-	slog.Info("resetting local environment...")
+	slog.Info("resetting local instance...")
 
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
@@ -27,14 +28,25 @@ func (c *LocalResetCmd) Run(ctx context.Context) error {
 	}
 
 	name := compute.DefaultLocalInstanceID()
-	if err := p.Deprovision(ctx, name); err != nil && !errors.Is(err, compute.ErrInstanceNotProvisioned) {
+	state, err := p.ReadInstanceState(ctx, name)
+	if err != nil {
 		return localResetError(err)
 	}
+	if state == compute.StateStarted {
+		if err := p.StopInstance(ctx, name); err != nil {
+			return localResetError(err)
+		}
+	}
+	if state != compute.StateNotCreated {
+		if err := p.RemoveInstance(ctx, name); err != nil {
+			return localResetError(err)
+		}
+	}
 
-	if err := provisionLocal(ctx, p, localResetError); err != nil {
+	if err := createLocal(ctx, p, localResetError); err != nil {
 		return err
 	}
 
-	slog.Info("local environment reset complete")
+	slog.Info("local instance reset complete")
 	return nil
 }

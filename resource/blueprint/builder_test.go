@@ -147,6 +147,29 @@ func TestResolvePlanLocalServiceWithoutManifest(t *testing.T) {
 	}
 }
 
+func TestResolvePlanCanonicalVersion(t *testing.T) {
+	res := testResource()
+	res.Version = "v1.0.0+build.7"
+
+	p, err := resolvePlan(context.Background(), &manifest.Blueprint{}, "dev", res, unreachableSource(t), "/elsewhere", defaultCompute())
+	if err != nil {
+		t.Fatalf("resolvePlan: %v", err)
+	}
+	if p.Resource.Version != "1.0.0" {
+		t.Errorf("Resource.Version = %q, want %q", p.Resource.Version, "1.0.0")
+	}
+}
+
+func TestResolvePlanInvalidVersion(t *testing.T) {
+	res := testResource()
+	res.Version = "1.0"
+
+	_, err := resolvePlan(context.Background(), &manifest.Blueprint{}, "dev", res, unreachableSource(t), "/elsewhere", defaultCompute())
+	if !errors.Is(err, ErrBuildPlan) {
+		t.Errorf("resolvePlan = %v, want ErrBuildPlan", err)
+	}
+}
+
 func TestNewBuilder(t *testing.T) {
 	src, err := registry.NewSource(reference.MustParseRegistry("http://reg"), "ns", "/cache", nil)
 	if err != nil {

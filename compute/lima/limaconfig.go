@@ -20,8 +20,8 @@ const (
 	// Fixed resource allocation for the local shared VM.
 	//
 	// The local provider runs all services inside a single Lima VM, so it uses
-	// these fixed values as a baseline and ignores the sizing in the provision
-	// options. Cloud providers map those options to an instance type.
+	// these fixed values as a baseline and ignores the sizing in the instance
+	// info. Cloud providers map that info to an instance type.
 	defaultLimaCPUs      = 2  // Virtual CPUs allocated to the local VM.
 	defaultLimaMemoryGiB = 2  // Memory in GiB allocated to the local VM.
 	defaultLimaDiskGiB   = 10 // Disk size in GiB allocated to the local VM.
@@ -41,7 +41,7 @@ const (
 
 // Path to the Lima YAML configuration file for the shared crux VM.
 func limaConfigPath() string {
-	return filepath.Join(dirs.VM(), limaConfigFile)
+	return filepath.Join(dirs.LimaHome(), limaConfigFile)
 }
 
 // Lima YAML configuration template.
@@ -51,15 +51,15 @@ var limaConfigTemplate *template.Template
 
 // Values injected into the Lima YAML template.
 //
-// Provision values (CPUs, Memory, and Disk) are fixed, because the local
-// provider ignores the sizing in the provision options. These values are
+// Sizing values (CPUs, Memory, and Disk) are fixed, because the local
+// provider ignores the sizing in the instance info. These values are
 // passed directly to the hypervisor without being validated against host
 // resources, so they are minimum requirements (defaultLimaCPUs,
 // defaultLimaMemoryGiB, and defaultLimaDiskGiB). ImagePath is the local path
 // to the machine disk image, which is downloaded from the Crucible registry
 // and cached locally if not already cached. The machine directory holding the
 // image also holds the cruxd binary; it is mounted read-only into the VM so
-// the provision script can install and start cruxd, whose port is forwarded
+// the Lima provision script can install and start cruxd, whose port is forwarded
 // to the host. Enrollment is written into the VM at EnrollmentPath on every
 // boot; cruxd deletes it once enrolled. The config file is readable only by
 // the user, because it holds the enrollment token.
@@ -73,7 +73,7 @@ type limaConfig struct {
 	GuestMachineDir string // Mount point of MachineDir inside the VM.
 	CruxdBinary     string // Path inside the VM to the cruxd binary for the VM's architecture.
 	CruxdPort       int    // Port cruxd listens on, forwarded to the same port on the host.
-	EnrollmentPath  string // Path inside the VM where the enrollment data is written; cruxd gets it from CRUXD_ENROLLMENT.
+	EnrollmentPath  string // Path inside the VM where the enrollment data is written; cruxd gets it from its --enrollment flag.
 	Enrollment      string // Enrollment data as a single line of JSON.
 }
 
@@ -104,7 +104,7 @@ func buildLimaConfig(imagePath string, enrollment []byte) limaConfig {
 //
 // The configuration is generated with [buildLimaConfig] and rendered using
 // [limaConfigTemplate]. The file is written to disk so it can be read by
-// limactl when provisioning the VM. The file and the Lima home holding it are
+// limactl when creating the VM. The file and the Lima home holding it are
 // readable only by the user, because Lima keeps copies of the configuration,
 // with the enrollment token, in that home. If the file already exists it will
 // be overwritten. Returns the path to the file that was generated.
@@ -118,13 +118,13 @@ func generateLimaConfig(imagePath string, enrollment []byte) (string, error) {
 	if err := os.MkdirAll(home, file.OwnerDirMode); err != nil {
 		return "", crex.SystemError(description, "failed to create the configuration directory").
 			Recoveryf("Make sure you have write access to %s, then try again.", home).
-			Cause(crex.Wrap(ErrInstanceConfig, err)).
+			Cause(err).
 			Err()
 	}
 	if err := os.Chmod(home, file.OwnerDirMode); err != nil {
 		return "", crex.SystemError(description, "failed to restrict access to the configuration directory").
 			Recoveryf("Make sure you own %s, then try again.", home).
-			Cause(crex.Wrap(ErrInstanceConfig, err)).
+			Cause(err).
 			Err()
 	}
 
@@ -132,21 +132,21 @@ func generateLimaConfig(imagePath string, enrollment []byte) (string, error) {
 	if err != nil {
 		return "", crex.SystemError(description, "failed to write the configuration file").
 			Recoveryf("Make sure you have write access to %s, then try again.", configPath).
-			Cause(crex.Wrap(ErrInstanceConfig, err)).
+			Cause(err).
 			Err()
 	}
 	defer f.Close()
 	if err := f.Chmod(file.OwnerFileMode); err != nil {
 		return "", crex.SystemError(description, "failed to restrict access to the configuration file").
 			Recoveryf("Make sure you own %s, then try again.", configPath).
-			Cause(crex.Wrap(ErrInstanceConfig, err)).
+			Cause(err).
 			Err()
 	}
 
 	if err := limaConfigTemplate.Execute(f, data); err != nil {
 		return "", crex.SystemError(description, "failed to render the configuration file").
 			Recovery("If the problem persists, report it to the Crucible team.").
-			Cause(crex.Wrap(ErrInstanceConfig, err)).
+			Cause(err).
 			Err()
 	}
 

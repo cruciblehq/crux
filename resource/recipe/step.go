@@ -31,12 +31,12 @@ const logStreamStderr = "stderr"
 // Executes a single step, dispatching to the appropriate handler.
 //
 // Run steps invoke the command in the live container. Copy steps apply a tar
-// archive of local files, or of files extracted from a prior stage, to the
+// archive of local files, or of files exported from a prior stage, to the
 // container. Unpack steps extract a local archive into the container.
 // Standalone modifier steps update the persistent stage state and optionally
 // update the image configuration. Platform groups recurse over their children
 // when the target platform matches.
-func (b *Builder) executeStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
+func (b *Builder) executeStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
 	if step.Platform != "" && len(step.Steps) > 0 {
 		return b.executePlatformGroup(ctx, ctr, step, state, stageImages)
 	}
@@ -62,7 +62,7 @@ func (b *Builder) executeStep(ctx context.Context, ctr agent.Container, step *ma
 // Group-level modifier fields are applied to the persistent stage state before
 // the children are executed. If the platform does not match the current build
 // target, all children are skipped.
-func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
+func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
 	if !matchesBuildPlatform(step.Platform) {
 		return nil
 	}
@@ -83,7 +83,7 @@ func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.Container,
 // workdir, and user from the persistent stage state merged with any step-local
 // overrides, then stops the container. Filesystem changes accumulate in the
 // container's writable snapshot.
-func (b *Builder) runStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState) error {
+func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState) error {
 	shell := state.shell
 	if step.Shell != "" {
 		shell = step.Shell
@@ -102,14 +102,14 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.Container, step *manife
 		user = step.User
 	}
 
-	if err := ctr.Start(ctx); err != nil {
+	if err := b.agent.StartContainer(ctx, ctr); err != nil {
 		return err
 	}
-	defer ctr.Stop(context.WithoutCancel(ctx))
+	defer b.agent.StopContainer(context.WithoutCancel(ctx), ctr)
 
 	env := maps.Clone(state.env)
 	maps.Copy(env, step.Env)
-	code, err := ctr.Exec(ctx,
+	code, err := b.agent.ExecContainer(ctx, ctr,
 		newStreamWriter(slog.LevelInfo, logStreamStdout),
 		newStreamWriter(slog.LevelInfo, logStreamStderr),
 		step.Run,
@@ -134,7 +134,7 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.Container, step *manife
 // directory. For cross-stage copies (src of the form "stageName:/path") the
 // source is extracted from the named stage's committed image. The destination
 // defaults to the current workdir when set, otherwise to the image root.
-func (b *Builder) copyStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
+func (b *Builder) copyStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
 	src, dest, ok := strings.Cut(step.Copy, " ")
 	if !ok {
 		return crex.Newf(ErrBuild, "malformed copy step %q, expected \"src dest\"", step.Copy)
@@ -161,7 +161,7 @@ func (b *Builder) copyStep(ctx context.Context, ctr agent.Container, step *manif
 		pw.CloseWithError(archive.Write(pw, filepath.Join(b.workdir, src), dest, archive.Tar))
 	}()
 
-	return ctr.Copy(ctx, pr)
+	return b.agent.ImportContainerFiles(ctx, ctr, pr)
 }
 
 // Executes an Unpack step by extracting a local archive into the container.
@@ -172,7 +172,7 @@ func (b *Builder) copyStep(ctx context.Context, ctr agent.Container, step *manif
 // the current workdir when set, otherwise to the image root. Unlike a copy,
 // the archive's entries are unpacked rather than stored as a single file,
 // which is how a base filesystem is seeded into a scratch image.
-func (b *Builder) unpackStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState) error {
+func (b *Builder) unpackStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState) error {
 	src, dest, ok := strings.Cut(step.Unpack, " ")
 	if !ok {
 		return crex.Newf(ErrBuild, "malformed unpack step %q, expected \"src dest\"", step.Unpack)
@@ -202,7 +202,7 @@ func (b *Builder) unpackStep(ctx context.Context, ctr agent.Container, step *man
 		pw.CloseWithError(writeUnpackTar(pw, f, dest))
 	}()
 
-	return ctr.Copy(ctx, pr)
+	return b.agent.ImportContainerFiles(ctx, ctr, pr)
 }
 
 // Writes the archive in r to w as an uncompressed tar with its entries moved
@@ -226,18 +226,18 @@ func writeUnpackTar(w io.Writer, r io.Reader, dest string) error {
 
 // Copies srcPath from the named prior stage into ctr at destPath.
 //
-// Extracts srcPath directly from the stage's committed image, rewrites the
-// tar paths to destPath, and copies the result into ctr.
-func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.Container, stageName, srcPath, destPath string, stageImages map[string]agent.ImageID) error {
+// Exports srcPath from the stage's committed image, rewrites the tar paths to
+// destPath, and imports the result into ctr.
+func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.ContainerID, stageName, srcPath, destPath string, stageImages map[string]agent.ImageID) error {
 	stageRef, ok := stageImages[stageName]
 	if !ok {
 		return crex.Newf(ErrBuild, "unknown stage %q in cross-stage copy", stageName)
 	}
 
 	if !path.IsAbs(srcPath) {
-		cfg, err := b.agent.Inspect(ctx, stageRef)
+		cfg, err := b.agent.ReadImageConfig(ctx, stageRef)
 		if err != nil {
-			return crex.Wrapf(ErrBuild, err, "get config of stage %q", stageName)
+			return crex.Wrapf(ErrBuild, err, "read config of stage %q", stageName)
 		}
 		workdir := cfg.WorkingDir
 		if workdir == "" {
@@ -246,9 +246,9 @@ func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.Container, stage
 		srcPath = path.Join(workdir, srcPath)
 	}
 
-	rc, err := b.agent.Extract(ctx, stageRef, srcPath)
+	rc, err := b.agent.ExportImageFiles(ctx, stageRef, srcPath)
 	if err != nil {
-		return crex.Wrapf(ErrBuild, err, "extract %q from stage %q", srcPath, stageName)
+		return crex.Wrapf(ErrBuild, err, "export %q from stage %q", srcPath, stageName)
 	}
 
 	pr, pw := io.Pipe()
@@ -258,7 +258,7 @@ func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.Container, stage
 		pw.CloseWithError(err)
 	}()
 
-	return ctr.Copy(ctx, pr)
+	return b.agent.ImportContainerFiles(ctx, ctr, pr)
 }
 
 // Applies a standalone modifier step.
@@ -267,14 +267,14 @@ func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.Container, stage
 // image (Env, Workdir, User), updates the image configuration as well. Shell
 // changes apply only during the build and are not reflected in the image
 // config.
-func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.Container, step *manifest.Step, state *stageState) error {
+func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState) error {
 	applyStateModifiers(state, step)
 
 	if step.Workdir == "" && step.User == "" && len(step.Env) == 0 {
 		return nil
 	}
 
-	cfg, err := ctr.Inspect(ctx)
+	cfg, err := b.agent.ReadContainerImageConfig(ctx, ctr)
 	if err != nil {
 		return crex.Wrapf(ErrBuild, err, "read config")
 	}
@@ -291,7 +291,7 @@ func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.Container, st
 		}
 		cfg.Env = compute.MergeEnv(cfg.Env, overrides)
 	}
-	if err := ctr.Configure(ctx, cfg); err != nil {
+	if err := b.agent.UpdateContainerImageConfig(ctx, ctr, cfg); err != nil {
 		return crex.Wrapf(ErrBuild, err, "write config")
 	}
 	return nil

@@ -29,13 +29,13 @@ func TestDefaultLocalInstanceID(t *testing.T) {
 }
 
 func TestLimaStateToState(t *testing.T) {
-	if got, want := limaStateToState(lima.StateRunning), StateRunning; got != want {
+	if got, want := limaStateToState(lima.StateStarted), StateStarted; got != want {
 		t.Fatalf("limaStateToState() = %v, want %v", got, want)
 	}
 	if got, want := limaStateToState(lima.StateStopped), StateStopped; got != want {
 		t.Fatalf("limaStateToState() = %v, want %v", got, want)
 	}
-	if got, want := limaStateToState(lima.StateNotProvisioned), StateNotProvisioned; got != want {
+	if got, want := limaStateToState(lima.StateNotCreated), StateNotCreated; got != want {
 		t.Fatalf("limaStateToState() = %v, want %v", got, want)
 	}
 }
@@ -59,34 +59,34 @@ func TestCreateTemp(t *testing.T) {
 	}
 }
 
-func TestUploadImageFromReader(t *testing.T) {
+func TestImportMachineImageFromReader(t *testing.T) {
 	dir := useTempDir(t)
 	var p localProvider
 
-	id, err := p.UploadImage(context.Background(), bytes.NewReader([]byte("disk")))
+	id, err := p.ImportMachineImage(context.Background(), bytes.NewReader([]byte("disk")))
 	if err != nil {
-		t.Fatalf("UploadImage() error = %v", err)
+		t.Fatalf("ImportMachineImage() error = %v", err)
 	}
 	if !strings.HasPrefix(id, dir) {
-		t.Errorf("UploadImage() id = %q, want it in %q", id, dir)
+		t.Errorf("ImportMachineImage() id = %q, want it in %q", id, dir)
 	}
 	data, err := os.ReadFile(id)
 	if err != nil {
-		t.Fatalf("read staged image: %v", err)
+		t.Fatalf("read imported image: %v", err)
 	}
 	if string(data) != "disk" {
-		t.Errorf("staged image = %q, want %q", data, "disk")
+		t.Errorf("imported image = %q, want %q", data, "disk")
 	}
 
-	if err := p.RemoveImage(context.Background(), id); err != nil {
-		t.Fatalf("RemoveImage() error = %v", err)
+	if err := p.RemoveMachineImage(context.Background(), id); err != nil {
+		t.Fatalf("RemoveMachineImage() error = %v", err)
 	}
 	if _, err := os.Stat(id); !os.IsNotExist(err) {
-		t.Errorf("staged image still exists after RemoveImage(); stat error = %v", err)
+		t.Errorf("imported image still exists after RemoveMachineImage(); stat error = %v", err)
 	}
 }
 
-func TestUploadImageFromFile(t *testing.T) {
+func TestImportMachineImageFromFile(t *testing.T) {
 	useTempDir(t)
 	path := filepath.Join(t.TempDir(), "machine.qcow2")
 	if err := os.WriteFile(path, []byte("disk"), 0o600); err != nil {
@@ -99,18 +99,18 @@ func TestUploadImageFromFile(t *testing.T) {
 	defer f.Close()
 
 	var p localProvider
-	id, err := p.UploadImage(context.Background(), f)
+	id, err := p.ImportMachineImage(context.Background(), f)
 	if err != nil {
-		t.Fatalf("UploadImage() error = %v", err)
+		t.Fatalf("ImportMachineImage() error = %v", err)
 	}
 	if id != path {
-		t.Errorf("UploadImage() id = %q, want %q", id, path)
+		t.Errorf("ImportMachineImage() id = %q, want %q", id, path)
 	}
 
-	if err := p.RemoveImage(context.Background(), id); err != nil {
-		t.Fatalf("RemoveImage() error = %v", err)
+	if err := p.RemoveMachineImage(context.Background(), id); err != nil {
+		t.Fatalf("RemoveMachineImage() error = %v", err)
 	}
 	if _, err := os.Stat(path); err != nil {
-		t.Errorf("image outside the staging directory was removed; stat error = %v", err)
+		t.Errorf("image outside the temporary directory was removed; stat error = %v", err)
 	}
 }

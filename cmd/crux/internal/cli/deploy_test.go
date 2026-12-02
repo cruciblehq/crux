@@ -53,8 +53,8 @@ func testSource(t *testing.T) registry.Source {
 func TestAdmitServices_LocalResourceRefused(t *testing.T) {
 	src := testSource(t).WithoutLocalResources()
 	err := admitServices(src, []manifest.Ref{{ID: "api", Ref: "acme/api 1.0.0"}, {ID: "web", Ref: "file:///srv/web.tar.zst"}})
-	if !errors.Is(err, registry.ErrLocalResource) {
-		t.Errorf("admitServices() = %v, want %v", err, registry.ErrLocalResource)
+	if !errors.Is(err, registry.ErrUnsupportedLocalResource) {
+		t.Errorf("admitServices() = %v, want %v", err, registry.ErrUnsupportedLocalResource)
 	}
 }
 

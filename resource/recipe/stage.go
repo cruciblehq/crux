@@ -2,6 +2,7 @@ package recipe
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -29,29 +30,29 @@ type stageState struct {
 // Imports the base image and executes each step in order. stageImages is
 // updated with the final committed image ref under the stage name when the
 // stage has a name, making it available as a copy source for later stages.
-// The caller is responsible for destroying the returned container.
-func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.Container, error) {
+// The caller is responsible for removing the returned container.
+func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.ContainerID, error) {
 	// Build steps need network access (e.g. to fetch packages). Until manifests
 	// can declare a network policy for each resource, the build uses the
 	// instance's network instead of the restrictive default.
 	ctr, err := b.importBase(ctx, stage, agent.ExecOptions{HostNetwork: true})
 	if err != nil {
-		return nil, crex.At(crex.Wrap(ErrBuild, err), "stage", num)
+		return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 	}
 
 	state := &stageState{}
 	for j := range stage.Steps {
 		if err := b.executeStep(ctx, ctr, &stage.Steps[j], state, stageImages); err != nil {
-			ctr.Destroy(ctx)
-			return nil, crex.At(crex.At(crex.Wrap(ErrBuild, err), "step", j+1), "stage", num)
+			b.agent.RemoveContainer(ctx, ctr)
+			return "", crex.At(crex.At(crex.Wrap(ErrBuild, err), "step", j+1), "stage", num)
 		}
 	}
 
 	if stage.Name != "" {
-		img, err := ctr.Commit(ctx, stage.Name)
+		img, err := b.agent.CommitContainer(ctx, ctr, fmt.Sprintf("crux: stage %s", stage.Name))
 		if err != nil {
-			ctr.Destroy(ctx)
-			return nil, crex.At(crex.Wrap(ErrBuild, err), "stage", num)
+			b.agent.RemoveContainer(ctx, ctr)
+			return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 		}
 		stageImages[stage.Name] = img
 	}
@@ -59,51 +60,52 @@ func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, 
 	return ctr, nil
 }
 
-// Resolves and imports the base image for a stage.
+// Resolves and imports the base image for a stage, and creates a container
+// from it.
 //
 // When stage.From is empty the stage starts from scratch and a minimal empty
 // OCI image is imported. When From is set, the referenced runtime is pulled
 // and its image archive ([manifest.ImageFile]) is imported through the agent.
-func (b *Builder) importBase(ctx context.Context, stage *manifest.Stage, opts agent.ExecOptions) (agent.Container, error) {
+func (b *Builder) importBase(ctx context.Context, stage *manifest.Stage, opts agent.ExecOptions) (agent.ContainerID, error) {
 	if stage.From == "" {
 		return b.importScratch(ctx, opts)
 	}
 
 	ref, err := b.src.Parse(string(manifest.TypeRuntime), stage.From)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	result, err := b.src.Pull(ctx, ref)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 
 	f, err := os.Open(filepath.Join(result.Extracted, manifest.ImageFile))
 	if err != nil {
-		return nil, crex.Wrap(oci.ErrFileSystemOperation, err)
+		return "", crex.Wrap(oci.ErrFileSystemOperation, err)
 	}
 	defer f.Close()
 
-	img, err := b.agent.Import(ctx, f)
+	img, err := b.agent.ImportImage(ctx, f)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return b.agent.Load(ctx, img, opts)
+	return b.agent.CreateContainer(ctx, img, opts)
 }
 
 // Creates and imports a minimal empty (scratch) OCI image.
 //
 // The image has no layers and an empty configuration. It is imported through
-// the agent and a container is loaded from it.
-func (b *Builder) importScratch(ctx context.Context, opts agent.ExecOptions) (agent.Container, error) {
+// the agent and a container is created from it.
+func (b *Builder) importScratch(ctx context.Context, opts agent.ExecOptions) (agent.ContainerID, error) {
 	pr, pw := io.Pipe()
 	go func() {
 		pw.CloseWithError(oci.WriteScratchTar(pw, runtime.GOARCH))
 	}()
-	img, err := b.agent.Import(ctx, pr)
+	img, err := b.agent.ImportImage(ctx, pr)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return b.agent.Load(ctx, img, opts)
+	return b.agent.CreateContainer(ctx, img, opts)
 }

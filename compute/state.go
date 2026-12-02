@@ -1,21 +1,21 @@
 package compute
 
 // Lifecycle state of an instance.
-type State int
+type InstanceState int
 
 const (
-	StateNotProvisioned State = iota // Instance has not been provisioned.
-	StateRunning                     // Instance is running and cruxd answers.
-	StateStopped                     // Instance exists but is not running.
+	StateNotCreated InstanceState = iota // Instance has not been created.
+	StateStarted                         // Instance is started and cruxd answers.
+	StateStopped                         // Instance exists but is not started.
 )
 
 // Canonical string representation of the state.
-func (s State) String() string {
+func (s InstanceState) String() string {
 	switch s {
-	case StateNotProvisioned:
-		return "not provisioned"
-	case StateRunning:
-		return "running"
+	case StateNotCreated:
+		return "not created"
+	case StateStarted:
+		return "started"
 	case StateStopped:
 		return "stopped"
 	default:

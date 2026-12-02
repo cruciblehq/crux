@@ -6,11 +6,13 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/cruciblehq/utils-go/process"
 )
 
-func TestRun_Success(t *testing.T) {
+func TestExecCommandSuccess(t *testing.T) {
 	called := false
-	err := run(context.Background(), func(_ context.Context, stdout, stderr io.Writer, command string, args ...string) (int, error) {
+	err := execCommand(context.Background(), func(_ context.Context, stdout, stderr io.Writer, command string, args ...string) (int, error) {
 		called = true
 		if command != "ip" {
 			t.Fatalf("command = %q, want %q", command, "ip")
@@ -21,23 +23,23 @@ func TestRun_Success(t *testing.T) {
 		return 0, nil
 	}, "ip", "netns", "exec", "ns", "ip", "addr")
 	if err != nil {
-		t.Fatalf("run() error = %v", err)
+		t.Fatalf("execCommand() error = %v", err)
 	}
 	if !called {
-		t.Fatal("run() did not call exec")
+		t.Fatal("execCommand() did not call exec")
 	}
 }
 
-func TestRun_ExitCodeIsClassified(t *testing.T) {
-	err := run(context.Background(), func(_ context.Context, _, _ io.Writer, _ string, _ ...string) (int, error) {
+func TestExecCommandExitCodeIsClassified(t *testing.T) {
+	err := execCommand(context.Background(), func(_ context.Context, _, _ io.Writer, _ string, _ ...string) (int, error) {
 		return 7, nil
 	}, "ip", "link", "show")
-	if !errors.Is(err, ErrInstanceExec) {
-		t.Fatalf("run() error = %v, want ErrInstanceExec", err)
+	if !errors.Is(err, process.ErrExit) {
+		t.Fatalf("execCommand() error = %v, want %v", err, process.ErrExit)
 	}
 }
 
-func TestExecOutput_TrimsWhitespace(t *testing.T) {
+func TestExecOutputTrimsWhitespace(t *testing.T) {
 	out, err := execOutput(context.Background(), func(_ context.Context, stdout, _ io.Writer, _ string, _ ...string) (int, error) {
 		_, _ = stdout.Write([]byte("  hello\n\n"))
 		return 0, nil

@@ -16,7 +16,7 @@ func TestProviderForLocal(t *testing.T) {
 }
 
 func TestProviderForUnknown(t *testing.T) {
-	if _, err := ProviderFor(ProviderName("bogus")); !errors.Is(err, ErrUnknownProvider) {
+	if _, err := ProviderFor(ProviderName("bogus")); !errors.Is(err, ErrUnsupportedProvider) {
 		t.Fatalf("ProviderFor(bogus) error = %v, want ErrUnknownProvider", err)
 	}
 }

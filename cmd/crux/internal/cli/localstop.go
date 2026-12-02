@@ -10,9 +10,9 @@ import (
 // Represents the 'crux local stop' command.
 type LocalStopCmd struct{}
 
-// Stops the local environment.
+// Stops the local instance.
 func (c *LocalStopCmd) Run(ctx context.Context) error {
-	slog.Info("stopping local environment...")
+	slog.Info("stopping local instance...")
 
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
@@ -20,10 +20,27 @@ func (c *LocalStopCmd) Run(ctx context.Context) error {
 	}
 	name := compute.DefaultLocalInstanceID()
 
-	if err := p.Stop(ctx, name); err != nil {
-		return localError(err, "cannot stop local environment", "Run 'crux local start' to start the local environment first.")
+	state, err := p.ReadInstanceState(ctx, name)
+	if err != nil {
+		return localStopError(err)
+	}
+	switch state {
+	case compute.StateNotCreated:
+		return localStopError(compute.ErrInstanceNotFound)
+	case compute.StateStopped:
+		return localStopError(compute.ErrInstanceNotStarted)
 	}
 
-	slog.Info("local environment stopped")
+	if err := p.StopInstance(ctx, name); err != nil {
+		return localStopError(err)
+	}
+
+	slog.Info("local instance stopped")
 	return nil
+}
+
+// Returns a user error for a failed 'stop' when the cause is a known local
+// instance state.
+func localStopError(err error) error {
+	return localError(err, "cannot stop local instance", "Run 'crux local start' to start the local instance.")
 }

@@ -22,7 +22,7 @@ func TestCachedMachineImagePath_MissingImage(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	xdg.Reload()
 
-	if _, err := cachedMachineImagePath(); !errors.Is(err, ErrMachineImageMissing) {
+	if _, err := cachedMachineImagePath(); !errors.Is(err, ErrMachineImageNotFound) {
 		t.Fatalf("cachedMachineImagePath() error = %v, want ErrMachineImageMissing", err)
 	}
 }

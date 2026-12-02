@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/utils-go/crex"
 )
@@ -64,9 +65,11 @@ func (b *Builder) Plan(ctx context.Context, cfg *manifest.Blueprint) (*manifest.
 
 // Produces the plan for a blueprint without writing it to disk.
 //
-// The plan records the blueprint resource. The selected
-// environment is located by envID, then every service is resolved. Its
-// manifest is pulled from src, or read from its directory resolved against dir.
+// The plan records the blueprint resource, with its version in canonical form
+// ([reference.Version.String]), since the plan's blueprint identity uses it.
+// The selected environment is located by envID, then every service is
+// resolved. Its manifest is pulled from src, or read from its directory
+// resolved against dir.
 // Its environment variables are validated. compute becomes the plan's default
 // compute, and every service gets one replica in a slice of its own, on
 // compute chosen by [binPack]. Network entries of the infrastructure are
@@ -77,6 +80,12 @@ func resolvePlan(ctx context.Context, cfg *manifest.Blueprint, envID string, res
 	if err != nil {
 		return nil, err
 	}
+
+	v, err := reference.ParseVersion(resource.Version)
+	if err != nil {
+		return nil, crex.Wrap(ErrBuildPlan, err)
+	}
+	resource.Version = v.String()
 
 	p := newPlan(cfg, resource, compute)
 	results, err := resolveServices(ctx, cfg.Services, env, src, dir)

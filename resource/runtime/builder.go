@@ -38,7 +38,7 @@ func (b *Builder) Build(ctx context.Context, cfg *manifest.Runtime, w io.Writer)
 	if err != nil {
 		return err
 	}
-	client, err := provider.Connect(ctx, compute.DefaultLocalInstanceID())
+	client, err := provider.ConnectInstance(ctx, compute.DefaultLocalInstanceID())
 	if err != nil {
 		return err
 	}

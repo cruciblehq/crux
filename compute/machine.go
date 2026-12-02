@@ -40,7 +40,7 @@ const (
 // filesystem path to the image file.
 func EnsureMachineImage(ctx context.Context, reg reference.Registry) (string, error) {
 	path, err := cachedMachineImagePath()
-	if errors.Is(err, ErrMachineImageMissing) {
+	if errors.Is(err, ErrMachineImageNotFound) {
 		slog.Info("machine image not in cache, downloading...",
 			"namespace", machineNamespace,
 			"name", machineName,
@@ -105,7 +105,7 @@ func fetchMachineImage(ctx context.Context, reg reference.Registry) error {
 // Returns the local path of the cached machine disk image.
 //
 // Looks in the cache for the pinned machine image version, from any registry.
-// If it is not there, returns [ErrMachineImageMissing]. It's up to the caller
+// If it is not there, returns [ErrMachineImageNotFound]. It's up to the caller
 // to decide whether to attempt a fetch from the registry.
 func cachedMachineImagePath() (string, error) {
 	c, err := cache.Open(dirs.Registry())
@@ -127,7 +127,7 @@ func cachedMachineImagePath() (string, error) {
 		return "", err
 	}
 	if len(entries) == 0 {
-		return "", crex.Newf(ErrMachineImageMissing, "%s/%s %s is not in the cache", machineNamespace, machineName, machineVersion)
+		return "", crex.Newf(ErrMachineImageNotFound, "%s/%s %s is not in the cache", machineNamespace, machineName, machineVersion)
 	}
 	dir, err := c.Extract(entries[0].Digest)
 	if err != nil {
@@ -136,7 +136,7 @@ func cachedMachineImagePath() (string, error) {
 
 	path := filepath.Join(dir, fmt.Sprintf("%s%s", machineArch(), machineExtension))
 	if _, err := os.Stat(path); err != nil {
-		return "", crex.Newf(ErrMachineImageMissing, "expected at %s", path)
+		return "", crex.Newf(ErrMachineImageNotFound, "expected at %s", path)
 	}
 	return path, nil
 }

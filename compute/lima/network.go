@@ -10,30 +10,72 @@ import (
 	"github.com/cruciblehq/spec/manifest"
 )
 
+// Linux interface name constraints.
+const (
+	InterfaceNameMax = 15 // Maximum interface name length on Linux.
+)
+
+// Prefixes of the identifiers the provider assigns.
+const (
+	NetworkIDPrefix = "net-" // Prefix for network identifiers.
+	BridgePrefix    = "br-"  // Prefix for bridge interface names.
+	VethPrefix      = "ve-"  // Prefix for veth interface names in the VM's root namespace.
+	PeerPrefix      = "vp-"  // Prefix for veth interface names inside a container's namespace.
+	VolumeIDPrefix  = "vol-" // Prefix for volume identifiers.
+)
+
+// Random identifier lengths in bytes.
+const (
+	VethRandLen = 4 // Random bytes in veth interface names.
+)
+
+// Command names and subcommands used by the network implementation.
+const (
+	ipCommand  = "ip"  // iproute2 command.
+	nftCommand = "nft" // nftables command.
+	loopback   = "lo"  // Loopback interface name.
+
+	// ip subcommands and keywords.
+	netnsSubcommand = "netns"
+	execSubcommand  = "exec"
+	linkSubcommand  = "link"
+	addrSubcommand  = "addr"
+)
+
+// nftables table, chain, and family names.
+const (
+	nftFamilyBridge = "bridge"  // nftables bridge family for forward chains.
+	nftFamilyInet   = "inet"    // nftables inet family for input/output chains.
+	nftTableFilter  = "filter"  // nftables filter table name.
+	nftChainForward = "forward" // nftables forward chain name.
+	nftChainInput   = "input"   // nftables input chain name.
+	nftChainOutput  = "output"  // nftables output chain name.
+)
+
 // Creates a Linux bridge in the VM with a forward chain that drops all traffic.
 //
 // bridge is the interface name (must be at most [InterfaceNameMax] characters).
 // gateway is the first host address in the subnet, assigned to the bridge
 // interface. bits is the subnet mask length.
 func CreateBridge(ctx context.Context, exec ExecFunc, bridge string, gateway net.IP, bits int) error {
-	if err := run(ctx, exec, ipCommand, linkSubcommand, "add", bridge, "type", nftFamilyBridge); err != nil {
+	if err := execCommand(ctx, exec, ipCommand, linkSubcommand, "add", bridge, "type", nftFamilyBridge); err != nil {
 		return err
 	}
-	if err := run(ctx, exec, ipCommand, addrSubcommand, "add", fmt.Sprintf("%s/%d", gateway, bits), "dev", bridge); err != nil {
-		run(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
+	if err := execCommand(ctx, exec, ipCommand, addrSubcommand, "add", fmt.Sprintf("%s/%d", gateway, bits), "dev", bridge); err != nil {
+		execCommand(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
 		return err
 	}
-	if err := run(ctx, exec, ipCommand, linkSubcommand, "set", bridge, "up"); err != nil {
-		run(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
+	if err := execCommand(ctx, exec, ipCommand, linkSubcommand, "set", bridge, "up"); err != nil {
+		execCommand(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
 		return err
 	}
-	if err := run(ctx, exec, nftCommand, "add", "table", nftFamilyBridge, bridge); err != nil {
-		run(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
+	if err := execCommand(ctx, exec, nftCommand, "add", "table", nftFamilyBridge, bridge); err != nil {
+		execCommand(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
 		return err
 	}
-	if err := run(ctx, exec, nftCommand, "add", "chain", nftFamilyBridge, bridge, nftChainForward, "{ type filter hook forward priority 0; policy drop; }"); err != nil {
-		run(ctx, exec, nftCommand, "delete", "table", nftFamilyBridge, bridge)
-		run(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
+	if err := execCommand(ctx, exec, nftCommand, "add", "chain", nftFamilyBridge, bridge, nftChainForward, "{ type filter hook forward priority 0; policy drop; }"); err != nil {
+		execCommand(ctx, exec, nftCommand, "delete", "table", nftFamilyBridge, bridge)
+		execCommand(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
 		return err
 	}
 	return nil
@@ -41,8 +83,8 @@ func CreateBridge(ctx context.Context, exec ExecFunc, bridge string, gateway net
 
 // Removes a Linux bridge and its nftables table from the VM.
 func RemoveBridge(ctx context.Context, exec ExecFunc, bridge string) error {
-	run(ctx, exec, nftCommand, "delete", "table", nftFamilyBridge, bridge)
-	return run(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
+	execCommand(ctx, exec, nftCommand, "delete", "table", nftFamilyBridge, bridge)
+	return execCommand(ctx, exec, ipCommand, linkSubcommand, "delete", bridge)
 }
 
 // Attaches a container to a bridge by creating a veth pair and network namespace.
@@ -51,26 +93,26 @@ func RemoveBridge(ctx context.Context, exec ExecFunc, bridge string) error {
 // exist), creates a veth pair connecting the namespace to the bridge, and
 // brings up all interfaces.
 func AttachContainer(ctx context.Context, exec ExecFunc, containerID, bridge, veth, peer string) error {
-	run(ctx, exec, ipCommand, netnsSubcommand, "add", containerID)
+	execCommand(ctx, exec, ipCommand, netnsSubcommand, "add", containerID)
 
-	if err := run(ctx, exec, ipCommand, linkSubcommand, "add", veth, "type", "veth", "peer", "name", peer); err != nil {
+	if err := execCommand(ctx, exec, ipCommand, linkSubcommand, "add", veth, "type", "veth", "peer", "name", peer); err != nil {
 		return err
 	}
-	if err := run(ctx, exec, ipCommand, linkSubcommand, "set", peer, netnsSubcommand, containerID); err != nil {
-		run(ctx, exec, ipCommand, linkSubcommand, "delete", veth)
+	if err := execCommand(ctx, exec, ipCommand, linkSubcommand, "set", peer, netnsSubcommand, containerID); err != nil {
+		execCommand(ctx, exec, ipCommand, linkSubcommand, "delete", veth)
 		return err
 	}
-	if err := run(ctx, exec, ipCommand, linkSubcommand, "set", veth, "master", bridge); err != nil {
-		nsRun(ctx, exec, containerID, ipCommand, linkSubcommand, "delete", peer)
+	if err := execCommand(ctx, exec, ipCommand, linkSubcommand, "set", veth, "master", bridge); err != nil {
+		execInNamespace(ctx, exec, containerID, ipCommand, linkSubcommand, "delete", peer)
 		return err
 	}
-	if err := run(ctx, exec, ipCommand, linkSubcommand, "set", veth, "up"); err != nil {
-		run(ctx, exec, ipCommand, linkSubcommand, "delete", veth)
+	if err := execCommand(ctx, exec, ipCommand, linkSubcommand, "set", veth, "up"); err != nil {
+		execCommand(ctx, exec, ipCommand, linkSubcommand, "delete", veth)
 		return err
 	}
 
-	nsRun(ctx, exec, containerID, ipCommand, linkSubcommand, "set", peer, "up")
-	nsRun(ctx, exec, containerID, ipCommand, linkSubcommand, "set", loopback, "up")
+	execInNamespace(ctx, exec, containerID, ipCommand, linkSubcommand, "set", peer, "up")
+	execInNamespace(ctx, exec, containerID, ipCommand, linkSubcommand, "set", loopback, "up")
 
 	return nil
 }
@@ -81,35 +123,35 @@ func AttachContainer(ctx context.Context, exec ExecFunc, containerID, bridge, ve
 // Creates an inet filter table with input and output chains set to policy drop.
 // Loopback traffic is allowed.
 func InstallBaseline(ctx context.Context, exec ExecFunc, containerID string) {
-	nsRun(ctx, exec, containerID, nftCommand, "add", "table", nftFamilyInet, nftTableFilter)
-	nsRun(ctx, exec, containerID, nftCommand, "add", "chain", nftFamilyInet, nftTableFilter, nftChainInput, "{ type filter hook input priority 0; policy drop; }")
-	nsRun(ctx, exec, containerID, nftCommand, "add", "chain", nftFamilyInet, nftTableFilter, nftChainOutput, "{ type filter hook output priority 0; policy drop; }")
-	nsRun(ctx, exec, containerID, nftCommand, "add", "rule", nftFamilyInet, nftTableFilter, nftChainInput, "iif", loopback, "accept")
-	nsRun(ctx, exec, containerID, nftCommand, "add", "rule", nftFamilyInet, nftTableFilter, nftChainOutput, "oif", loopback, "accept")
+	execInNamespace(ctx, exec, containerID, nftCommand, "add", "table", nftFamilyInet, nftTableFilter)
+	execInNamespace(ctx, exec, containerID, nftCommand, "add", "chain", nftFamilyInet, nftTableFilter, nftChainInput, "{ type filter hook input priority 0; policy drop; }")
+	execInNamespace(ctx, exec, containerID, nftCommand, "add", "chain", nftFamilyInet, nftTableFilter, nftChainOutput, "{ type filter hook output priority 0; policy drop; }")
+	execInNamespace(ctx, exec, containerID, nftCommand, "add", "rule", nftFamilyInet, nftTableFilter, nftChainInput, "iif", loopback, "accept")
+	execInNamespace(ctx, exec, containerID, nftCommand, "add", "rule", nftFamilyInet, nftTableFilter, nftChainOutput, "oif", loopback, "accept")
 }
 
 // Detaches a container from a bridge by removing its veth in the root namespace.
 //
 // Removing that veth also removes its peer inside the container's namespace.
 func DetachContainer(ctx context.Context, exec ExecFunc, veth string) error {
-	return run(ctx, exec, ipCommand, linkSubcommand, "delete", veth)
+	return execCommand(ctx, exec, ipCommand, linkSubcommand, "delete", veth)
 }
 
 // Replaces all nftables rules inside a container's network namespace.
 //
-// Flushes the input and output chains, re-adds loopback rules, then applies
-// the provided nft argument lists. Each entry in rules is a complete nft
+// Flushes the input and output chains, adds the loopback rules again, then
+// adds the provided nft argument lists. Each entry in rules is a complete nft
 // command argument list (e.g. ["nft", "add", "rule", "inet", "filter", ...]).
 func ApplyRules(ctx context.Context, exec ExecFunc, containerID string, rules [][]string) {
-	nsRun(ctx, exec, containerID, nftCommand, "flush", "chain", nftFamilyInet, nftTableFilter, nftChainInput)
-	nsRun(ctx, exec, containerID, nftCommand, "flush", "chain", nftFamilyInet, nftTableFilter, nftChainOutput)
+	execInNamespace(ctx, exec, containerID, nftCommand, "flush", "chain", nftFamilyInet, nftTableFilter, nftChainInput)
+	execInNamespace(ctx, exec, containerID, nftCommand, "flush", "chain", nftFamilyInet, nftTableFilter, nftChainOutput)
 
-	nsRun(ctx, exec, containerID, nftCommand, "add", "rule", nftFamilyInet, nftTableFilter, nftChainInput, "iif", loopback, "accept")
-	nsRun(ctx, exec, containerID, nftCommand, "add", "rule", nftFamilyInet, nftTableFilter, nftChainOutput, "oif", loopback, "accept")
+	execInNamespace(ctx, exec, containerID, nftCommand, "add", "rule", nftFamilyInet, nftTableFilter, nftChainInput, "iif", loopback, "accept")
+	execInNamespace(ctx, exec, containerID, nftCommand, "add", "rule", nftFamilyInet, nftTableFilter, nftChainOutput, "oif", loopback, "accept")
 
 	for _, args := range rules {
 		cmd := append([]string{ipCommand, netnsSubcommand, execSubcommand, containerID}, args...)
-		run(ctx, exec, cmd[0], cmd[1:]...)
+		execCommand(ctx, exec, cmd[0], cmd[1:]...)
 	}
 }
 

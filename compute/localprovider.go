@@ -29,24 +29,25 @@ func DefaultLocalInstanceID() string {
 // [localInstanceName].
 type localProvider struct{}
 
-// Uploads a disk image to the local provider.
+// Imports a machine disk image into the local provider.
 //
 // When r is an open file, its path is passed to the Lima driver directly.
 // Otherwise r is written to a temporary file and that path is passed. The
-// file stays until [localProvider.RemoveImage], because Provision reads it.
-func (p localProvider) UploadImage(ctx context.Context, r io.Reader) (string, error) {
-	const description = "cannot stage machine image"
+// file stays until [localProvider.RemoveMachineImage], because CreateInstance
+// reads it.
+func (p localProvider) ImportMachineImage(ctx context.Context, r io.Reader) (string, error) {
+	const description = "cannot import machine image"
 	const recoveryDiskSpace = "Free up disk space, then try again."
 
-	// Local provisioning consumes an image path during a later call to
-	// Provision, so this path must remain valid after UploadImage returns.
+	// The Lima driver reads the image path during a later call to
+	// CreateInstance, so this path must remain valid after this returns.
 	if f, ok := r.(*os.File); ok {
-		return lima.UploadImage(ctx, f.Name())
+		return lima.ImportMachineImage(ctx, f.Name())
 	}
 
-	f, err := createTemp("upload-*.img")
+	f, err := createTemp("import-*.img")
 	if err != nil {
-		return "", crex.SystemError(description, "failed to create a temporary file for the image upload").
+		return "", crex.SystemError(description, "failed to create a temporary file for the image").
 			Recovery(recoveryDiskSpace).
 			Cause(err).
 			Err()
@@ -65,29 +66,43 @@ func (p localProvider) UploadImage(ctx context.Context, r io.Reader) (string, er
 			Cause(err).
 			Err()
 	}
-	return lima.UploadImage(ctx, name)
+	return lima.ImportMachineImage(ctx, name)
 }
 
-// Removes a previously uploaded disk image.
+// Removes a previously imported machine image.
 //
-// Deletes the image file if it resides in the local provider's temporary
-// staging directory. Images outside the staging directory are not removed
-// because they are owned by the caller.
-func (p localProvider) RemoveImage(ctx context.Context, id string) error {
-	return lima.RemoveImageIfStaged(ctx, id, dirs.Temp())
+// Removes the image file if it resides in the local provider's temporary
+// directory. Images outside that directory are not removed because they are
+// owned by the caller.
+func (p localProvider) RemoveMachineImage(ctx context.Context, id string) error {
+	return lima.RemoveMachineImage(ctx, id, dirs.Temp())
 }
 
-// Provisions a new instance from a previously uploaded image.
+// Creates and starts a new instance from a previously imported machine image.
 //
-// The instance boots with enrollment data for a new instance record, and this
-// blocks until crux has enrolled it and cruxd reports healthy.
-func (p localProvider) Provision(ctx context.Context, img string, opts ProvisionOptions) (string, error) {
+// Returns [ErrInstanceExists] if the Lima VM exists. A record left behind by
+// an instance that no longer exists is replaced. The instance boots with
+// enrollment data for a new instance record, and this blocks until crux has
+// enrolled it and cruxd reports healthy. If the Lima VM cannot be created,
+// the new record is removed.
+func (p localProvider) CreateInstance(ctx context.Context, img string, info InstanceInfo) (string, error) {
 	id := localInstanceName
-	enrollment, err := newInstance(id)
+	state, err := lima.ReadInstanceState(ctx)
 	if err != nil {
 		return "", err
 	}
-	if err := lima.Provision(ctx, img, enrollment); err != nil {
+	if state != lima.StateNotCreated {
+		return "", limaError(lima.ErrInstanceExists)
+	}
+	if err := removeRecord(id); err != nil {
+		return "", err
+	}
+	enrollment, err := createInstanceRecord(id)
+	if err != nil {
+		return "", err
+	}
+	if err := lima.CreateInstance(ctx, img, enrollment); err != nil {
+		removeRecord(id)
 		return "", limaError(err)
 	}
 	if err := p.waitReady(ctx, id); err != nil {
@@ -96,64 +111,70 @@ func (p localProvider) Provision(ctx context.Context, img string, opts Provision
 	return id, nil
 }
 
-// Tears down the instance and removes all its persistent state and its record.
+// Removes the instance, all its persistent state, and its record.
 //
-// Returns [ErrInstanceNotProvisioned] if the instance does not exist. Its record
+// Returns [ErrInstanceNotFound] if the instance does not exist. Its record
 // is removed even then.
-func (p localProvider) Deprovision(ctx context.Context, id string) error {
-	err := limaError(lima.Deprovision(ctx))
-	if err != nil && !errors.Is(err, ErrInstanceNotProvisioned) {
+func (p localProvider) RemoveInstance(ctx context.Context, id string) error {
+	err := limaError(lima.RemoveInstance(ctx))
+	if err != nil && !errors.Is(err, ErrInstanceNotFound) {
 		return err
 	}
-	if rerr := instances.Remove(dirs.Instances(), id); rerr != nil {
+	if rerr := removeRecord(id); rerr != nil {
 		return rerr
 	}
 	return err
 }
 
 // Starts the instance and blocks until it is reachable.
-func (p localProvider) Start(ctx context.Context, id string) error {
-	if err := lima.Start(ctx); err != nil {
+//
+// Returns [ErrInstanceNotFound] if the instance does not exist and
+// [ErrInstanceStarted] if the Lima VM is already started.
+func (p localProvider) StartInstance(ctx context.Context, id string) error {
+	if err := lima.StartInstance(ctx); err != nil {
 		return limaError(err)
 	}
 	return p.waitReady(ctx, id)
 }
 
 // Stops the instance without removing its persistent state.
-func (p localProvider) Stop(ctx context.Context, id string) error {
-	return limaError(lima.Stop(ctx))
+//
+// Returns [ErrInstanceNotFound] if the instance does not exist and
+// [ErrInstanceNotStarted] if the Lima VM is already stopped.
+func (p localProvider) StopInstance(ctx context.Context, id string) error {
+	return limaError(lima.StopInstance(ctx))
 }
 
-// Returns the current lifecycle state of the instance.
+// Returns the current state of the instance.
 //
-// A running VM counts as running only when cruxd answers its health check
-// over mutual TLS. Otherwise it counts as stopped.
-func (p localProvider) Status(ctx context.Context, id string) (State, error) {
-	state, err := lima.Status(ctx)
+// A started Lima VM counts as started only when cruxd answers its health
+// check over mutual TLS. Otherwise it counts as stopped.
+func (p localProvider) ReadInstanceState(ctx context.Context, id string) (InstanceState, error) {
+	state, err := lima.ReadInstanceState(ctx)
 	if err != nil {
 		return 0, err
 	}
-	if state != lima.StateRunning {
+	if state != lima.StateStarted {
 		return limaStateToState(state), nil
 	}
 	if instanceHealthy(ctx, id, lima.CruxdAddress()) != nil {
 		return StateStopped, nil
 	}
-	return StateRunning, nil
+	return StateStarted, nil
 }
 
 // Returns the identifiers of all Lima instances.
-func (p localProvider) List(ctx context.Context) ([]string, error) {
-	return lima.List(ctx)
+func (p localProvider) ListInstances(ctx context.Context) ([]string, error) {
+	return lima.ListInstances(ctx)
 }
 
-// Runs a command on the instance outside any container.
-func (p localProvider) Exec(ctx context.Context, id string, stdout, stderr io.Writer, command string, args ...string) (int, error) {
-	return lima.Exec(ctx, stdout, stderr, command, args...)
+// Executes a command on the instance outside any container.
+func (p localProvider) ExecInstance(ctx context.Context, id string, stdout, stderr io.Writer, command string, args ...string) (int, error) {
+	return lima.ExecInstance(ctx, stdout, stderr, command, args...)
 }
 
 // Opens a session with cruxd on the instance over mutual TLS.
-func (p localProvider) Connect(ctx context.Context, id string) (agent.Agent, error) {
+func (p localProvider) ConnectInstance(ctx context.Context, id string) (agent.Agent, error) {
 	return connectInstance(ctx, id, lima.CruxdAddress())
 }
 
@@ -162,29 +183,41 @@ func (p localProvider) waitReady(ctx context.Context, id string) error {
 	return waitForInstance(ctx, id, lima.CruxdAddress())
 }
 
+// Removes the record of the instance id, if there is one.
+func removeRecord(id string) error {
+	if err := instances.Remove(dirs.Instances(), id); err != nil && !errors.Is(err, instances.ErrRecordNotFound) {
+		return err
+	}
+	return nil
+}
+
 // Tags Lima lifecycle errors with the matching compute error.
 func limaError(err error) error {
 	switch {
-	case errors.Is(err, lima.ErrInstanceNotCreated):
-		return crex.Tag(err, ErrInstanceNotProvisioned)
-	case errors.Is(err, lima.ErrInstanceAlreadyProvisioned):
-		return crex.Tag(err, ErrInstanceAlreadyProvisioned)
-	case errors.Is(err, lima.ErrInstanceNotRunning):
-		return crex.Tag(err, ErrInstanceNotRunning)
+	case errors.Is(err, lima.ErrInstanceNotFound):
+		return crex.Tag(err, ErrInstanceNotFound)
+	case errors.Is(err, lima.ErrInstanceExists):
+		return crex.Tag(err, ErrInstanceExists)
+	case errors.Is(err, lima.ErrInstanceStarted):
+		return crex.Tag(err, ErrInstanceStarted)
+	case errors.Is(err, lima.ErrInstanceNotStarted):
+		return crex.Tag(err, ErrInstanceNotStarted)
+	case errors.Is(err, lima.ErrMachineImageNotFound):
+		return crex.Tag(err, ErrMachineImageNotFound)
 	default:
 		return err
 	}
 }
 
-// Converts a [lima.State] value to a [State].
-func limaStateToState(s lima.State) State {
+// Converts a [lima.InstanceState] value to a [InstanceState].
+func limaStateToState(s lima.InstanceState) InstanceState {
 	switch s {
-	case lima.StateRunning:
-		return StateRunning
+	case lima.StateStarted:
+		return StateStarted
 	case lima.StateStopped:
 		return StateStopped
 	default:
-		return StateNotProvisioned
+		return StateNotCreated
 	}
 }
 
