@@ -86,7 +86,7 @@ func TestResourceValidate_RequiresExplicitNamespace(t *testing.T) {
 	res := &Resource{
 		Type:    TypeService,
 		Name:    "postgres",
-		Version: "18.6",
+		Version: "18.6.0",
 	}
 
 	if err := res.Validate(); err == nil {

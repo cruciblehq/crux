@@ -4,8 +4,8 @@ package manifest
 //
 // Machine resources package virtual machine disk images and their metadata so
 // they can be distributed through the registry. Build support is intentionally
-// separate from the manifest type so images can be packed and pushed before
-// a dedicated builder exists.
+// separate from the manifest type so images can be packed and pushed before a
+// dedicated builder exists.
 type Machine struct {
 }
 

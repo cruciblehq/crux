@@ -14,7 +14,7 @@ import "github.com/cruciblehq/utils-go/crex"
 // combinations are rejected during validation.
 type Step struct {
 
-	// Executes a command through a shell inside the build container.
+	// Executes a command through a shell inside the stage's container.
 	//
 	// The command string is passed to the default shell or to the shell
 	// specified by [Step.Shell]. It runs in the current working directory.
@@ -47,7 +47,7 @@ type Step struct {
 	// default shell for all subsequent run operations. Defaults to /bin/sh.
 	Shell string `codec:"shell,omitempty"`
 
-	// Sets environment variables in the build container.
+	// Sets environment variables in the stage's container.
 	//
 	// When paired with an operation, the variables are scoped to that single
 	// command and not persisted. When set alone, the variables persist in the
@@ -55,7 +55,7 @@ type Step struct {
 	// this image as its base.
 	Env map[string]string `codec:"env,omitempty"`
 
-	// Sets the working directory inside the build container.
+	// Sets the working directory inside the stage's container.
 	//
 	// When paired with an operation, overrides the working directory for that
 	// single step without changing the default. When set alone, changes the
@@ -63,7 +63,7 @@ type Step struct {
 	// the image configuration.
 	Workdir string `codec:"workdir,omitempty"`
 
-	// Sets the user identity for commands in the build container.
+	// Sets the user identity for commands in the stage's container.
 	//
 	// When paired with an operation, overrides the user for that single
 	// step without changing the default. When set alone, changes the

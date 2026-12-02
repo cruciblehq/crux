@@ -18,7 +18,7 @@
 //
 // Build steps within a stage are classified as operations or modifiers:
 //
-// Operations are the actions that produce side effects in the build container.
+// Operations are the actions that produce side effects in the stage's container.
 // [Step.Run] executes a command through a shell, [Step.Copy] copies files from
 // the host or from another stage into the image, and [Step.Unpack] extracts a
 // tar archive from the host into the image. They are mutually exclusive within

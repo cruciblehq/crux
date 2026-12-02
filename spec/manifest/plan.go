@@ -31,11 +31,12 @@ type Plan struct {
 
 // Validates the plan.
 //
-// The version must match [PlanVersion]. The resource must be a valid
-// blueprint. The services must be valid ([ValidateServices]). Compute,
+// The version must match [PlanVersion]. The resource must be a valid blueprint,
+// and its name and version must form a valid [BlueprintID], so the version is
+// in canonical form. The services must be valid ([ValidateServices]). Compute,
 // networks, and environments are validated individually. The slices must be
-// valid ([ValidateSlices]) and each must be on compute of the plan. The
-// gateway is validated last, and each route must name a service of the plan.
+// valid ([ValidateSlices]) and each must be on compute of the plan. The gateway
+// is validated last, and each route must name a service of the plan.
 func (p *Plan) Validate() error {
 	if p.Version != PlanVersion {
 		return crex.Wrap(ErrInvalidPlan, ErrUnsupportedPlanVersion)
@@ -46,6 +47,9 @@ func (p *Plan) Validate() error {
 	}
 	if p.Resource.Type != TypeBlueprint {
 		return crex.Newf(ErrInvalidPlan, "plan was compiled from a %s where a %s is expected", p.Resource.Type, TypeBlueprint)
+	}
+	if err := p.BlueprintID().Validate(); err != nil {
+		return crex.Wrap(ErrInvalidPlan, err)
 	}
 
 	if err := ValidateServices(p.Services); err != nil {
@@ -65,21 +69,27 @@ func (p *Plan) Validate() error {
 	if err := ValidateSlices(p.Slices, p.Services, p.Environments); err != nil {
 		return crex.Wrap(ErrInvalidPlan, err)
 	}
+
+	if err := p.Gateway.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidPlan, err)
+	}
+
+	return p.validateReferences()
+}
+
+// Checks that each slice is on compute of the plan, and that each route names
+// a service of the plan.
+func (p *Plan) validateReferences() error {
 	for id, s := range p.Slices {
 		if _, ok := p.Infrastructure.Compute[s.Compute]; !ok {
 			return crex.Newf(ErrInvalidPlan, "slice %q is on compute %q, which the plan does not have", id, s.Compute)
 		}
-	}
-
-	if err := p.Gateway.Validate(); err != nil {
-		return crex.Wrap(ErrInvalidPlan, err)
 	}
 	for _, r := range p.Gateway.Routes {
 		if !slices.ContainsFunc(p.Services, func(s Ref) bool { return s.ID == r.Service }) {
 			return crex.Newf(ErrInvalidPlan, "route %q names service %q, which the plan does not have", r.Pattern, r.Service)
 		}
 	}
-
 	return nil
 }
 

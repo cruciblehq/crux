@@ -43,7 +43,8 @@ type Resource struct {
 // Validates the resource metadata.
 //
 // The type must be known, the name must parse as "namespace/name" with a
-// namespace, and the version must be set.
+// namespace, and the version must be set and parse with
+// [reference.ParseVersion].
 func (r *Resource) Validate() error {
 	if _, err := ParseResourceType(string(r.Type)); err != nil {
 		return crex.Wrap(ErrInvalidResource, err)
@@ -60,6 +61,9 @@ func (r *Resource) Validate() error {
 	}
 	if r.Version == "" {
 		return crex.Wrap(ErrInvalidResource, ErrMissingVersion)
+	}
+	if _, err := reference.ParseVersion(r.Version); err != nil {
+		return crex.Wrap(ErrInvalidResource, err)
 	}
 	return nil
 }

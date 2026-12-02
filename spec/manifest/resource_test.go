@@ -32,3 +32,17 @@ func TestResourceValidate_MissingVersion(t *testing.T) {
 		t.Errorf("Validate() = %v, want %v", err, ErrMissingVersion)
 	}
 }
+
+func TestResourceValidate_InvalidVersion(t *testing.T) {
+	r := Resource{Type: TypeService, Name: "cruciblehq/my-api", Version: "1.0"}
+	if err := r.Validate(); !errors.Is(err, ErrInvalidResource) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidResource)
+	}
+}
+
+func TestResourceValidate_NonCanonicalVersion(t *testing.T) {
+	r := Resource{Type: TypeService, Name: "cruciblehq/my-api", Version: "v1.0.0+build.1"}
+	if err := r.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}

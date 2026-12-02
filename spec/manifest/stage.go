@@ -46,7 +46,7 @@ type Stage struct {
 
 	// Ordered build steps for this stage.
 	//
-	// Each step is executed sequentially in the build container. Steps can
+	// Each step is executed sequentially in the stage's container. Steps can
 	// reference artifacts from previous stages using the stage name as a
 	// prefix in copy sources (e.g. "builder:/app/bin"). When the stage has
 	// a platform selector, steps cannot use [Step.Platform].

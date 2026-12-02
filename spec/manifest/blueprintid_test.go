@@ -89,6 +89,13 @@ func TestBlueprintIDValidate_BuildMetadata(t *testing.T) {
 	}
 }
 
+func TestBlueprintIDValidate_PrereleaseBuildMetadata(t *testing.T) {
+	id := BlueprintID{Name: "acme/shop", Version: "1.2.3-rc.1+b"}
+	if err := id.Validate(); !errors.Is(err, ErrInvalidBlueprintID) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidBlueprintID)
+	}
+}
+
 func TestBlueprintIDValidate_Spaces(t *testing.T) {
 	id := BlueprintID{Name: "acme/shop", Version: " 1.2.3"}
 	if err := id.Validate(); !errors.Is(err, ErrInvalidBlueprintID) {

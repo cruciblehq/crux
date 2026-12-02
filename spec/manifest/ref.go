@@ -53,7 +53,7 @@ func (r *Ref) Validate() error {
 	return nil
 }
 
-// Validates a list of services, as a blueprint or a plan holds them.
+// Validates a list of services.
 //
 // Each service must be a valid ref with an ID, and name a service
 // ([reference.Parse]). IDs must be unique.

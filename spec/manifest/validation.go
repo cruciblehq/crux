@@ -26,9 +26,9 @@ const envNameRule = "letters, digits, and underscores, not starting with a digit
 
 // Matches an ID or name of an entry in a blueprint, plan, or recipe.
 //
-// Instances use these in host names, file names, cgroup paths, and
-// containerd namespaces, so they are lowercase letters and digits, starting
-// with a letter, optionally separated by single hyphens.
+// Instances use these in host names, file names, cgroup paths, and containerd
+// namespaces, so they are lowercase letters and digits, starting with a letter,
+// optionally separated by single hyphens.
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Matches a param name, also used for arg keys and the schema default.

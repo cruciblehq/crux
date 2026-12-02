@@ -4,9 +4,9 @@ import "github.com/cruciblehq/utils-go/crex"
 
 // Named string arguments.
 //
-// Each key must be a param name ([validateParamName]). Values are always plain
-// strings; type coercion and interpolation may happen later, during the
-// build stage.
+// Each key must be a param name ([validateParamName]). Values are always
+// plain strings; type coercion and interpolation may happen later, during
+// the build stage.
 type Args map[string]string
 
 // Validates all keys in the argument map.
