@@ -26,10 +26,8 @@ func Poll(ctx context.Context, timeout time.Duration, strategy Strategy, fn func
 		if time.Now().Add(interval).After(deadline) {
 			return crex.Wrapf(ErrTimeout, err, "no success within %s", timeout)
 		}
-		select {
-		case <-ctx.Done():
+		if !Sleep(ctx, interval) {
 			return ctx.Err()
-		case <-time.After(interval):
 		}
 	}
 }
