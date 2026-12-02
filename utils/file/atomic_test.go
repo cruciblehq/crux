@@ -1,6 +1,7 @@
 package file
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -89,6 +90,57 @@ func TestAtomicFileAbort(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "out")); !os.IsNotExist(err) {
 		t.Errorf("Commit() after Abort created the file, stat = %v", err)
+	}
+}
+
+func TestAtomicFileReadAt(t *testing.T) {
+	dir := t.TempDir()
+
+	a, err := CreateAtomic(dir, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Abort()
+	if _, err := a.Write([]byte("data")); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := io.ReadAll(io.NewSectionReader(a, 0, 4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "data" {
+		t.Errorf("ReadAt() read %q, want %q", data, "data")
+	}
+}
+
+func TestAtomicFileReadAt_WriteContinues(t *testing.T) {
+	dir := t.TempDir()
+
+	a, err := CreateAtomic(dir, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Abort()
+	if _, err := a.Write([]byte("ab")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(io.NewSectionReader(a, 0, 2)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Write([]byte("cd")); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Commit(filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "abcd" {
+		t.Errorf("committed content = %q, want %q", data, "abcd")
 	}
 }
 

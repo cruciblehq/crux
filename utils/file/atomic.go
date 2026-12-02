@@ -41,6 +41,14 @@ func (a *AtomicFile) Write(p []byte) (int, error) {
 	return a.f.Write(p)
 }
 
+// Reads len(p) bytes written to the temporary file, starting at off.
+//
+// Reading does not move the write position, so writes can continue. Fails
+// after Commit or Abort.
+func (a *AtomicFile) ReadAt(p []byte, off int64) (int, error) {
+	return a.f.ReadAt(p, off)
+}
+
 // Syncs the data, applies the mode, and renames the file to dest.
 //
 // The temporary file is removed when any step fails. Calling Commit after
