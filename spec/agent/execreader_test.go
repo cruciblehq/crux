@@ -26,8 +26,8 @@ func TestExecReaderSkipsEmptyLines(t *testing.T) {
 func TestExecReaderInvalidMessage(t *testing.T) {
 	r := NewExecReader(strings.NewReader("{bad\n"))
 
-	if _, err := r.Next(); err == nil {
-		t.Fatal("Next() = nil, want an error")
+	if _, err := r.Next(); !errors.Is(err, ErrInvalidExecMessage) {
+		t.Fatalf("Next() = %v, want %v", err, ErrInvalidExecMessage)
 	}
 }
 
@@ -35,7 +35,7 @@ func TestExecReaderLineTooLong(t *testing.T) {
 	line := bytes.Repeat([]byte("a"), MaxExecMessageSize+1)
 	r := NewExecReader(bytes.NewReader(line))
 
-	if _, err := r.Next(); !errors.Is(err, ErrExecMessageTooLarge) {
-		t.Fatalf("Next() = %v, want %v", err, ErrExecMessageTooLarge)
+	if _, err := r.Next(); !errors.Is(err, ErrInvalidExecMessage) {
+		t.Fatalf("Next() = %v, want %v", err, ErrInvalidExecMessage)
 	}
 }

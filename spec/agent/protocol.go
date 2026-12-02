@@ -1,5 +1,12 @@
 package agent
 
+import (
+	"strings"
+
+	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/utils-go/httpx"
+)
+
 // Version of the wire contract.
 //
 // Used for compatibility between a client and the agent. Both sides exchange it
@@ -10,29 +17,176 @@ const Version = "0"
 // Default port the agent listens on.
 const DefaultPort = 2789
 
-// Endpoint paths the agent serves.
+// URL path patterns of the agent protocol.
+//
+// Each pattern names its variable segments in braces, in the form
+// [net/http.ServeMux] accepts. Servers route on them, and clients build
+// concrete paths from them with the path functions below.
 const (
-	EndpointHealth           = "/health"             // Health of the agent.
-	EndpointHandshake        = "/handshake"          // Compatibility check and agent identity.
-	EndpointEnroll           = "/enroll"             // Agent key and proof of identity.
-	EndpointCertify          = "/certify"            // Install the agent certificate.
-	EndpointImport           = "/images/import"      // Import an OCI archive.
-	EndpointExport           = "/images/export"      // Export an image as an OCI archive.
-	EndpointExtract          = "/images/extract"     // Extract a path from an image.
-	EndpointInspect          = "/images/inspect"     // Read an image config.
-	EndpointRemove           = "/images/remove"      // Remove an image.
-	EndpointLoad             = "/containers/load"    // Create a container from an image.
-	EndpointStart            = "/containers/start"   // Start a container's main process.
-	EndpointStop             = "/containers/stop"    // Stop a container's main process.
-	EndpointExec             = "/containers/exec"    // Run a command (streaming).
-	EndpointCopy             = "/containers/copy"    // Apply a tar archive to a container.
-	EndpointConfig           = "/containers/config"  // Set a container's pending config.
-	EndpointInspectContainer = "/containers/inspect" // Read a container's config.
-	EndpointCommit           = "/containers/commit"  // Commit a container to an image.
-	EndpointDestroy          = "/containers/destroy" // Release a container.
-	EndpointApply            = "/blueprints/apply"   // Run the slices of a blueprint on the instance.
-	EndpointImportPackage    = "/blueprints/import"  // Import a package archive into a blueprint's store.
-	EndpointInspectBlueprint = "/blueprints/inspect" // Read the state of a blueprint.
-	EndpointListBlueprints   = "/blueprints/list"    // List the blueprints the instance runs.
-	EndpointDestroyBlueprint = "/blueprints/destroy" // Destroy a blueprint on the instance.
+	PatternHealth               = "/health"                                            // Health of the agent.
+	PatternHandshake            = "/handshake"                                         // Compatibility check and agent identity.
+	PatternEnroll               = "/enroll"                                            // Agent key and proof of identity.
+	PatternCertify              = "/certify"                                           // Installation of the agent certificate.
+	PatternImageList            = "/images"                                            // Images in the agent's store.
+	PatternImage                = "/images/{image}"                                    // One image.
+	PatternImageArchive         = "/images/{image}/archive"                            // OCI archive of an image.
+	PatternImageFiles           = "/images/{image}/files"                              // Files in an image.
+	PatternImageConfig          = "/images/{image}/config"                             // Config of an image.
+	PatternContainerList        = "/containers"                                        // Containers on the instance.
+	PatternContainer            = "/containers/{container}"                            // One container.
+	PatternContainerStart       = "/containers/{container}/start"                      // Start of a container.
+	PatternContainerStop        = "/containers/{container}/stop"                       // Stop of a container.
+	PatternContainerExec        = "/containers/{container}/exec"                       // Command executed in a container.
+	PatternContainerFiles       = "/containers/{container}/files"                      // Files in a container.
+	PatternContainerImageConfig = "/containers/{container}/image/config"               // Config of the image a container will commit.
+	PatternContainerCommit      = "/containers/{container}/commit"                     // Commit of a container.
+	PatternBlueprintList        = "/blueprints"                                        // Blueprints on the instance.
+	PatternBlueprint            = "/blueprints/{namespace}/{resource}/{version}"       // One blueprint.
+	PatternBlueprintStart       = "/blueprints/{namespace}/{resource}/{version}/start" // Start of a blueprint.
+	PatternBlueprintStop        = "/blueprints/{namespace}/{resource}/{version}/stop"  // Stop of a blueprint.
+	PatternPackageList          = "/packages"                                          // Package archives the agent keeps.
+	PatternPackage              = "/packages/{digest}"                                 // One package archive.
 )
+
+// Names of the variable segments in the path patterns.
+const (
+	ParamImage     = "image"     // Identity of an image.
+	ParamContainer = "container" // Identity of a container.
+	ParamNamespace = "namespace" // Namespace of a blueprint.
+	ParamResource  = "resource"  // Name of a blueprint in its namespace.
+	ParamVersion   = "version"   // Version of a blueprint.
+	ParamDigest    = "digest"    // Digest of a package archive.
+)
+
+// Name of the query parameter that holds the path of the files to read.
+const QueryPath = "path"
+
+// Returns the path of the health of the agent.
+func HealthPath() string {
+	return PatternHealth
+}
+
+// Returns the path of the handshake.
+func HandshakePath() string {
+	return PatternHandshake
+}
+
+// Returns the path of the enrollment.
+func EnrollPath() string {
+	return PatternEnroll
+}
+
+// Returns the path of the installation of the agent certificate.
+func CertifyPath() string {
+	return PatternCertify
+}
+
+// Returns the path of the images in the agent's store.
+func ImageListPath() string {
+	return PatternImageList
+}
+
+// Returns the path of image id.
+func ImagePath(id ImageID) string {
+	return httpx.ExpandPath(PatternImage, string(id))
+}
+
+// Returns the path of the OCI archive of image id.
+func ImageArchivePath(id ImageID) string {
+	return httpx.ExpandPath(PatternImageArchive, string(id))
+}
+
+// Returns the path of the files in image id.
+//
+// The query parameter [QueryPath] selects the directory to read.
+func ImageFilesPath(id ImageID) string {
+	return httpx.ExpandPath(PatternImageFiles, string(id))
+}
+
+// Returns the path of the config of image id.
+func ImageConfigPath(id ImageID) string {
+	return httpx.ExpandPath(PatternImageConfig, string(id))
+}
+
+// Returns the path of the containers on the instance.
+func ContainerListPath() string {
+	return PatternContainerList
+}
+
+// Returns the path of container id.
+func ContainerPath(id ContainerID) string {
+	return httpx.ExpandPath(PatternContainer, string(id))
+}
+
+// Returns the path that starts container id.
+func ContainerStartPath(id ContainerID) string {
+	return httpx.ExpandPath(PatternContainerStart, string(id))
+}
+
+// Returns the path that stops container id.
+func ContainerStopPath(id ContainerID) string {
+	return httpx.ExpandPath(PatternContainerStop, string(id))
+}
+
+// Returns the path that executes a command in container id.
+func ContainerExecPath(id ContainerID) string {
+	return httpx.ExpandPath(PatternContainerExec, string(id))
+}
+
+// Returns the path of the files in container id.
+func ContainerFilesPath(id ContainerID) string {
+	return httpx.ExpandPath(PatternContainerFiles, string(id))
+}
+
+// Returns the path of the config of the image container id will commit.
+func ContainerImageConfigPath(id ContainerID) string {
+	return httpx.ExpandPath(PatternContainerImageConfig, string(id))
+}
+
+// Returns the path that commits container id.
+func ContainerCommitPath(id ContainerID) string {
+	return httpx.ExpandPath(PatternContainerCommit, string(id))
+}
+
+// Returns the path of the blueprints on the instance.
+func BlueprintListPath() string {
+	return PatternBlueprintList
+}
+
+// Returns the path of blueprint id.
+func BlueprintPath(id manifest.BlueprintID) string {
+	return httpx.ExpandPath(PatternBlueprint, blueprintSegments(id)...)
+}
+
+// Returns the path that starts blueprint id.
+func BlueprintStartPath(id manifest.BlueprintID) string {
+	return httpx.ExpandPath(PatternBlueprintStart, blueprintSegments(id)...)
+}
+
+// Returns the path that stops blueprint id.
+func BlueprintStopPath(id manifest.BlueprintID) string {
+	return httpx.ExpandPath(PatternBlueprintStop, blueprintSegments(id)...)
+}
+
+// Returns the path of the package archives the agent keeps.
+func PackageListPath() string {
+	return PatternPackageList
+}
+
+// Returns the path of the package archive with digest.
+func PackagePath(digest string) string {
+	return httpx.ExpandPath(PatternPackage, digest)
+}
+
+// Returns the namespace, the name, and the version of blueprint id, the
+// values of the variable segments of a blueprint path.
+//
+// The name of a valid blueprint is "namespace/name". A name without a slash
+// gives an empty namespace.
+func blueprintSegments(id manifest.BlueprintID) []string {
+	ns, name, ok := strings.Cut(id.Name, "/")
+	if !ok {
+		ns, name = "", ns
+	}
+	return []string{ns, name, id.Version}
+}

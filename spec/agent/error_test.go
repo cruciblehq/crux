@@ -6,25 +6,29 @@ import (
 )
 
 func TestErrorError(t *testing.T) {
-	e := &Error{Code: ErrorCodeNotFound, Message: "missing"}
-	if got := e.Error(); got != "not_found: missing" {
-		t.Errorf("Error() = %q, want %q", got, "not_found: missing")
+	e := &Error{Code: ErrorCodeImageNotFound, Message: "missing"}
+	if got := e.Error(); got != "image_not_found: missing" {
+		t.Errorf("Error() = %q, want %q", got, "image_not_found: missing")
 	}
 }
 
 func TestErrorValidate(t *testing.T) {
-	cases := []struct {
-		name string
-		err  *Error
-		want error
-	}{
-		{"valid", &Error{Code: ErrorCodeNotFound, Message: "x"}, nil},
-		{"unknown code", &Error{Code: "nonsense", Message: "x"}, ErrErrorCodeInvalid},
-		{"empty message", &Error{Code: ErrorCodeNotFound, Message: ""}, ErrErrorMessageEmpty},
+	e := &Error{Code: ErrorCodeImageNotFound, Message: "missing"}
+	if err := e.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
 	}
-	for _, c := range cases {
-		if got := c.err.Validate(); !errors.Is(got, c.want) {
-			t.Errorf("%s: Validate() = %v, want %v", c.name, got, c.want)
-		}
+}
+
+func TestErrorValidate_UnknownCode(t *testing.T) {
+	e := &Error{Code: "nonsense", Message: "missing"}
+	if err := e.Validate(); !errors.Is(err, ErrInvalidErrorCode) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidErrorCode)
+	}
+}
+
+func TestErrorValidate_EmptyMessage(t *testing.T) {
+	e := &Error{Code: ErrorCodeImageNotFound}
+	if err := e.Validate(); !errors.Is(err, ErrMissingErrorMessage) {
+		t.Errorf("Validate() = %v, want %v", err, ErrMissingErrorMessage)
 	}
 }

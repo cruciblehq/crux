@@ -29,8 +29,8 @@ func NewExecWriter(w io.Writer) *ExecWriter {
 
 // Writes msg as one line, then flushes w when it can be flushed.
 //
-// Returns [ErrExecMessageTooLarge] when the encoded message exceeds
-// [MaxExecMessageSize]; nothing is written then.
+// Returns an error wrapping [ErrInvalidExecMessage] when the encoded message
+// exceeds [MaxExecMessageSize]. Nothing is written then.
 func (e *ExecWriter) Send(msg ExecResponse) error {
 	data, err := codec.Encode(msg, codec.JSON)
 	if err != nil {
@@ -38,7 +38,7 @@ func (e *ExecWriter) Send(msg ExecResponse) error {
 	}
 	data = append(data, '\n')
 	if len(data) > MaxExecMessageSize {
-		return crex.Newf(ErrExecMessageTooLarge, "exec message of %d bytes exceeds %d", len(data), MaxExecMessageSize)
+		return crex.Newf(ErrInvalidExecMessage, "exec message of %d bytes exceeds %d", len(data), MaxExecMessageSize)
 	}
 	if _, err := e.w.Write(data); err != nil {
 		return err

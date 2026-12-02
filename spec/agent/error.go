@@ -1,6 +1,10 @@
 package agent
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/cruciblehq/utils-go/crex"
+)
 
 // Error response for a failed operation.
 //
@@ -27,7 +31,7 @@ func (e *Error) Validate() error {
 		return err
 	}
 	if e.Message == "" {
-		return ErrErrorMessageEmpty
+		return crex.Newf(ErrMissingErrorMessage, "error with code %q has no message", e.Code)
 	}
 	return nil
 }

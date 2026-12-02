@@ -9,8 +9,15 @@ import ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 // and so on).
 type ImageConfig = ocispec.ImageConfig
 
-// References an image in the agent's store.
+// Identifies an image in the agent's store.
 //
-// A name or digest understood by the image store. Produced by Import and Commit
-// and accepted by every operation that acts on a stored image.
+// The agent names each image by the digest of its manifest, such as
+// "sha256:...", so the identity is a single path segment.
 type ImageID string
+
+// An image in the agent's store.
+//
+// Returned when the agent imports an image or commits a container.
+type Image struct {
+	ID ImageID `codec:"id"` // Identity of the image.
+}

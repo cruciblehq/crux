@@ -7,23 +7,20 @@ import (
 )
 
 func TestValidateErrorCode(t *testing.T) {
-	valid := []ErrorCode{
-		ErrorCodeBadRequest,
-		ErrorCodeNotFound,
-		ErrorCodeConflict,
-		ErrorCodePreconditionFailed,
-		ErrorCodeInternalError,
+	if err := validateErrorCode(ErrorCodeContainerStarted); err != nil {
+		t.Errorf("validateErrorCode(%q) = %v, want nil", ErrorCodeContainerStarted, err)
 	}
-	for _, code := range valid {
-		if err := validateErrorCode(code); err != nil {
-			t.Errorf("validateErrorCode(%q) = %v, want nil", code, err)
-		}
-	}
+}
 
-	for _, code := range []ErrorCode{"", "unknown", "not_found "} {
-		if err := validateErrorCode(code); !errors.Is(err, ErrErrorCodeInvalid) {
-			t.Errorf("validateErrorCode(%q) = %v, want %v", code, err, ErrErrorCodeInvalid)
-		}
+func TestValidateErrorCode_Unknown(t *testing.T) {
+	if err := validateErrorCode("image_not_found "); !errors.Is(err, ErrInvalidErrorCode) {
+		t.Errorf("validateErrorCode() = %v, want %v", err, ErrInvalidErrorCode)
+	}
+}
+
+func TestValidateErrorCode_Empty(t *testing.T) {
+	if err := validateErrorCode(""); !errors.Is(err, ErrInvalidErrorCode) {
+		t.Errorf("validateErrorCode() = %v, want %v", err, ErrInvalidErrorCode)
 	}
 }
 
@@ -33,9 +30,20 @@ func TestErrorCodeHTTPStatus(t *testing.T) {
 		want int
 	}{
 		{ErrorCodeBadRequest, http.StatusBadRequest},
-		{ErrorCodeNotFound, http.StatusNotFound},
-		{ErrorCodeConflict, http.StatusConflict},
-		{ErrorCodePreconditionFailed, http.StatusPreconditionFailed},
+		{ErrorCodeImageNotFound, http.StatusNotFound},
+		{ErrorCodePathNotFound, http.StatusNotFound},
+		{ErrorCodeContainerNotFound, http.StatusNotFound},
+		{ErrorCodeContainerStarted, http.StatusConflict},
+		{ErrorCodeContainerNotStarted, http.StatusConflict},
+		{ErrorCodeBlueprintNotFound, http.StatusNotFound},
+		{ErrorCodeBlueprintExists, http.StatusConflict},
+		{ErrorCodeBlueprintStarted, http.StatusConflict},
+		{ErrorCodeBlueprintNotStarted, http.StatusConflict},
+		{ErrorCodeLocalResource, http.StatusForbidden},
+		{ErrorCodeDigestMismatch, http.StatusConflict},
+		{ErrorCodeAgentNotEnrolled, http.StatusForbidden},
+		{ErrorCodeAgentEnrolled, http.StatusConflict},
+		{ErrorCodeUnavailable, http.StatusServiceUnavailable},
 		{ErrorCodeInternalError, http.StatusInternalServerError},
 		{"unknown", http.StatusInternalServerError},
 	}

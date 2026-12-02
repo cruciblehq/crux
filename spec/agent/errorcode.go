@@ -14,28 +14,50 @@ type ErrorCode string
 
 // Known error codes.
 const (
-	ErrorCodeBadRequest         ErrorCode = "bad_request"         // Malformed or invalid request.
-	ErrorCodeNotFound           ErrorCode = "not_found"           // Image, container, or blueprint does not exist.
-	ErrorCodeConflict           ErrorCode = "conflict"            // Operation conflicts with current state (e.g. container already started).
-	ErrorCodePreconditionFailed ErrorCode = "precondition_failed" // Operation invalid in the current state (e.g. container not started).
-	ErrorCodeInternalError      ErrorCode = "internal_error"      // Unexpected failure in the agent.
+	ErrorCodeBadRequest          ErrorCode = "bad_request"           // Malformed or invalid request.
+	ErrorCodeImageNotFound       ErrorCode = "image_not_found"       // The agent's store has no such image.
+	ErrorCodePathNotFound        ErrorCode = "path_not_found"        // No layer of the image holds the path.
+	ErrorCodeContainerNotFound   ErrorCode = "container_not_found"   // The instance has no such container.
+	ErrorCodeContainerStarted    ErrorCode = "container_started"     // The container is started.
+	ErrorCodeContainerNotStarted ErrorCode = "container_not_started" // The container is not started.
+	ErrorCodeBlueprintNotFound   ErrorCode = "blueprint_not_found"   // The instance has no such blueprint.
+	ErrorCodeBlueprintExists     ErrorCode = "blueprint_exists"      // The instance has the blueprint already.
+	ErrorCodeBlueprintStarted    ErrorCode = "blueprint_started"     // The blueprint is started.
+	ErrorCodeBlueprintNotStarted ErrorCode = "blueprint_not_started" // The blueprint is not started.
+	ErrorCodeLocalResource       ErrorCode = "local_resource"        // The agent does not accept local resources.
+	ErrorCodeDigestMismatch      ErrorCode = "digest_mismatch"       // An archive does not have the digest its reference names.
+	ErrorCodeAgentNotEnrolled    ErrorCode = "agent_not_enrolled"    // The agent serves only enrollment until it is enrolled.
+	ErrorCodeAgentEnrolled       ErrorCode = "agent_enrolled"        // The agent is enrolled and refuses enrollment.
+	ErrorCodeUnavailable         ErrorCode = "unavailable"           // A service the agent depends on cannot serve requests.
+	ErrorCodeInternalError       ErrorCode = "internal_error"        // Unexpected failure in the agent.
 )
 
-// Set of known error codes for validation.
-var validErrorCodes = map[ErrorCode]bool{
-	ErrorCodeBadRequest:         true,
-	ErrorCodeNotFound:           true,
-	ErrorCodeConflict:           true,
-	ErrorCodePreconditionFailed: true,
-	ErrorCodeInternalError:      true,
+// HTTP status of a response that carries an [Error] with each known code.
+var errorCodeStatus = map[ErrorCode]int{
+	ErrorCodeBadRequest:          http.StatusBadRequest,
+	ErrorCodeImageNotFound:       http.StatusNotFound,
+	ErrorCodePathNotFound:        http.StatusNotFound,
+	ErrorCodeContainerNotFound:   http.StatusNotFound,
+	ErrorCodeContainerStarted:    http.StatusConflict,
+	ErrorCodeContainerNotStarted: http.StatusConflict,
+	ErrorCodeBlueprintNotFound:   http.StatusNotFound,
+	ErrorCodeBlueprintExists:     http.StatusConflict,
+	ErrorCodeBlueprintStarted:    http.StatusConflict,
+	ErrorCodeBlueprintNotStarted: http.StatusConflict,
+	ErrorCodeLocalResource:       http.StatusForbidden,
+	ErrorCodeDigestMismatch:      http.StatusConflict,
+	ErrorCodeAgentNotEnrolled:    http.StatusForbidden,
+	ErrorCodeAgentEnrolled:       http.StatusConflict,
+	ErrorCodeUnavailable:         http.StatusServiceUnavailable,
+	ErrorCodeInternalError:       http.StatusInternalServerError,
 }
 
 // Checks that the error code is a known value.
 //
-// Returns an error wrapping [ErrErrorCodeInvalid] when it is not.
+// Returns an error wrapping [ErrInvalidErrorCode] when it is not.
 func validateErrorCode(code ErrorCode) error {
-	if !validErrorCodes[code] {
-		return crex.Newf(ErrErrorCodeInvalid, "error code %q is not a known agent error code", code)
+	if _, ok := errorCodeStatus[code]; !ok {
+		return crex.Newf(ErrInvalidErrorCode, "error code %q is not a known agent error code", code)
 	}
 	return nil
 }
@@ -44,16 +66,8 @@ func validateErrorCode(code ErrorCode) error {
 //
 // Unknown codes map to 500.
 func (c ErrorCode) HTTPStatus() int {
-	switch c {
-	case ErrorCodeBadRequest:
-		return http.StatusBadRequest
-	case ErrorCodeNotFound:
-		return http.StatusNotFound
-	case ErrorCodeConflict:
-		return http.StatusConflict
-	case ErrorCodePreconditionFailed:
-		return http.StatusPreconditionFailed
-	default:
-		return http.StatusInternalServerError
+	if status, ok := errorCodeStatus[c]; ok {
+		return status
 	}
+	return http.StatusInternalServerError
 }
