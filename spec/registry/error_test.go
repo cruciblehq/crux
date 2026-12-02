@@ -49,6 +49,7 @@ func TestError_Validate_AllCodes(t *testing.T) {
 		ErrorCodeReleaseExists,
 		ErrorCodeReleasePublic,
 		ErrorCodeReleaseSuperseded,
+		ErrorCodeArchiveTooLarge,
 		ErrorCodeInternalError,
 	}
 	for _, code := range codes {

@@ -21,6 +21,7 @@ const (
 	ErrorCodeReleaseExists     ErrorCode = "release_exists"      // Cannot create release: the resource has a release with this version.
 	ErrorCodeReleasePublic     ErrorCode = "release_public"      // Cannot change release: it is public and final.
 	ErrorCodeReleaseSuperseded ErrorCode = "release_superseded"  // Cannot push or make public: a public release with the same major and minor has a higher version.
+	ErrorCodeArchiveTooLarge   ErrorCode = "archive_too_large"   // Cannot create release: the archive is larger than the registry accepts.
 	ErrorCodeInternalError     ErrorCode = "internal_error"      // Unexpected server error occurred.
 )
 
@@ -36,6 +37,7 @@ var validErrorCodes = map[ErrorCode]bool{
 	ErrorCodeReleaseExists:     true,
 	ErrorCodeReleasePublic:     true,
 	ErrorCodeReleaseSuperseded: true,
+	ErrorCodeArchiveTooLarge:   true,
 	ErrorCodeInternalError:     true,
 }
 
