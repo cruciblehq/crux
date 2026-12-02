@@ -4,36 +4,37 @@ package file
 
 import (
 	"context"
+	"errors"
 	"os"
 
 	"github.com/cruciblehq/utils-go/crex"
 )
 
 // System error returned by every file locking function.
-var errNotSupported = crex.SystemError("file locking is unavailable", "file locking is not supported on Windows").
-	Cause(ErrNotSupported).
+var errUnsupportedLocking = crex.SystemError("file locking is unavailable", "file locking is not supported on Windows").
+	Cause(errors.ErrUnsupported).
 	Err()
 
 // Acquires an exclusive file lock on f.
 //
 // File locking is not supported on Windows; always returns an error that wraps
-// [ErrNotSupported].
+// [errors.ErrUnsupported].
 func LockWithContext(_ context.Context, _ *os.File) error {
-	return errNotSupported
+	return errUnsupportedLocking
 }
 
 // Acquires an exclusive file lock on f.
 //
 // File locking is not supported on Windows; always returns an error that wraps
-// [ErrNotSupported].
+// [errors.ErrUnsupported].
 func Lock(_ *os.File) error {
-	return errNotSupported
+	return errUnsupportedLocking
 }
 
 // Releases the file lock on f.
 //
 // File locking is not supported on Windows; always returns an error that wraps
-// [ErrNotSupported].
+// [errors.ErrUnsupported].
 func Unlock(_ *os.File) error {
-	return errNotSupported
+	return errUnsupportedLocking
 }

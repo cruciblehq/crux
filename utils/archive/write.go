@@ -12,6 +12,8 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
+const descWriteArchive = "cannot write archive"
+
 // Writes src to w as an archive in format f.
 //
 // When src is a directory, its contents are archived with names relative to
@@ -24,7 +26,7 @@ import (
 func Write(w io.Writer, src, prefix string, f Format) error {
 	cw, err := Compress(w, f)
 	if err != nil {
-		return crex.Wrap(ErrWriteFailed, err)
+		return err
 	}
 	tw := tar.NewWriter(cw)
 	err = writeTree(tw, src, cleanName(prefix))
@@ -34,10 +36,7 @@ func Write(w io.Writer, src, prefix string, f Format) error {
 	if closeErr := cw.Close(); err == nil {
 		err = closeErr
 	}
-	if err != nil {
-		return crex.Wrap(ErrWriteFailed, err)
-	}
-	return nil
+	return crex.SystemError(descWriteArchive, "failed to write the archive").Ensure(err)
 }
 
 // Writes the file or directory tree at src to tw under prefix.
@@ -73,7 +72,9 @@ func writeTree(tw *tar.Writer, src, prefix string) error {
 func writeEntry(tw *tar.Writer, p, name string, info fs.FileInfo) error {
 	mode := info.Mode()
 	if !mode.IsRegular() && !mode.IsDir() {
-		return crex.Newf(ErrUnsupportedFileType, "%q is not a regular file or directory", p)
+		return crex.UserErrorf(descWriteArchive, "%q is not a regular file or directory", p).
+			Cause(ErrUnsupportedFileType).
+			Err()
 	}
 
 	header, err := tar.FileInfoHeader(info, "")

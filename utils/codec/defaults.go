@@ -8,6 +8,9 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
+// Struct tag key used to declare a field default.
+const defaultTag = "default"
+
 // Applies the defaults declared in struct tags to unset fields in a struct.
 //
 // Walks v recursively through fields that are structs or pointers to structs.
@@ -54,7 +57,7 @@ func (c *Codec) applyFieldDefault(field reflect.Value, sf reflect.StructField, s
 	}
 	if err := setDefault(field, def); err != nil {
 		return crex.ProgrammingErrorf("cannot set default value", "field %s", sf.Name).
-			Cause(crex.Wrap(ErrSetDefault, err)).
+			Cause(err).
 			Err()
 	}
 	return nil
@@ -139,9 +142,7 @@ func setDefault(field reflect.Value, val string) error {
 		}
 		field.SetFloat(n)
 	default:
-		return crex.ProgrammingErrorf("cannot set default value", "unsupported field type %s", field.Type()).
-			Cause(ErrUnsupportedType).
-			Err()
+		return crex.ProgrammingErrorf("cannot set default value", "unsupported field type %s", field.Type()).Err()
 	}
 	return nil
 }

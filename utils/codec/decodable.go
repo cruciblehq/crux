@@ -87,17 +87,13 @@ func (c *Codec) forFormat(f Format) *Codec {
 func (c *Codec) Field(src map[string]any, v any, fieldName string) error {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.Elem().Kind() != reflect.Struct {
-		return crex.ProgrammingError("cannot decode field", "the decode target must be a pointer to a struct").
-			Cause(ErrInvalidInput).
-			Err()
+		return crex.ProgrammingError("cannot decode field", "the decode target must be a pointer to a struct").Err()
 	}
 	rv = rv.Elem()
 
 	sf, ok := rv.Type().FieldByName(fieldName)
 	if !ok {
-		return crex.ProgrammingErrorf("cannot decode field", "%s has no field %q", rv.Type().Name(), fieldName).
-			Cause(ErrMissingField).
-			Err()
+		return crex.ProgrammingErrorf("cannot decode field", "%s has no field %q", rv.Type().Name(), fieldName).Err()
 	}
 
 	rawTag := sf.Tag.Get(c.tag)

@@ -85,38 +85,6 @@ func TestDetect(t *testing.T) {
 	}
 }
 
-func compressBytes(t *testing.T, data []byte, f Format) *bytes.Buffer {
-	t.Helper()
-
-	var buf bytes.Buffer
-	cw, err := Compress(&buf, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cw.Write(data); err != nil {
-		t.Fatal(err)
-	}
-	if err := cw.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return &buf
-}
-
-func decompressAll(t *testing.T, r io.Reader, f Format) []byte {
-	t.Helper()
-
-	dr, err := Decompress(r, f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer dr.Close()
-	out, err := io.ReadAll(dr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
 func TestDetectEmptyStream(t *testing.T) {
 	got, _, err := DetectFormat(bytes.NewReader(nil))
 	if err != nil {
@@ -129,8 +97,8 @@ func TestDetectEmptyStream(t *testing.T) {
 
 func TestDetectReadError(t *testing.T) {
 	_, _, err := DetectFormat(errReader{})
-	if !errors.Is(err, ErrReadFailed) {
-		t.Fatalf("DetectFormat() = %v, want %v", err, ErrReadFailed)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("DetectFormat() = %v, want %v", err, io.ErrUnexpectedEOF)
 	}
 }
 
@@ -138,16 +106,4 @@ type errReader struct{}
 
 func (errReader) Read([]byte) (int, error) {
 	return 0, io.ErrUnexpectedEOF
-}
-
-func TestCompressUnsupportedFormat(t *testing.T) {
-	if _, err := Compress(io.Discard, Format(99)); !errors.Is(err, ErrUnsupportedFormat) {
-		t.Fatalf("Compress() = %v, want %v", err, ErrUnsupportedFormat)
-	}
-}
-
-func TestDecompressUnsupportedFormat(t *testing.T) {
-	if _, err := Decompress(bytes.NewReader(nil), Format(99)); !errors.Is(err, ErrUnsupportedFormat) {
-		t.Fatalf("Decompress() = %v, want %v", err, ErrUnsupportedFormat)
-	}
 }

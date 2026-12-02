@@ -1,5 +1,8 @@
 package codec
 
+// Default struct tag key read by codec operations.
+const defaultCodecTag = "codec"
+
 // Encodes and decodes values using a named struct tag.
 //
 // The tag selects which struct fields map to serialized keys. [Default] uses

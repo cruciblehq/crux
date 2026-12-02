@@ -88,7 +88,7 @@ func TestRebaseRootKeepsNames(t *testing.T) {
 
 func TestRebaseInvalidStream(t *testing.T) {
 	err := Rebase(io.Discard, bytes.NewReader([]byte("not a tar stream at all, just some bytes")), "", "x")
-	if !errors.Is(err, ErrReadFailed) {
-		t.Fatalf("Rebase() = %v, want %v", err, ErrReadFailed)
+	if !errors.Is(err, ErrInvalidArchive) {
+		t.Fatalf("Rebase() = %v, want %v", err, ErrInvalidArchive)
 	}
 }

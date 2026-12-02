@@ -31,7 +31,7 @@ func Rebase(w io.Writer, r io.Reader, from, to string) error {
 			break
 		}
 		if err != nil {
-			return crex.Wrap(ErrReadFailed, err)
+			return crex.Wrap(ErrInvalidArchive, err)
 		}
 
 		name := rebaseName(cleanName(hdr.Name), from, to)
@@ -48,14 +48,14 @@ func Rebase(w io.Writer, r io.Reader, from, to string) error {
 		hdr.Format = tar.FormatUnknown
 
 		if err := tw.WriteHeader(hdr); err != nil {
-			return crex.Wrap(ErrWriteFailed, err)
+			return crex.SystemError(descWriteArchive, "failed to write an entry header").Cause(err).Err()
 		}
 		if _, err := io.Copy(tw, tr); err != nil {
-			return crex.Wrap(ErrWriteFailed, err)
+			return crex.SystemError(descWriteArchive, "failed to copy an entry").Cause(err).Err()
 		}
 	}
 	if err := tw.Close(); err != nil {
-		return crex.Wrap(ErrWriteFailed, err)
+		return crex.SystemError(descWriteArchive, "failed to finish the archive").Cause(err).Err()
 	}
 	return nil
 }

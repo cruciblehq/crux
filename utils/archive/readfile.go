@@ -18,7 +18,7 @@ import (
 func ReadFile(r io.Reader, f Format, name string, maxSize int64) ([]byte, error) {
 	dr, err := Decompress(r, f)
 	if err != nil {
-		return nil, crex.Wrap(ErrReadFailed, err)
+		return nil, crex.Wrap(ErrInvalidArchive, err)
 	}
 	defer dr.Close()
 
@@ -29,7 +29,7 @@ func ReadFile(r io.Reader, f Format, name string, maxSize int64) ([]byte, error)
 			return nil, crex.Newf(ErrFileNotFound, "archive has no regular file %q", name)
 		}
 		if err != nil {
-			return nil, crex.Wrap(ErrReadFailed, err)
+			return nil, crex.Wrap(ErrInvalidArchive, err)
 		}
 		if header.Typeflag != tar.TypeReg || strings.TrimPrefix(header.Name, "./") != name {
 			continue
@@ -39,7 +39,7 @@ func ReadFile(r io.Reader, f Format, name string, maxSize int64) ([]byte, error)
 		}
 		data, err := io.ReadAll(tr)
 		if err != nil {
-			return nil, crex.Wrap(ErrReadFailed, err)
+			return nil, crex.Wrap(ErrInvalidArchive, err)
 		}
 		return data, nil
 	}

@@ -97,7 +97,7 @@ func TestReadFileAtLimit(t *testing.T) {
 
 func TestReadFileCorrupt(t *testing.T) {
 	_, err := ReadFile(bytes.NewReader([]byte("not an archive")), Zstd, "file.txt", 1024)
-	if !errors.Is(err, ErrReadFailed) {
-		t.Errorf("ReadFile() = %v, want %v", err, ErrReadFailed)
+	if !errors.Is(err, ErrInvalidArchive) {
+		t.Errorf("ReadFile() = %v, want %v", err, ErrInvalidArchive)
 	}
 }

@@ -3,12 +3,6 @@ package codec
 // Serialization format supported by the codec.
 type Format int
 
-// Default struct tag key read by codec operations.
-const defaultCodecTag = "codec"
-
-// Struct tag key used to declare a field default.
-const defaultTag = "default"
-
 const (
 	JSON Format = iota // JSON serialization format.
 	YAML               // YAML serialization format.

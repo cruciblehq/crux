@@ -3,12 +3,9 @@ package archive
 import (
 	"bufio"
 	"bytes"
-	"compress/gzip"
 	"errors"
 	"io"
 	"strings"
-
-	"github.com/klauspost/compress/zstd"
 
 	"github.com/cruciblehq/utils-go/crex"
 )
@@ -77,7 +74,7 @@ func DetectFormat(r io.Reader) (Format, io.Reader, error) {
 	br := bufio.NewReader(r)
 	head, err := br.Peek(len(zstdMagic))
 	if err != nil && !errors.Is(err, io.EOF) {
-		return Tar, br, crex.Wrap(ErrReadFailed, err)
+		return Tar, br, crex.SystemError("cannot detect archive format", "failed to read the start of the stream").Cause(err).Err()
 	}
 	switch {
 	case bytes.HasPrefix(head, zstdMagic):
@@ -87,56 +84,4 @@ func DetectFormat(r io.Reader) (Format, io.Reader, error) {
 	default:
 		return Tar, br, nil
 	}
-}
-
-// Returns a writer that compresses what is written to it into w in format f.
-//
-// The caller must close the returned writer to flush the compressed data. It
-// does not close w.
-func Compress(w io.Writer, f Format) (io.WriteCloser, error) {
-	switch f {
-	case Tar:
-		return nopWriteCloser{w}, nil
-	case Gzip:
-		return gzip.NewWriter(w), nil
-	case Zstd:
-		return zstd.NewWriter(w)
-	default:
-		return nil, crex.ProgrammingErrorf("cannot compress archive", "unsupported archive format %d", f).
-			Cause(ErrUnsupportedFormat).
-			Err()
-	}
-}
-
-// Returns a reader that decompresses r from format f.
-//
-// The caller must close the returned reader to release its resources. It does
-// not close r.
-func Decompress(r io.Reader, f Format) (io.ReadCloser, error) {
-	switch f {
-	case Tar:
-		return io.NopCloser(r), nil
-	case Gzip:
-		return gzip.NewReader(r)
-	case Zstd:
-		zr, err := zstd.NewReader(r)
-		if err != nil {
-			return nil, err
-		}
-		return zr.IOReadCloser(), nil
-	default:
-		return nil, crex.ProgrammingErrorf("cannot decompress archive", "unsupported archive format %d", f).
-			Cause(ErrUnsupportedFormat).
-			Err()
-	}
-}
-
-// Writer with a Close method that does nothing.
-type nopWriteCloser struct {
-	io.Writer
-}
-
-// Does nothing and returns nil.
-func (nopWriteCloser) Close() error {
-	return nil
 }

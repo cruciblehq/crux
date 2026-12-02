@@ -1,6 +1,7 @@
 package archive
 
 import (
+	"archive/tar"
 	"bytes"
 	"errors"
 	"io"
@@ -8,6 +9,68 @@ import (
 	"path/filepath"
 	"testing"
 )
+
+func createTestFiles(t *testing.T, dir string) {
+	t.Helper()
+
+	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("hello"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	subdir := filepath.Join(dir, "subdir")
+	if err := os.MkdirAll(subdir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(subdir, "nested.txt"), []byte("nested"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	emptydir := filepath.Join(dir, "emptydir")
+	if err := os.MkdirAll(emptydir, 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeArchive(t *testing.T, src string, f Format) *bytes.Reader {
+	t.Helper()
+
+	var buf bytes.Buffer
+	if err := Write(&buf, src, "", f); err != nil {
+		t.Fatalf("Write() = %v, want nil", err)
+	}
+	return bytes.NewReader(buf.Bytes())
+}
+
+func readHeaders(t *testing.T, data []byte) map[string]*tar.Header {
+	t.Helper()
+
+	headers := make(map[string]*tar.Header)
+	tr := tar.NewReader(bytes.NewReader(data))
+	for {
+		hdr, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return headers
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		headers[hdr.Name] = hdr
+	}
+}
+
+func assertDirExists(t *testing.T, path string) {
+	t.Helper()
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("directory %s does not exist: %v", path, err)
+	}
+
+	if !info.IsDir() {
+		t.Fatalf("%s is not a directory", path)
+	}
+}
 
 func TestWriteAndExtract(t *testing.T) {
 	for _, f := range []Format{Tar, Gzip, Zstd} {
@@ -121,9 +184,6 @@ func TestWriteSymlinkError(t *testing.T) {
 	if !errors.Is(err, ErrUnsupportedFileType) {
 		t.Fatalf("Write() = %v, want %v", err, ErrUnsupportedFileType)
 	}
-	if !errors.Is(err, ErrWriteFailed) {
-		t.Fatalf("Write() = %v, want %v", err, ErrWriteFailed)
-	}
 }
 
 func TestWriteEmptyDirectory(t *testing.T) {
@@ -137,8 +197,8 @@ func TestWriteEmptyDirectory(t *testing.T) {
 
 func TestWriteNonExistentSource(t *testing.T) {
 	err := Write(io.Discard, filepath.Join(t.TempDir(), "missing"), "", Zstd)
-	if !errors.Is(err, ErrWriteFailed) {
-		t.Fatalf("Write() = %v, want %v", err, ErrWriteFailed)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Write() = %v, want %v", err, os.ErrNotExist)
 	}
 }
 
@@ -159,8 +219,8 @@ func TestWriteReportsFlushError(t *testing.T) {
 	srcDir := t.TempDir()
 	createTestFiles(t, srcDir)
 
-	if err := Write(failWriter{}, srcDir, "", Zstd); !errors.Is(err, ErrWriteFailed) {
-		t.Fatalf("Write() = %v, want %v", err, ErrWriteFailed)
+	if err := Write(failWriter{}, srcDir, "", Zstd); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("Write() = %v, want %v", err, io.ErrClosedPipe)
 	}
 }
 

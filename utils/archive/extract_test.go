@@ -10,6 +10,47 @@ import (
 	"testing"
 )
 
+type entry struct {
+	header *tar.Header
+	body   string
+}
+
+func tarBytes(t *testing.T, entries ...entry) []byte {
+	t.Helper()
+
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, e := range entries {
+		h := *e.header
+		if h.Typeflag == tar.TypeReg {
+			h.Size = int64(len(e.body))
+		}
+		if err := tw.WriteHeader(&h); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(e.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func assertFileContent(t *testing.T, path, expected string) {
+	t.Helper()
+
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("failed to read %s: %v", path, err)
+	}
+
+	if string(content) != expected {
+		t.Fatalf("%s = %q, want %q", path, string(content), expected)
+	}
+}
+
 func TestExtract(t *testing.T) {
 	srcDir := t.TempDir()
 	createTestFiles(t, srcDir)
@@ -42,8 +83,8 @@ func TestExtractInvalidData(t *testing.T) {
 	parent := t.TempDir()
 	destDir := filepath.Join(parent, "extracted")
 
-	if err := Extract(bytes.NewReader([]byte("not a valid archive")), destDir, Zstd); !errors.Is(err, ErrExtractFailed) {
-		t.Fatalf("Extract() = %v, want %v", err, ErrExtractFailed)
+	if err := Extract(bytes.NewReader([]byte("not a valid archive")), destDir, Zstd); !errors.Is(err, ErrInvalidArchive) {
+		t.Fatalf("Extract() = %v, want %v", err, ErrInvalidArchive)
 	}
 	entries, err := os.ReadDir(parent)
 	if err != nil {
@@ -114,8 +155,8 @@ func TestExtractIntoKeepsDirectoryOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := ExtractInto(bytes.NewReader([]byte("not a valid archive")), destDir, Zstd); !errors.Is(err, ErrExtractFailed) {
-		t.Fatalf("ExtractInto() = %v, want %v", err, ErrExtractFailed)
+	if err := ExtractInto(bytes.NewReader([]byte("not a valid archive")), destDir, Zstd); !errors.Is(err, ErrInvalidArchive) {
+		t.Fatalf("ExtractInto() = %v, want %v", err, ErrInvalidArchive)
 	}
 	assertFileContent(t, filepath.Join(destDir, "keep.txt"), "keep")
 }
