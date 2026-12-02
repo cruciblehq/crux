@@ -28,6 +28,17 @@ func createReleaseErrorServer(t *testing.T, code ErrorCode) *Client {
 	return client
 }
 
+func TestPush_InvalidVersion(t *testing.T) {
+	src, err := NewSource(reference.MustParseRegistry("http://127.0.0.1:1"), "acme", t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = src.Push(context.Background(), "acme/api", "service", "1.0", strings.NewReader("archive"))
+	if !errors.Is(err, ErrInvalidVersion) {
+		t.Errorf("Push() = %v, want %v", err, ErrInvalidVersion)
+	}
+}
+
 func TestCreateRelease_ReleaseExists(t *testing.T) {
 	client := createReleaseErrorServer(t, ErrorCodeReleaseExists)
 	ref, err := reference.Parse("acme/api 1.0.0", "service")

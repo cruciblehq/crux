@@ -32,6 +32,20 @@ func TestValidateVersionString_Invalid_MajorMinorOnly(t *testing.T) {
 	}
 }
 
+func TestValidateVersionString_Invalid_PrefixV(t *testing.T) {
+	err := validateVersionString("v1.0.0")
+	if !errors.Is(err, ErrVersionInvalid) {
+		t.Errorf("validateVersionString(%q) = %v, want %v", "v1.0.0", err, ErrVersionInvalid)
+	}
+}
+
+func TestValidateVersionString_Invalid_BuildMetadata(t *testing.T) {
+	err := validateVersionString("1.0.0+build.1")
+	if !errors.Is(err, ErrVersionInvalid) {
+		t.Errorf("validateVersionString(%q) = %v, want %v", "1.0.0+build.1", err, ErrVersionInvalid)
+	}
+}
+
 func TestValidateTimestamps_Valid_Equal(t *testing.T) {
 	if err := validateTimestamps(1, 1); err != nil {
 		t.Errorf("validateTimestamps(1, 1) = %v, want nil", err)

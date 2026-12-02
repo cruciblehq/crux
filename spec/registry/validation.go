@@ -5,12 +5,19 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Checks that a version string is valid.
+// Checks that a version string from the registry is valid.
 //
-// The version must parse with [reference.ParseVersion].
+// The version must parse with [reference.ParseVersion] and be written in
+// canonical form, as [reference.Version.String] writes it. The registry
+// files releases under that form, so a "v" prefix, spaces, or build metadata
+// are refused.
 func validateVersionString(version string) error {
-	if _, err := reference.ParseVersion(version); err != nil {
-		return ErrVersionInvalid
+	v, err := reference.ParseVersion(version)
+	if err != nil {
+		return crex.Wrap(ErrVersionInvalid, err)
+	}
+	if v.String() != version {
+		return crex.Newf(ErrVersionInvalid, "version %q must be written as %q", version, v)
 	}
 	return nil
 }

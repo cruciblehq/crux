@@ -15,21 +15,30 @@ import (
 //
 // Resolves the resource identifier, checks that the namespace exists, creates
 // the resource if needed, then creates the release from the archive and adds
-// the archive to the source's local cache. A release holds one build, so the
-// resource must not have a release with this version yet. Returns
-// [ErrReleaseExists] if it does, or [ErrReleaseSuperseded] if a public release
-// with the same major and minor has a higher version.
+// the archive to the source's local cache. The version may be written in any
+// form [reference.ParseVersion] accepts. Push sends only its canonical form,
+// as [reference.Version.String] writes it, so build metadata and a "v" prefix
+// are dropped. A release holds one build, so the resource must not have a
+// release with this version yet. Returns [ErrReleaseExists] if it does, or
+// [ErrReleaseSuperseded] if a public release with the same major and minor has
+// a higher version.
 func (s Source) Push(ctx context.Context, name, resourceType, version string, archive io.ReadSeeker) error {
 	id, err := reference.ParseIdentifier(name, resourceType)
 	if err != nil {
 		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
 
+	v, err := reference.ParseVersion(version)
+	if err != nil {
+		return crex.Wrap(ErrInvalidVersion, err)
+	}
+	canonical := v.String()
+
 	pushedID, err := reference.NewIdentifier(id.Type(), s.registry, id.Namespace(), id.Name())
 	if err != nil {
 		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
-	pushed, err := reference.New(pushedID, version, nil)
+	pushed, err := reference.New(pushedID, canonical, nil)
 	if err != nil {
 		return crex.Wrap(ErrInvalidVersion, err)
 	}
@@ -47,7 +56,7 @@ func (s Source) Push(ctx context.Context, name, resourceType, version string, ar
 		return err
 	}
 
-	return createRelease(ctx, client, s.cache, pushed, version, archive)
+	return createRelease(ctx, client, s.cache, pushed, canonical, archive)
 }
 
 // Checks that the namespace exists in the registry.
