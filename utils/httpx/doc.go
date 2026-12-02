@@ -14,6 +14,9 @@
 // is a multipart/related body. [MultipartWriter] writes one and
 // [ReadMultipart] reads one.
 //
+// [CheckContentType] checks the media type of any body. [ExpandPath] builds a
+// path from a pattern in the form [net/http.ServeMux] routes on.
+//
 // Bodies follow the codec struct tags. [HeaderContentType] and [HeaderAccept]
 // name the standard headers.
 package httpx

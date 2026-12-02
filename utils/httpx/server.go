@@ -19,9 +19,8 @@ import (
 // without reading the body. Returns [ErrInvalidBody] when the body cannot be
 // read or decoded as f.
 func DecodeRequest(r *http.Request, expected mediatype.MediaType, f codec.Format, v any) error {
-	ct := r.Header.Get(HeaderContentType)
-	if mt := expected.With(f); !mediatype.Matches(ct, mt) {
-		return crex.Newf(ErrUnexpectedContentType, "request body has media type %q where %q is expected", ct, mt)
+	if err := CheckContentType(r.Header.Get(HeaderContentType), expected.With(f)); err != nil {
+		return err
 	}
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
