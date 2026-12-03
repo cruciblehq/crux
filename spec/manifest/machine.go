@@ -2,10 +2,9 @@ package manifest
 
 // Holds configuration specific to machine resources.
 //
-// Machine resources package virtual machine disk images and their metadata so
-// they can be distributed through the registry. Build support is intentionally
-// separate from the manifest type so images can be packed and pushed before a
-// dedicated builder exists.
+// A machine resource holds, for each architecture in [MachineArchs], a disk
+// image ([MachineDiskFile]) and the agent binary ([MachineAgentFile]) that
+// instances booted from it run.
 type Machine struct {
 }
 
