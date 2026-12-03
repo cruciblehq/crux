@@ -48,6 +48,25 @@ func TestBuildMachine(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(output, manifest.ManifestFile)); err != nil {
 		t.Errorf("manifest not written: %v", err)
 	}
+	if err := Verify(output, manifest.TypeMachine); err != nil {
+		t.Errorf("Verify(machine) = %v, want nil", err)
+	}
+}
+
+func TestBuildInterface(t *testing.T) {
+	var src registry.Source
+	output := t.TempDir()
+	m := manifest.Manifest{
+		Version:  1,
+		Resource: manifest.Resource{Type: manifest.TypeInterface, Name: "crucible/postgres-interface", Version: "1.0.0"},
+		Config:   &manifest.Interface{},
+	}
+	if _, err := Build(context.Background(), m, src, "", "", output); err != nil {
+		t.Fatalf("Build(interface) = %v, want nil", err)
+	}
+	if err := Verify(output, manifest.TypeInterface); err != nil {
+		t.Errorf("Verify(interface) = %v, want nil", err)
+	}
 }
 
 func TestBuildMachineMissingFile(t *testing.T) {

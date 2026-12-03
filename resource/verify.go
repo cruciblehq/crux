@@ -12,8 +12,9 @@ import (
 // Verifies that a build directory contains the expected artifacts.
 //
 // Every resource type requires a valid manifest matching t. Each type also
-// requires its main artifact: runtimes and services an image, widgets a main
-// bundle, and blueprints a plan.
+// requires its artifacts: runtimes and services an image, widgets a main
+// bundle, blueprints a plan, and machines a disk image and an agent for every
+// architecture. Interfaces have no artifacts.
 func Verify(buildDir string, t manifest.ResourceType) error {
 	switch t {
 	case manifest.TypeRuntime:
@@ -24,9 +25,29 @@ func Verify(buildDir string, t manifest.ResourceType) error {
 		return verify(buildDir, t, filepath.Join(buildDir, manifest.WidgetMainFile))
 	case manifest.TypeBlueprint:
 		return verify(buildDir, t, filepath.Join(buildDir, manifest.PlanFile))
+	case manifest.TypeMachine:
+		return verifyMachine(buildDir)
+	case manifest.TypeInterface:
+		return verify(buildDir, t, "")
 	default:
 		return crex.Newf(ErrUnsupportedType, "resource type %q is not supported", t)
 	}
+}
+
+// Verifies that a machine build directory has a disk image and an agent for
+// every architecture ([manifest.MachineArchs]).
+func verifyMachine(buildDir string) error {
+	if _, err := verifyBuildDir(buildDir, manifest.TypeMachine); err != nil {
+		return err
+	}
+	for _, arch := range manifest.MachineArchs() {
+		for _, name := range []string{manifest.MachineDiskFile(arch), manifest.MachineAgentFile(arch)} {
+			if _, err := os.Stat(filepath.Join(buildDir, name)); err != nil {
+				return crex.Wrap(ErrBuildOutputNotFound, err)
+			}
+		}
+	}
+	return nil
 }
 
 // Verifies that a build directory contains the expected artifacts.

@@ -44,6 +44,8 @@ func Build(ctx context.Context, m manifest.Manifest, src registry.Source, workdi
 		return buildBlueprint(ctx, &m, src, workdir, env, output)
 	case manifest.TypeMachine:
 		return buildMachine(&m, output)
+	case manifest.TypeInterface:
+		return buildInterface(&m, output)
 	default:
 		return nil, crex.Newf(ErrUnsupportedType, "resource type %q is not supported", m.Resource.Type)
 	}
@@ -132,6 +134,15 @@ func buildMachine(m *manifest.Manifest, output string) (*BuildResult, error) {
 					Err()
 			}
 		}
+	}
+	return writeResult(m, output)
+}
+
+// Builds an interface resource. Interfaces have no artifacts, so only the
+// manifest is written to output.
+func buildInterface(m *manifest.Manifest, output string) (*BuildResult, error) {
+	if _, err := manifest.As[*manifest.Interface](m); err != nil {
+		return nil, err
 	}
 	return writeResult(m, output)
 }
