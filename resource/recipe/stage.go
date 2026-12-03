@@ -2,6 +2,7 @@ package recipe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -44,7 +45,14 @@ func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, 
 	for j := range stage.Steps {
 		if err := b.executeStep(ctx, ctr, &stage.Steps[j], state, stageImages); err != nil {
 			b.agent.RemoveContainer(ctx, ctr)
-			return "", crex.At(crex.At(crex.Wrap(ErrBuild, err), "step", j+1), "stage", num)
+			err = crex.At(crex.At(crex.Wrap(ErrBuild, err), "step", j+1), "stage", num)
+			if errors.Is(err, ErrStepFailed) {
+				return "", crex.UserErrorf("build step failed", "step %d of stage %d failed", j+1, num).
+					Recovery("Check the step output, fix the step in crucible.yaml, then build again.").
+					Cause(err).
+					Err()
+			}
+			return "", err
 		}
 	}
 
