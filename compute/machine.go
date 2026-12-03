@@ -3,13 +3,13 @@ package compute
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
 
 	"github.com/cruciblehq/crux/dirs"
+	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/spec/registry/cache"
@@ -21,18 +21,11 @@ const (
 	machineType      = "machine"         // Registry resource type for the machine image.
 	machineNamespace = "crucible"        // Registry namespace for the machine image.
 	machineName      = "machine-default" // Registry resource name for the machine image.
-	machineVersion   = "0.4.0"           // Pinned machine image version.
-	machineExtension = ".qcow2"          // Disk image file extension.
+	machineVersion   = "0.5.0"           // Pinned machine image version.
 )
 
 // Value of [runtime.GOARCH] on 64-bit ARM.
 const goarchARM64 = "arm64"
-
-// Architecture names of the disk images in the machine image archive.
-const (
-	imageArchARM64 = "aarch64" // 64-bit ARM.
-	imageArchAMD64 = "x86_64"  // 64-bit x86.
-)
 
 // Ensures the default machine disk image is available in the local cache.
 //
@@ -134,20 +127,19 @@ func cachedMachineImagePath() (string, error) {
 		return "", err
 	}
 
-	path := filepath.Join(dir, fmt.Sprintf("%s%s", machineArch(), machineExtension))
+	path := filepath.Join(dir, manifest.MachineDiskFile(machineArch()))
 	if _, err := os.Stat(path); err != nil {
 		return "", crex.Newf(ErrMachineImageNotFound, "expected at %s", path)
 	}
 	return path, nil
 }
 
-// Returns the architecture name the machine image archive uses for this
-// platform (x86_64 or aarch64).
-func machineArch() string {
+// Returns the machine architecture of this platform.
+func machineArch() manifest.MachineArch {
 	switch runtime.GOARCH {
 	case goarchARM64:
-		return imageArchARM64
+		return manifest.MachineArchARM64
 	default:
-		return imageArchAMD64
+		return manifest.MachineArchAMD64
 	}
 }

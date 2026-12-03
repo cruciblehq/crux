@@ -11,6 +11,7 @@ import (
 
 	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
 )
@@ -31,9 +32,6 @@ const (
 
 	// Path inside the VM where the enrollment data is written for cruxd.
 	guestEnrollmentPath = "/etc/crucible/enrollment.json"
-
-	// Prefix of the cruxd binary file names shipped with the machine resource.
-	cruxdBinaryPrefix = "cruxd-"
 
 	// Lima configuration file in the VM directory.
 	limaConfigFile = "lima.yaml"
@@ -93,7 +91,7 @@ func buildLimaConfig(imagePath string, enrollment []byte) limaConfig {
 		ImagePath:       imagePath,
 		MachineDir:      filepath.Dir(imagePath),
 		GuestMachineDir: guestMachineDir,
-		CruxdBinary:     path.Join(guestMachineDir, fmt.Sprintf("%s%s", cruxdBinaryPrefix, limaArch())),
+		CruxdBinary:     path.Join(guestMachineDir, manifest.MachineAgentFile(manifest.MachineArch(limaArch()))),
 		CruxdPort:       agent.DefaultPort,
 		EnrollmentPath:  guestEnrollmentPath,
 		Enrollment:      string(enrollment),

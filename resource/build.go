@@ -42,6 +42,8 @@ func Build(ctx context.Context, m manifest.Manifest, src registry.Source, workdi
 		return buildWidget(ctx, &m, output)
 	case manifest.TypeBlueprint:
 		return buildBlueprint(ctx, &m, src, workdir, env, output)
+	case manifest.TypeMachine:
+		return buildMachine(&m, output)
 	default:
 		return nil, crex.Newf(ErrUnsupportedType, "resource type %q is not supported", m.Resource.Type)
 	}
@@ -107,6 +109,29 @@ func buildBlueprint(ctx context.Context, m *manifest.Manifest, src registry.Sour
 	})
 	if err != nil {
 		return nil, err
+	}
+	return writeResult(m, output)
+}
+
+// Builds a machine resource from the files staged in output and writes its
+// manifest there.
+//
+// Machines have no builder: their disk images and agents are staged into the
+// build directory before the build. The build checks that every architecture
+// has both ([manifest.MachineArchs]).
+func buildMachine(m *manifest.Manifest, output string) (*BuildResult, error) {
+	if _, err := manifest.As[*manifest.Machine](m); err != nil {
+		return nil, err
+	}
+	for _, arch := range manifest.MachineArchs() {
+		for _, name := range []string{manifest.MachineDiskFile(arch), manifest.MachineAgentFile(arch)} {
+			if _, err := os.Stat(filepath.Join(output, name)); err != nil {
+				return nil, crex.UserErrorf("cannot build machine", "the build directory has no %s", name).
+					Recovery("Stage the disk images and agents into the build directory, then build again.").
+					Cause(crex.Wrap(ErrBuildOutputNotFound, err)).
+					Err()
+			}
+		}
 	}
 	return writeResult(m, output)
 }

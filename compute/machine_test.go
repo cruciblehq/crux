@@ -7,13 +7,14 @@ import (
 
 	"github.com/adrg/xdg"
 
+	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/spec/reference"
 )
 
 func TestMachineArch(t *testing.T) {
 	got := machineArch()
-	if got != imageArchARM64 && got != imageArchAMD64 {
-		t.Errorf("unexpected arch %q; want %q or %q", got, imageArchARM64, imageArchAMD64)
+	if got != manifest.MachineArchARM64 && got != manifest.MachineArchAMD64 {
+		t.Errorf("machineArch() = %q, want %q or %q", got, manifest.MachineArchARM64, manifest.MachineArchAMD64)
 	}
 }
 

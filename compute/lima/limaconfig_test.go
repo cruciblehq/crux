@@ -5,10 +5,12 @@ package lima
 import (
 	"bytes"
 	"fmt"
+	"path"
 	"strings"
 	"testing"
 
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/spec/manifest"
 )
 
 func TestConfigTemplate_ImagePath(t *testing.T) {
@@ -75,7 +77,7 @@ func TestBuildLimaConfig_Defaults(t *testing.T) {
 	if cfg.GuestMachineDir != guestMachineDir {
 		t.Errorf("GuestMachineDir: got %q, want %q", cfg.GuestMachineDir, guestMachineDir)
 	}
-	if want := fmt.Sprintf("%s/%s%s", guestMachineDir, cruxdBinaryPrefix, limaArch()); cfg.CruxdBinary != want {
+	if want := path.Join(guestMachineDir, manifest.MachineAgentFile(manifest.MachineArch(limaArch()))); cfg.CruxdBinary != want {
 		t.Errorf("CruxdBinary: got %q, want %q", cfg.CruxdBinary, want)
 	}
 	if cfg.CruxdPort != agent.DefaultPort {
