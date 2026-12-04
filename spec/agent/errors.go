@@ -7,6 +7,7 @@ var (
 	ErrMissingErrorMessage      = crex.New("missing error message")
 	ErrInvalidExecMessage       = crex.New("invalid exec message")
 	ErrInvalidBlueprintInfo     = crex.New("invalid blueprint info")
+	ErrLeaseNotFound            = crex.New("lease not found")
 	ErrImageNotFound            = crex.New("image not found")
 	ErrPathNotFound             = crex.New("path not found")
 	ErrContainerNotFound        = crex.New("container not found")

@@ -18,6 +18,7 @@ const (
 	MediaTypeHandshakeResponse mediatype.MediaType = "application/vnd.crucible.agent.handshake-response.v0" // [HandshakeResponse].
 	MediaTypeEnrollResponse    mediatype.MediaType = "application/vnd.crucible.agent.enroll-response.v0"    // [EnrollResponse].
 	MediaTypeCertifyRequest    mediatype.MediaType = "application/vnd.crucible.agent.certify-request.v0"    // [CertifyRequest].
+	MediaTypeLease             mediatype.MediaType = "application/vnd.crucible.agent.lease.v0"              // [Lease].
 	MediaTypeImage             mediatype.MediaType = "application/vnd.crucible.agent.image.v0"              // [Image].
 	MediaTypeImageConfig       mediatype.MediaType = "application/vnd.crucible.agent.image-config.v0"       // [ImageConfig].
 	MediaTypeContainer         mediatype.MediaType = "application/vnd.crucible.agent.container.v0"          // [Container].

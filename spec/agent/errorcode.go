@@ -15,6 +15,7 @@ type ErrorCode string
 // Known error codes.
 const (
 	ErrorCodeBadRequest          ErrorCode = "bad_request"           // Malformed or invalid request.
+	ErrorCodeLeaseNotFound       ErrorCode = "lease_not_found"       // The instance has no such lease.
 	ErrorCodeImageNotFound       ErrorCode = "image_not_found"       // The agent's store has no such image.
 	ErrorCodePathNotFound        ErrorCode = "path_not_found"        // No layer of the image holds the path.
 	ErrorCodeContainerNotFound   ErrorCode = "container_not_found"   // The instance has no such container.
@@ -35,6 +36,7 @@ const (
 // HTTP status of a response that carries an [Error] with each known code.
 var errorCodeStatus = map[ErrorCode]int{
 	ErrorCodeBadRequest:          http.StatusBadRequest,
+	ErrorCodeLeaseNotFound:       http.StatusNotFound,
 	ErrorCodeImageNotFound:       http.StatusNotFound,
 	ErrorCodePathNotFound:        http.StatusNotFound,
 	ErrorCodeContainerNotFound:   http.StatusNotFound,

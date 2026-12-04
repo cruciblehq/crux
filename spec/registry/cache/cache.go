@@ -155,9 +155,10 @@ func (c *Cache) OpenArchive(digest string) (io.ReadCloser, error) {
 // contents.
 //
 // The archive is extracted on the first call, atomically, and later calls
-// return the same directory. The archive is assumed to be a tar archive
-// compressed with Zstandard (tar.zst). Returns [ErrEntryNotFound] if the
-// cache does not hold the archive.
+// return the same directory. Every call records the entry as used now
+// ([Entry.UsedAt]). The archive is assumed to be a tar archive compressed with
+// Zstandard (tar.zst). Returns [ErrEntryNotFound] if the cache does not hold
+// the archive.
 func (c *Cache) Extract(digest string) (string, error) {
 	dir, dest, err := c.entryPaths(digest)
 	if err != nil {
@@ -166,6 +167,12 @@ func (c *Cache) Extract(digest string) (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	metaPath := filepath.Join(dir, metaFilename)
+	entry, err := readMeta(metaPath)
+	if err != nil {
+		return "", err
+	}
+
 	exists, err := file.PathExists(dest)
 	if err != nil {
 		return "", crex.SystemError(descCannotReadCache, "failed to check the extracted cache entry").
@@ -173,23 +180,78 @@ func (c *Cache) Extract(digest string) (string, error) {
 			Cause(err).
 			Err()
 	}
-	if exists {
-		return dest, nil
+	if !exists {
+		if err := extractArchive(filepath.Join(dir, archiveFilename), dest); err != nil {
+			return "", err
+		}
 	}
 
-	f, err := openFile(filepath.Join(dir, archiveFilename))
-	if err != nil {
+	entry.UsedAt = time.Now().Unix()
+	if err := writeMeta(metaPath, entry); err != nil {
 		return "", err
+	}
+	return dest, nil
+}
+
+// Extracts the archive at path into dest.
+//
+// Returns [ErrEntryNotFound] if there is no archive at path.
+func extractArchive(path, dest string) error {
+	f, err := openFile(path)
+	if err != nil {
+		return err
 	}
 	defer f.Close()
 
 	if err := archive.Extract(f, dest, archive.Zstd); err != nil {
-		return "", crex.SystemError("cannot extract cache entry", "failed to extract the cached archive").
+		return crex.SystemError("cannot extract cache entry", "failed to extract the cached archive").
 			Recovery("The cache may be corrupt. Clear the cache and try again.").
 			Cause(err).
 			Err()
 	}
-	return dest, nil
+	return nil
+}
+
+// Deletes the archive of the entry with digest, keeping its metadata and its
+// extracted contents.
+//
+// The entry then takes about half the space, and [Cache.Extract] still returns
+// its contents, but [Cache.OpenArchive] no longer finds it. Returns an error
+// wrapping [ErrEntryNotFound] when the cache does not hold digest, and
+// [ErrNotExtracted] when the entry was never extracted, since its archive is
+// then its only copy.
+func (c *Cache) DeleteArchive(digest string) error {
+	dir, extracted, err := c.entryPaths(digest)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if _, err := readMeta(filepath.Join(dir, metaFilename)); err != nil {
+		if errors.Is(err, ErrEntryNotFound) {
+			return crex.Newf(ErrEntryNotFound, "the cache holds no archive with digest %q", digest)
+		}
+		return err
+	}
+	exists, err := file.PathExists(extracted)
+	if err != nil {
+		return crex.SystemError(descCannotReadCache, "failed to check the extracted cache entry").
+			Recovery(recoveryClearCache).
+			Cause(err).
+			Err()
+	}
+	if !exists {
+		return crex.Newf(ErrNotExtracted, "the archive with digest %q was never extracted", digest)
+	}
+
+	if err := os.Remove(filepath.Join(dir, archiveFilename)); err != nil && !os.IsNotExist(err) {
+		return crex.SystemError("cannot delete cache entry", "failed to remove the cached archive").
+			Recoveryf("Make sure you can modify %s, then try again.", c.root).
+			Cause(err).
+			Err()
+	}
+	return nil
 }
 
 // Puts archive into the cache under its digest, computed while writing.
@@ -391,6 +453,7 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 	}
 
 	entry := &Entry{Digest: digest, Size: size, Reference: ref, CreatedAt: time.Now().Unix()}
+	entry.UsedAt = entry.CreatedAt
 	if err := writeMeta(metaPath, entry); err != nil {
 		return nil, err
 	}

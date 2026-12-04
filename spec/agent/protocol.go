@@ -27,12 +27,14 @@ const (
 	PatternHandshake            = "/handshake"                                         // Compatibility check and agent identity.
 	PatternEnroll               = "/enroll"                                            // Agent key and proof of identity.
 	PatternCertify              = "/certify"                                           // Installation of the agent certificate.
-	PatternImageList            = "/images"                                            // Images in the agent's store.
+	PatternLeaseList            = "/leases"                                            // Leases on the instance.
+	PatternLease                = "/leases/{lease}"                                    // One lease.
+	PatternLeaseImageList       = "/leases/{lease}/images"                             // Images a lease holds.
+	PatternLeaseContainerList   = "/leases/{lease}/containers"                         // Containers a lease holds.
 	PatternImage                = "/images/{image}"                                    // One image.
 	PatternImageArchive         = "/images/{image}/archive"                            // OCI archive of an image.
 	PatternImageFiles           = "/images/{image}/files"                              // Files in an image.
 	PatternImageConfig          = "/images/{image}/config"                             // Config of an image.
-	PatternContainerList        = "/containers"                                        // Containers on the instance.
 	PatternContainer            = "/containers/{container}"                            // One container.
 	PatternContainerStart       = "/containers/{container}/start"                      // Start of a container.
 	PatternContainerStop        = "/containers/{container}/stop"                       // Stop of a container.
@@ -50,6 +52,7 @@ const (
 
 // Names of the variable segments in the path patterns.
 const (
+	ParamLease     = "lease"     // Identity of a lease.
 	ParamImage     = "image"     // Identity of an image.
 	ParamContainer = "container" // Identity of a container.
 	ParamNamespace = "namespace" // Namespace of a blueprint.
@@ -81,9 +84,24 @@ func CertifyPath() string {
 	return PatternCertify
 }
 
-// Returns the path of the images in the agent's store.
-func ImageListPath() string {
-	return PatternImageList
+// Returns the path of the leases on the instance.
+func LeaseListPath() string {
+	return PatternLeaseList
+}
+
+// Returns the path of lease id.
+func LeasePath(id LeaseID) string {
+	return httpx.ExpandPath(PatternLease, string(id))
+}
+
+// Returns the path of the images lease id holds.
+func LeaseImageListPath(id LeaseID) string {
+	return httpx.ExpandPath(PatternLeaseImageList, string(id))
+}
+
+// Returns the path of the containers lease id holds.
+func LeaseContainerListPath(id LeaseID) string {
+	return httpx.ExpandPath(PatternLeaseContainerList, string(id))
 }
 
 // Returns the path of image id.
@@ -106,11 +124,6 @@ func ImageFilesPath(id ImageID) string {
 // Returns the path of the config of image id.
 func ImageConfigPath(id ImageID) string {
 	return httpx.ExpandPath(PatternImageConfig, string(id))
-}
-
-// Returns the path of the containers on the instance.
-func ContainerListPath() string {
-	return PatternContainerList
 }
 
 // Returns the path of container id.

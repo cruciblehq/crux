@@ -60,7 +60,7 @@ func (c *Client) CreateNamespace(ctx context.Context, namespace string, info Nam
 	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
 
 	var ns Namespace
-	if err := c.do(req, &ns); err != nil {
+	if err := c.do(req, namespaceSubject(namespace), "", &ns); err != nil {
 		return nil, err
 	}
 	return &ns, nil
@@ -75,7 +75,7 @@ func (c *Client) ReadNamespace(ctx context.Context, namespace string) (*Namespac
 	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
 
 	var ns Namespace
-	if err := c.do(req, &ns); err != nil {
+	if err := c.do(req, namespaceSubject(namespace), "", &ns); err != nil {
 		return nil, err
 	}
 	return &ns, nil
@@ -96,7 +96,7 @@ func (c *Client) UpdateNamespace(ctx context.Context, namespace string, update N
 	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
 
 	var ns Namespace
-	if err := c.do(req, &ns); err != nil {
+	if err := c.do(req, namespaceSubject(namespace), "", &ns); err != nil {
 		return nil, err
 	}
 	return &ns, nil
@@ -108,7 +108,7 @@ func (c *Client) RemoveNamespace(ctx context.Context, namespace string) error {
 	if err != nil {
 		return err
 	}
-	return c.do(req, nil)
+	return c.do(req, namespaceSubject(namespace), "", nil)
 }
 
 // Lists one page of namespaces.
@@ -120,7 +120,7 @@ func (c *Client) ListNamespaces(ctx context.Context, page Page) (*NamespaceList,
 	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespaceList.With(BodyFormat))
 
 	var list NamespaceList
-	if err := c.do(req, &list); err != nil {
+	if err := c.do(req, "the namespace list", "", &list); err != nil {
 		return nil, err
 	}
 	return &list, nil
@@ -141,7 +141,7 @@ func (c *Client) CreateResource(ctx context.Context, namespace, resource string,
 	req.Header.Set(httpx.HeaderAccept, MediaTypeResource.With(BodyFormat))
 
 	var res Resource
-	if err := c.do(req, &res); err != nil {
+	if err := c.do(req, resourceSubject(namespace, resource), namespaceSubject(namespace), &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -156,7 +156,7 @@ func (c *Client) ReadResource(ctx context.Context, namespace, resource string) (
 	req.Header.Set(httpx.HeaderAccept, MediaTypeResource.With(BodyFormat))
 
 	var res Resource
-	if err := c.do(req, &res); err != nil {
+	if err := c.do(req, resourceSubject(namespace, resource), "", &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -177,7 +177,7 @@ func (c *Client) UpdateResource(ctx context.Context, namespace, resource string,
 	req.Header.Set(httpx.HeaderAccept, MediaTypeResource.With(BodyFormat))
 
 	var res Resource
-	if err := c.do(req, &res); err != nil {
+	if err := c.do(req, resourceSubject(namespace, resource), "", &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -189,7 +189,7 @@ func (c *Client) RemoveResource(ctx context.Context, namespace, resource string)
 	if err != nil {
 		return err
 	}
-	return c.do(req, nil)
+	return c.do(req, resourceSubject(namespace, resource), "", nil)
 }
 
 // Lists one page of the resources in a namespace.
@@ -201,7 +201,7 @@ func (c *Client) ListResources(ctx context.Context, namespace string, page Page)
 	req.Header.Set(httpx.HeaderAccept, MediaTypeResourceList.With(BodyFormat))
 
 	var list ResourceList
-	if err := c.do(req, &list); err != nil {
+	if err := c.do(req, fmt.Sprintf("the resources of %s", namespaceSubject(namespace)), namespaceSubject(namespace), &list); err != nil {
 		return nil, err
 	}
 	return &list, nil
@@ -216,7 +216,7 @@ func (c *Client) ReadRelease(ctx context.Context, namespace, resource, version s
 	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
 	var rel Release
-	if err := c.do(req, &rel); err != nil {
+	if err := c.do(req, releaseSubject(namespace, resource, version), "", &rel); err != nil {
 		return nil, err
 	}
 	return &rel, nil
@@ -231,7 +231,7 @@ func (c *Client) MakeReleasePublic(ctx context.Context, namespace, resource, ver
 	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
 	var rel Release
-	if err := c.do(req, &rel); err != nil {
+	if err := c.do(req, releaseSubject(namespace, resource, version), "", &rel); err != nil {
 		return nil, err
 	}
 	return &rel, nil
@@ -243,7 +243,7 @@ func (c *Client) RemoveRelease(ctx context.Context, namespace, resource, version
 	if err != nil {
 		return err
 	}
-	return c.do(req, nil)
+	return c.do(req, releaseSubject(namespace, resource, version), "", nil)
 }
 
 // Lists one page of the releases of a resource.
@@ -255,7 +255,7 @@ func (c *Client) ListReleases(ctx context.Context, namespace, resource string, p
 	req.Header.Set(httpx.HeaderAccept, MediaTypeReleaseList.With(BodyFormat))
 
 	var list ReleaseList
-	if err := c.do(req, &list); err != nil {
+	if err := c.do(req, fmt.Sprintf("the releases of %s", resourceSubject(namespace, resource)), resourceSubject(namespace, resource), &list); err != nil {
 		return nil, err
 	}
 	return &list, nil
@@ -281,7 +281,7 @@ func (c *Client) CreateRelease(ctx context.Context, namespace, resource, version
 	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
 	var rel Release
-	if err := c.do(req, &rel); err != nil {
+	if err := c.do(req, releaseSubject(namespace, resource, version), resourceSubject(namespace, resource), &rel); err != nil {
 		return nil, err
 	}
 	return &rel, nil
@@ -295,11 +295,26 @@ func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, versi
 	}
 	req.Header.Set(httpx.HeaderAccept, MediaTypeArchive.String())
 
-	resp, err := c.send(req)
+	resp, err := c.send(req, fmt.Sprintf("the archive of %s", releaseSubject(namespace, resource, version)), releaseSubject(namespace, resource, version))
 	if err != nil {
 		return nil, err
 	}
 	return resp.Body, nil
+}
+
+// Names a namespace in error messages.
+func namespaceSubject(namespace string) string {
+	return fmt.Sprintf("namespace %q", namespace)
+}
+
+// Names a resource in error messages.
+func resourceSubject(namespace, resource string) string {
+	return fmt.Sprintf(`resource "%s/%s"`, namespace, resource)
+}
+
+// Names a release in error messages.
+func releaseSubject(namespace, resource, version string) string {
+	return fmt.Sprintf(`release "%s/%s %s"`, namespace, resource, version)
 }
 
 // Encodes v as a request body in [BodyFormat].
@@ -333,17 +348,20 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 	return req, nil
 }
 
-// Sends an HTTP request and returns the response when its status is in the
-// 2xx range.
+// Sends an HTTP request about subject and returns the response when its
+// status is in the 2xx range.
 //
-// A response outside the 2xx range carries an [Error], which is returned as
-// [requestError] classifies it. If that error cannot be decoded, a system error
-// is returned instead. The caller closes the body of the returned response.
-func (c *Client) send(req *http.Request) (*http.Response, error) {
+// subject names what the request acts on, such as `resource "acme/api"`.
+// parent names what must exist for the request to succeed when that is not
+// subject itself, as for a create; it is empty otherwise. A response outside
+// the 2xx range carries an [Error], which is returned as [requestError]
+// classifies it. If that error cannot be decoded, a system error is returned
+// instead. The caller closes the body of the returned response.
+func (c *Client) send(req *http.Request, subject, parent string) (*http.Response, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, crex.SystemErrorf("cannot reach registry", "%v", err).
-			Recovery("Check your network connection and try again.").
+		return nil, crex.SystemErrorf("cannot reach registry", "the registry at %s did not answer", c.registry).
+			Recovery("Check your network connection and the address of the registry, then try again.").
 			Cause(err).
 			Err()
 	}
@@ -354,33 +372,62 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 	defer resp.Body.Close()
 	regErr, err := decodeRegistryError(resp)
 	if err != nil {
-		return nil, crex.SystemErrorf(descRegistryRequest, "the registry answered with status %d (%s) and an unreadable error", resp.StatusCode, resp.Status).
+		return nil, crex.SystemErrorf(descRegistryRequest, "the registry answered with status %d and an unreadable error", resp.StatusCode).
 			Cause(err).
 			Err()
 	}
-	return nil, requestError(regErr)
+	return nil, requestError(regErr, subject, parent)
 }
 
-// Returns e as a classified error that keeps e in its chain.
+// Returns e, the answer to a request about subject, as a classified error that
+// keeps e in its chain.
 //
-// A code with a 4xx status means the registry refused the request, which is a
-// user error. Any other code is a failure of the registry, a system error.
-func requestError(e *Error) error {
-	status := e.Code.HTTPStatus()
-	if status >= 400 && status < 500 {
-		return crex.UserError(descRegistryRequest, e.Message).Cause(e).Err()
+// The reason comes from the code of e and names what the request was about,
+// since the registry only says what went wrong. A missing entity is parent
+// when it is not empty, and subject otherwise. The message of e is kept as a
+// detail. A code with a 4xx status means the registry refused the request,
+// which is a user error. Any other code is a failure of the registry, a system
+// error.
+func requestError(e *Error, subject, parent string) error {
+	var b *crex.ErrorBuilder
+	switch e.Code {
+	case ErrorCodeBadRequest:
+		b = crex.UserErrorf(descRegistryRequest, "the registry could not accept the request for %s", subject)
+	case ErrorCodeUnauthorized:
+		b = crex.UserErrorf(descRegistryRequest, "the registry did not accept the credential sent for %s", subject).
+			Recovery("Check the credential for the registry, then try again.")
+	case ErrorCodeNotFound:
+		missing := subject
+		if parent != "" {
+			missing = parent
+		}
+		b = crex.UserErrorf(descRegistryRequest, "%s does not exist on the registry", missing)
+	case ErrorCodeNamespaceExists, ErrorCodeResourceExists, ErrorCodeReleaseExists:
+		b = crex.UserErrorf(descRegistryRequest, "%s already exists on the registry", subject)
+	case ErrorCodeNamespaceNotEmpty:
+		b = crex.UserErrorf(descRegistryRequest, "%s still has resources", subject)
+	case ErrorCodeResourceNotEmpty:
+		b = crex.UserErrorf(descRegistryRequest, "%s still has releases", subject)
+	case ErrorCodeReleasePublic:
+		b = crex.UserErrorf(descRegistryRequest, "%s is public and can no longer change", subject)
+	case ErrorCodeReleaseSuperseded:
+		b = crex.UserErrorf(descRegistryRequest, "a public release with the same major and minor version as %s has a higher version", subject)
+	case ErrorCodeArchiveTooLarge:
+		b = crex.UserErrorf(descRegistryRequest, "the archive of %s is larger than the registry accepts", subject)
+	default:
+		b = crex.SystemErrorf(descRegistryRequest, "the registry failed to handle the request for %s", subject).
+			Recovery("Try again later. If the problem persists, contact the operator of the registry.")
 	}
-	return crex.SystemError(descRegistryRequest, e.Message).
-		Recovery("Try again later. If the problem persists, contact the operator of the registry.").
-		Cause(e).
-		Err()
+	return b.Detail("message", e.Message).Cause(e).Err()
 }
 
-// Sends an HTTP request and decodes the response body into result.
+// Sends an HTTP request about subject and decodes the response body into
+// result.
 //
-// Fails as [Client.send] does. result may be nil when no body is expected.
-func (c *Client) do(req *http.Request, result any) error {
-	resp, err := c.send(req)
+// subject and parent are as [Client.send] takes them. Fails as [Client.send]
+// does. result may be nil when no body is expected.
+func (c *Client) do(req *http.Request, subject, parent string, result any) error {
+	resp, err := c.send(req, subject, parent)
 	if err != nil {
 		return err
 	}

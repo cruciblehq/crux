@@ -426,12 +426,23 @@ func TestClient_RefusedRequestIsUserError(t *testing.T) {
 	_, err := c.ReadNamespace(context.Background(), "ns")
 
 	var cerr *crex.Error
-	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser || cerr.Reason() != "namespace not found" {
-		t.Fatalf("ReadNamespace() = %v, want a user error with the registry's message", err)
+	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser || cerr.Reason() != `namespace "ns" does not exist on the registry` {
+		t.Fatalf("ReadNamespace() = %v, want a user error naming the namespace", err)
 	}
 	var regErr *Error
 	if !errors.As(err, &regErr) || regErr.Code != ErrorCodeNotFound {
 		t.Errorf("registry error = %v, want code %q", regErr, ErrorCodeNotFound)
+	}
+}
+
+func TestClient_CreateInMissingParent(t *testing.T) {
+	c := errorServer(t, Error{Code: ErrorCodeNotFound, Message: "namespace not found"})
+
+	_, err := c.CreateResource(context.Background(), "acme", "api", ResourceInfo{})
+
+	var cerr *crex.Error
+	if !errors.As(err, &cerr) || cerr.Reason() != `namespace "acme" does not exist on the registry` {
+		t.Errorf("CreateResource() = %v, want an error naming the namespace", err)
 	}
 }
 

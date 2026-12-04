@@ -10,20 +10,37 @@ import (
 // The agent on one instance.
 //
 // An Agent is flat: every method takes the identity of what it acts on. The
-// agent names images and containers, and the client names blueprints. A method
-// that acts on an image, container, or blueprint the instance does not have
-// fails with an error tagged [ErrImageNotFound], [ErrContainerNotFound], or
-// [ErrBlueprintNotFound]. Creating something that exists fails, starting
-// something started fails, and stopping something not started fails. After
-// [Agent.Close], every method fails with an error wrapping [ErrClosed].
+// agent names leases, images, and containers, and the client names blueprints.
+// A method that acts on a lease, image, container, or blueprint the instance
+// does not have fails with an error tagged [ErrLeaseNotFound], [ErrImageNotFound],
+// [ErrContainerNotFound], or [ErrBlueprintNotFound]. Creating something that
+// exists fails, starting something started fails, and stopping something not
+// started fails. After [Agent.Close], every method fails with an error wrapping
+// [ErrClosed]. Every image and container a client makes belongs to a lease, and
+// leaves the instance with it.
 type Agent interface {
 
-	// Imports an OCI image archive into the agent's image store.
+	// Creates a lease.
+	//
+	// The lease holds the images and containers created into it until
+	// [Agent.RemoveLease] removes it, or until it goes unused for
+	// [LeaseIdleTimeout].
+	CreateLease(ctx context.Context) (LeaseID, error)
+
+	// Removes the lease with its containers and images.
+	//
+	// Started containers are stopped first. An image that another lease also
+	// holds stays until that lease is removed too.
+	RemoveLease(ctx context.Context, id LeaseID) error
+
+	// Imports an OCI image archive into the agent's image store, held by the
+	// lease.
 	//
 	// r must be an OCI tar archive, as [Agent.ExportImage] writes. When the
 	// archive holds several images, only the first is kept. The image is
-	// unpacked so all layer snapshots exist.
-	ImportImage(ctx context.Context, r io.Reader) (ImageID, error)
+	// unpacked so all layer snapshots exist. Importing an image the store has
+	// adds the lease to the leases that hold it.
+	ImportImage(ctx context.Context, lease LeaseID, r io.Reader) (ImageID, error)
 
 	// Writes the image as an OCI tar archive to w.
 	//
@@ -47,17 +64,11 @@ type Agent interface {
 	// [ErrImageNotFound] when the store has no such image.
 	ReadImageConfig(ctx context.Context, image ImageID) (ImageConfig, error)
 
-	// Removes the image from the store.
-	//
-	// The caller makes sure no container uses the image. Fails with an error
-	// tagged [ErrImageNotFound] when the store has no such image.
-	RemoveImage(ctx context.Context, image ImageID) error
-
-	// Creates a container from the image.
+	// Creates a container from the image, held by the lease.
 	//
 	// The container gets a persistent writable snapshot with the image as its
 	// parent. opts apply to its main process. The container is not started.
-	CreateContainer(ctx context.Context, image ImageID, opts ExecOptions) (ContainerID, error)
+	CreateContainer(ctx context.Context, lease LeaseID, image ImageID, opts ExecOptions) (ContainerID, error)
 
 	// Starts the main process of the container.
 	//
@@ -106,8 +117,8 @@ type Agent interface {
 	//
 	// The image holds the changes in the writable snapshot and the config of
 	// [Agent.ReadContainerImageConfig], with a history entry recording
-	// createdBy, which says how the image was made. The container is not
-	// affected.
+	// createdBy, which says how the image was made. The lease of the container
+	// holds the image. The container is not affected.
 	CommitContainer(ctx context.Context, id ContainerID, createdBy string) (ImageID, error)
 
 	// Removes the container and its writable snapshot.

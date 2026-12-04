@@ -336,6 +336,72 @@ func TestCacheDelete(t *testing.T) {
 	}
 }
 
+func TestCacheExtract_RecordsUse(t *testing.T) {
+	c := testOpen(t)
+	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
+	if entry.UsedAt != entry.CreatedAt {
+		t.Errorf("UsedAt = %d after Put, want %d", entry.UsedAt, entry.CreatedAt)
+	}
+	dir, _, err := c.entryPaths(entry.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry.UsedAt = 1
+	if err := writeMeta(filepath.Join(dir, metaFilename), entry); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := c.Extract(entry.Digest); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := c.Get(entry.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.UsedAt <= 1 {
+		t.Errorf("UsedAt = %d after Extract, want the time of the extraction", got.UsedAt)
+	}
+}
+
+func TestCacheDeleteArchive(t *testing.T) {
+	c := testOpen(t)
+	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
+	if _, err := c.Extract(entry.Digest); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.DeleteArchive(entry.Digest); err != nil {
+		t.Fatalf("DeleteArchive() = %v, want nil", err)
+	}
+	if _, err := c.OpenArchive(entry.Digest); !errors.Is(err, ErrEntryNotFound) {
+		t.Errorf("OpenArchive() = %v, want %v", err, ErrEntryNotFound)
+	}
+	dir, err := c.Extract(entry.Digest)
+	if err != nil {
+		t.Fatalf("Extract() = %v, want nil", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "hello.txt")); err != nil || string(data) != "world" {
+		t.Errorf("hello.txt = %q, %v, want %q", data, err, "world")
+	}
+}
+
+func TestCacheDeleteArchive_NotExtracted(t *testing.T) {
+	c := testOpen(t)
+	entry := testPut(t, c, "", testArchive(t, map[string]string{"hello.txt": "world"}))
+
+	if err := c.DeleteArchive(entry.Digest); !errors.Is(err, ErrNotExtracted) {
+		t.Errorf("DeleteArchive() = %v, want %v", err, ErrNotExtracted)
+	}
+}
+
+func TestCacheDeleteArchive_NotFound(t *testing.T) {
+	c := testOpen(t)
+	if err := c.DeleteArchive(testDigest(t, []byte("absent"))); !errors.Is(err, ErrEntryNotFound) {
+		t.Errorf("DeleteArchive() = %v, want %v", err, ErrEntryNotFound)
+	}
+}
+
 func TestCacheDelete_NotFound(t *testing.T) {
 	c := testOpen(t)
 	if err := c.Delete(testDigest(t, []byte("absent"))); !errors.Is(err, ErrEntryNotFound) {

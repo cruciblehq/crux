@@ -6,6 +6,24 @@ import (
 	"github.com/cruciblehq/spec/manifest"
 )
 
+func TestLeasePath(t *testing.T) {
+	if got := LeasePath("l1"); got != "/leases/l1" {
+		t.Errorf("LeasePath() = %q, want %q", got, "/leases/l1")
+	}
+}
+
+func TestLeaseImageListPath(t *testing.T) {
+	if got := LeaseImageListPath("l1"); got != "/leases/l1/images" {
+		t.Errorf("LeaseImageListPath() = %q, want %q", got, "/leases/l1/images")
+	}
+}
+
+func TestLeaseContainerListPath(t *testing.T) {
+	if got := LeaseContainerListPath("l1"); got != "/leases/l1/containers" {
+		t.Errorf("LeaseContainerListPath() = %q, want %q", got, "/leases/l1/containers")
+	}
+}
+
 func TestImagePath(t *testing.T) {
 	if got := ImagePath("sha256:abc"); got != "/images/sha256:abc" {
 		t.Errorf("ImagePath() = %q, want %q", got, "/images/sha256:abc")
