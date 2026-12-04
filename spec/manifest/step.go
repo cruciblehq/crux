@@ -23,10 +23,11 @@ type Step struct {
 	// Copies a file or directory into the image.
 	//
 	// Specified as "src dest" where src is a host path relative to the
-	// manifest file, or a path in an earlier stage written as
-	// "stage:/path", and dest is a path inside the image. A relative dest
-	// resolves against the current working directory. Directories are
-	// copied recursively.
+	// manifest file, or a path in an earlier stage written as "stage:/path",
+	// and dest is the path of the copy inside the image. A relative dest
+	// resolves against the current working directory. A dest of "." places
+	// the copy in the working directory under the name of src. Directories
+	// are copied recursively.
 	Copy string `codec:"copy,omitempty"`
 
 	// Unpacks a tar archive from the host into the image.
