@@ -24,6 +24,8 @@ const colorReset = "\033[0m"
 //
 //	[info]: server started
 //	[error]: cannot load config: file is missing. Run init first.
+//	[error]: cannot save config: the disk could not be written. Free some space.
+//	  cause: write /etc/app.yaml: no space left on device
 //
 // Example output (verbose):
 //
@@ -119,6 +121,10 @@ func formatValue(v slog.Value) string {
 
 // Writes the reason and recovery of a crex error after the message, in
 // "message: reason. recovery" format.
+//
+// The cause of an error that is not a user error goes on its own line, since
+// the reason never holds the text of another error and the cause is what
+// explains such a failure. Verbose mode shows it with the other attributes.
 func (f *PrettyFormatter) writeCrexError(sb *strings.Builder, errMap map[string]slog.Value) {
 	if reason, ok := errMap[attrReason]; ok && reason.String() != "" {
 		sb.WriteString(": ")
@@ -128,6 +134,14 @@ func (f *PrettyFormatter) writeCrexError(sb *strings.Builder, errMap map[string]
 	if recovery, ok := errMap[attrRecovery]; ok && recovery.String() != "" {
 		sb.WriteString(". ")
 		sb.WriteString(recovery.String())
+	}
+
+	if !f.Verbose {
+		class, hasClass := errMap[attrClass]
+		if cause, ok := errMap[attrCause]; ok && hasClass && class.String() != string(ErrorClassUser) {
+			sb.WriteString("\n  cause: ")
+			sb.WriteString(cause.String())
+		}
 	}
 
 	// In verbose mode, include additional error details

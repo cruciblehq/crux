@@ -3,6 +3,7 @@ package crex
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -181,6 +182,37 @@ func TestPrettyFormatter_Write_CrexError_WithRecovery(t *testing.T) {
 	}
 	if !strings.Contains(got, ". Use widget or service") {
 		t.Errorf("output missing recovery: %q", got)
+	}
+}
+
+func writeError(t *testing.T, f *PrettyFormatter, err error) string {
+	t.Helper()
+	var buf bytes.Buffer
+	record := slog.NewRecord(time.Now(), slog.LevelError, "task failed", 0)
+	record.AddAttrs(slog.Any("error", err))
+	if err := f.Write(&buf, &RecordContext{Record: record}); err != nil {
+		t.Fatalf("Write() error = %v", err)
+	}
+	return buf.String()
+}
+
+func TestPrettyFormatter_Write_SystemErrorShowsCause(t *testing.T) {
+	err := SystemError("cannot save", "the disk could not be written").Cause(io.ErrShortWrite).Err()
+
+	got := writeError(t, NewPrettyFormatter(false), err)
+
+	if !strings.Contains(got, "\n  cause: short write") {
+		t.Errorf("output = %q, want the cause on its own line", got)
+	}
+}
+
+func TestPrettyFormatter_Write_UserErrorHidesCause(t *testing.T) {
+	err := UserError("cannot save", "the name is invalid").Cause(io.ErrShortWrite).Err()
+
+	got := writeError(t, NewPrettyFormatter(false), err)
+
+	if strings.Contains(got, "cause") {
+		t.Errorf("output = %q, want no cause", got)
 	}
 }
 
