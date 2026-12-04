@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"maps"
 	"os"
 	"path"
@@ -21,12 +20,6 @@ import (
 // Shell used to execute a Run step when neither the step nor the stage
 // specifies one.
 const defaultShell = "/bin/sh"
-
-// slog attribute value marking a build log line as standard output.
-const logStreamStdout = "stdout"
-
-// slog attribute value marking a build log line as standard error.
-const logStreamStderr = "stderr"
 
 // Executes a single step, dispatching to the appropriate handler.
 //
@@ -82,7 +75,8 @@ func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.ContainerI
 // Starts the container, execs the command with the effective shell, environment,
 // workdir, and user from the persistent stage state merged with any step-local
 // overrides, then stops the container. Filesystem changes accumulate in the
-// container's writable snapshot.
+// container's writable snapshot. The output is logged as [stepOutput]
+// describes.
 func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState) error {
 	shell := state.shell
 	if step.Shell != "" {
@@ -109,9 +103,10 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *mani
 
 	env := maps.Clone(state.env)
 	maps.Copy(env, step.Env)
+	var out stepOutput
 	code, err := b.agent.ExecContainer(ctx, ctr,
-		newStreamWriter(slog.LevelInfo, logStreamStdout),
-		newStreamWriter(slog.LevelInfo, logStreamStderr),
+		out.writer(logStreamStdout),
+		out.writer(logStreamStderr),
 		step.Run,
 		agent.ExecOptions{
 			Shell:   shell,
@@ -123,6 +118,7 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *mani
 		return err
 	}
 	if code != 0 {
+		out.logErrors(ctx)
 		return crex.Newf(ErrStepFailed, "command exited with code %d", code)
 	}
 	return nil

@@ -19,6 +19,8 @@ import (
 // Make sure the HTTP client satisfies the agent contract.
 var _ agent.Agent = (*client)(nil)
 
+const descCruxdRequest = "cruxd request failed"
+
 // Sentinels of spec/agent that each error code in an [agent.Error] maps to.
 //
 // Codes without a sentinel are only tagged with [ErrCruxd].
@@ -144,7 +146,10 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, crex.Wrap(ErrCruxd, err)
+		return nil, crex.SystemErrorf("cannot reach cruxd", "%v", err).
+			Recovery("Check that the instance is running, then try again.").
+			Cause(crex.Wrap(ErrCruxd, err)).
+			Err()
 	}
 	return resp, nil
 }
@@ -181,14 +186,25 @@ func checkResponse(resp *http.Response, status int, contentType string) error {
 	return nil
 }
 
-// Returns e as an error wrapping [ErrCruxd], tagged with the sentinel of its
-// code when it has one, so callers can match it with errors.Is.
+// Returns e as a classified error that wraps [ErrCruxd] and keeps e in its
+// chain, tagged with the sentinel of its code when it has one, so callers can
+// match it with errors.Is.
+//
+// A code with a 4xx status means cruxd refused the request, which is a user
+// error. Any other code is a failure of cruxd or the instance, a system error.
+// The message of e is the reason in both.
 func operationError(e *agent.Error) error {
 	err := crex.Wrap(ErrCruxd, e)
 	if sentinel, ok := errorCodeSentinels[e.Code]; ok {
-		return crex.Tag(err, sentinel)
+		err = crex.Tag(err, sentinel)
 	}
-	return err
+	if status := e.Code.HTTPStatus(); status >= 400 && status < 500 {
+		return crex.UserError(descCruxdRequest, e.Message).Cause(err).Err()
+	}
+	return crex.SystemError(descCruxdRequest, e.Message).
+		Recovery("Check the state of the instance, then try again.").
+		Cause(err).
+		Err()
 }
 
 // Reads r to the end and decodes it into out.

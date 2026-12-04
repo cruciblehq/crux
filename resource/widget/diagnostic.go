@@ -53,7 +53,10 @@ func processResult(result es.BuildResult) error {
 		return nil
 	}
 
-	return crex.Newf(ErrBuild, "%d error(s) encountered during the build process", len(result.Errors))
+	return crex.UserErrorf("cannot build widget", "the build found %d error(s)", len(result.Errors)).
+		Recovery("Fix the errors above, then build again.").
+		Cause(ErrBuild).
+		Err()
 }
 
 // Normalizes and sorts esbuild results into [diagnostic] structs.

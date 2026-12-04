@@ -12,7 +12,8 @@ var (
 )
 
 // Returns err unchanged when it is already a crex error. Otherwise wraps it in
-// a generic CLI error.
+// a generic CLI error whose reason is the message of err, so the user still
+// sees what went wrong.
 func ensureCLIError(err error) error {
 	if err == nil {
 		return nil
@@ -21,7 +22,7 @@ func ensureCLIError(err error) error {
 	if errors.As(err, &cerr) {
 		return err
 	}
-	return crex.SystemError("command failed", "an unexpected internal error occurred").
+	return crex.SystemError("command failed", err.Error()).
 		Recovery("If the problem persists, report it to the Crucible team.").
 		Cause(err).
 		Err()

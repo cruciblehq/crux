@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
 	"github.com/cruciblehq/utils-go/mediatype"
 )
@@ -172,6 +173,24 @@ func TestHealthUnavailable(t *testing.T) {
 	var e *agent.Error
 	if !errors.Is(err, ErrCruxd) || !errors.As(err, &e) || e.Code != agent.ErrorCodeUnavailable {
 		t.Errorf("Health() = %v, want an unavailable agent error", err)
+	}
+	var cerr *crex.Error
+	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassSystem || cerr.Reason() != "containerd is not serving" {
+		t.Errorf("Health() = %v, want a system error with the message of cruxd", err)
+	}
+}
+
+func TestRefusedRequestIsUserError(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(route(http.MethodDelete, agent.PatternImage), func(w http.ResponseWriter, r *http.Request) {
+		writeError(t, w, agent.ErrorCodeImageNotFound, "image not found")
+	})
+	c := serveClient(t, mux)
+
+	err := c.RemoveImage(context.Background(), "sha256:1")
+	var cerr *crex.Error
+	if !errors.Is(err, agent.ErrImageNotFound) || !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser {
+		t.Errorf("RemoveImage() = %v, want a user error matching ErrImageNotFound", err)
 	}
 }
 

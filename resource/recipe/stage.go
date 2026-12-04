@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -43,12 +44,13 @@ func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, 
 
 	state := &stageState{}
 	for j := range stage.Steps {
+		slog.Info(fmt.Sprintf("running step %d of stage %d", j+1, num))
 		if err := b.executeStep(ctx, ctr, &stage.Steps[j], state, stageImages); err != nil {
 			b.agent.RemoveContainer(ctx, ctr)
 			err = crex.At(crex.At(crex.Wrap(ErrBuild, err), "step", j+1), "stage", num)
 			if errors.Is(err, ErrStepFailed) {
 				return "", crex.UserErrorf("build step failed", "step %d of stage %d failed", j+1, num).
-					Recovery("Check the step output, fix the step in crucible.yaml, then build again.").
+					Recovery("Check the output above, fix the step in crucible.yaml, then build again.").
 					Cause(err).
 					Err()
 			}
