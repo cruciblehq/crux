@@ -11,15 +11,17 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Copies the uncompressed tar stream r to w, moving the entries under from to
-// to.
+// Copies every entry of the uncompressed tar stream r to w, renaming the
+// entries at from so they sit at to instead.
 //
-// from and to are slash-separated directories inside the archive; leading
-// slashes are ignored. An entry named from, or inside from, is moved under to.
-// When from is empty, every entry is moved under to. Other entries are copied
-// unchanged. Hard link targets move the same way as names, so links stay
-// valid. The entry for the archive root is dropped. All other header fields
-// are kept, except the tar format, which the writer picks again.
+// from and to are slash-separated paths inside the archive; leading slashes
+// are ignored, so "/" and the empty path both name the archive root. The entry
+// named from is renamed to, whether it is a file or a directory, and an entry
+// inside from keeps its path relative to from under to. A from of "/" names
+// the root, so every entry is placed under to. Other entries keep their names.
+// Hard link targets are renamed the same way, so links stay valid. The entry
+// for the archive root is dropped. All other header fields are kept, except
+// the tar format, which the writer picks again.
 func Rebase(w io.Writer, r io.Reader, from, to string) error {
 	from, to = cleanName(from), cleanName(to)
 
@@ -60,9 +62,11 @@ func Rebase(w io.Writer, r io.Reader, from, to string) error {
 	return nil
 }
 
-// Returns name moved from the directory from to the directory to.
+// Returns name with the path from replaced by to.
 //
-// Names outside from are returned unchanged. The archive root stays empty.
+// The path from itself becomes to, and a path inside from keeps its part
+// relative to from under to. Names outside from are returned unchanged. The
+// archive root stays empty.
 func rebaseName(name, from, to string) string {
 	if name == "" {
 		return ""

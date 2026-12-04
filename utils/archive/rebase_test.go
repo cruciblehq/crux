@@ -53,7 +53,7 @@ func TestRebaseEverything(t *testing.T) {
 	)
 
 	var out bytes.Buffer
-	if err := Rebase(&out, bytes.NewReader(data), "", "/opt/app"); err != nil {
+	if err := Rebase(&out, bytes.NewReader(data), "/", "/opt/app"); err != nil {
 		t.Fatalf("Rebase() = %v, want nil", err)
 	}
 
@@ -76,7 +76,7 @@ func TestRebaseRootKeepsNames(t *testing.T) {
 	)
 
 	var out bytes.Buffer
-	if err := Rebase(&out, bytes.NewReader(data), "", "/"); err != nil {
+	if err := Rebase(&out, bytes.NewReader(data), "/", "/"); err != nil {
 		t.Fatalf("Rebase() = %v, want nil", err)
 	}
 
@@ -87,7 +87,7 @@ func TestRebaseRootKeepsNames(t *testing.T) {
 }
 
 func TestRebaseInvalidStream(t *testing.T) {
-	err := Rebase(io.Discard, bytes.NewReader([]byte("not a tar stream at all, just some bytes")), "", "x")
+	err := Rebase(io.Discard, bytes.NewReader([]byte("not a tar stream at all, just some bytes")), "/", "x")
 	if !errors.Is(err, ErrInvalidArchive) {
 		t.Fatalf("Rebase() = %v, want %v", err, ErrInvalidArchive)
 	}

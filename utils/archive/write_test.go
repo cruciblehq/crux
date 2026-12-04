@@ -134,20 +134,37 @@ func TestWriteSingleFile(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := Write(&buf, src, "usr/bin", Tar); err != nil {
+	if err := Write(&buf, src, "/usr/bin/app", Tar); err != nil {
 		t.Fatalf("Write() = %v, want nil", err)
 	}
 
 	headers := readHeaders(t, buf.Bytes())
-	hdr := headers["usr/bin/app.bin"]
+	hdr := headers["usr/bin/app"]
 	if hdr == nil {
-		t.Fatalf("entry usr/bin/app.bin missing, have %v", headers)
+		t.Fatalf("entry usr/bin/app missing, have %v", headers)
 	}
 	if hdr.Mode != 0755 {
 		t.Errorf("mode = %o, want %o", hdr.Mode, 0755)
 	}
 	if len(headers) != 1 {
 		t.Errorf("len(entries) = %d, want 1", len(headers))
+	}
+}
+
+func TestWriteSingleFileAtRoot(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "app.bin")
+	if err := os.WriteFile(src, []byte("bin"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	if err := Write(&buf, src, "", Tar); err != nil {
+		t.Fatalf("Write() = %v, want nil", err)
+	}
+
+	headers := readHeaders(t, buf.Bytes())
+	if headers["app.bin"] == nil {
+		t.Fatalf("entry app.bin missing, have %v", headers)
 	}
 }
 

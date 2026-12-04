@@ -14,22 +14,23 @@ import (
 
 const descWriteArchive = "cannot write archive"
 
-// Writes src to w as an archive in format f.
+// Writes src to w as an archive in format f, with src placed at name.
 //
-// When src is a directory, its contents are archived with names relative to
-// it. When src is a file, it is archived under its base name. Each name is
-// placed under prefix, a slash-separated directory inside the archive; an
-// empty prefix places entries at the top level. A non-empty prefix also gets
-// its own directory entry when src is a directory. Only regular files and
-// directories are archivable; anything else returns [ErrUnsupportedFileType].
-// Permissions are kept with the setuid, setgid, and sticky bits removed.
-func Write(w io.Writer, src, prefix string, f Format) error {
+// name is a slash-separated path inside the archive; leading slashes are
+// ignored, so "/" and the empty path both name the archive root. When src
+// is a directory, its contents are archived under name with names relative
+// to src, and a name other than the root also gets its own directory entry.
+// When src is a file, it is archived as name, or under its base name when
+// name is the root. Only regular files and directories are archivable;
+// anything else returns [ErrUnsupportedFileType]. Permissions are kept
+// with the setuid, setgid, and sticky bits removed.
+func Write(w io.Writer, src, name string, f Format) error {
 	cw, err := Compress(w, f)
 	if err != nil {
 		return err
 	}
 	tw := tar.NewWriter(cw)
-	err = writeTree(tw, src, cleanName(prefix))
+	err = writeTree(tw, src, name)
 	if err == nil {
 		err = tw.Close()
 	}
@@ -39,15 +40,20 @@ func Write(w io.Writer, src, prefix string, f Format) error {
 	return crex.SystemError(descWriteArchive, "failed to write the archive").Ensure(err)
 }
 
-// Writes the file or directory tree at src to tw under prefix.
-func writeTree(tw *tar.Writer, src, prefix string) error {
+// Writes the file or directory tree at src to tw at name.
+func writeTree(tw *tar.Writer, src, name string) error {
 	info, err := os.Lstat(src)
 	if err != nil {
 		return err
 	}
 	if !info.IsDir() {
-		return writeEntry(tw, src, path.Join(prefix, filepath.Base(src)), info)
+		name = cleanName(name)
+		if name == "" {
+			name = filepath.Base(src)
+		}
+		return writeEntry(tw, src, name, info)
 	}
+	prefix := cleanName(name)
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
