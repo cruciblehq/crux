@@ -1,13 +1,14 @@
 package cache
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/iotest"
+
+	"github.com/cruciblehq/utils-go/codec"
 )
 
 func TestOpenFile(t *testing.T) {
@@ -31,7 +32,7 @@ func TestOpenFile_NotFound(t *testing.T) {
 
 func TestReadMeta(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "meta.json")
-	data, err := json.Marshal(Entry{Digest: "sha256:abc", Size: 42, Reference: "acme/api 1.0.0", CreatedAt: 1000})
+	data, err := codec.Encode(Entry{Digest: "sha256:abc", Size: 42, Reference: "acme/api 1.0.0", CreatedAt: 1000}, codec.JSON)
 	if err != nil {
 		t.Fatal(err)
 	}
