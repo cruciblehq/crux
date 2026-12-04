@@ -58,6 +58,14 @@ type client struct {
 	closed atomic.Bool  // Whether Close was called.
 }
 
+// A message body: a value encoded in [agent.BodyFormat], with its media type.
+//
+// The zero message is no body.
+type message struct {
+	mediaType mediatype.MediaType // Media type of the body; empty for no body.
+	value     any                 // Value encoded as the body, or decoded from it.
+}
+
 // Connects to cruxd at addr over TLS with cfg.
 //
 // addr is a host and port. cfg decides which agent certificate is accepted.
@@ -103,14 +111,6 @@ func (c *client) Close() error {
 	}
 	c.client.CloseIdleConnections()
 	return nil
-}
-
-// A message body: a value encoded in [agent.BodyFormat], with its media type.
-//
-// The zero message is no body.
-type message struct {
-	mediaType mediatype.MediaType // Media type of the body; empty for no body.
-	value     any                 // Value encoded as the body, or decoded from it.
 }
 
 // Sends a request with the body in and checks that its response has status.
