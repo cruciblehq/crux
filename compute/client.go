@@ -68,7 +68,7 @@ func Dial(ctx context.Context, addr string, cfg *tls.Config, revocations []byte)
 	c := newClient(addr, cfg)
 	var resp agent.HandshakeResponse
 	req := agent.HandshakeRequest{Version: agent.Version, Revocations: revocations}
-	if err := c.call(ctx, http.MethodPost, agent.HandshakePath(), agent.MediaTypeHandshakeRequest, req, http.StatusOK, agent.MediaTypeHandshakeResponse, &resp); err != nil {
+	if err := c.call(ctx, http.MethodPost, agent.HandshakePath(), message{agent.MediaTypeHandshakeRequest, req}, http.StatusOK, message{agent.MediaTypeHandshakeResponse, &resp}); err != nil {
 		return nil, err
 	}
 	if resp.Version != agent.Version {
@@ -90,7 +90,7 @@ func newClient(addr string, cfg *tls.Config) *client {
 
 // Checks that cruxd and the services it depends on can serve requests.
 func (c *client) Health(ctx context.Context) error {
-	return c.call(ctx, http.MethodGet, agent.HealthPath(), "", nil, http.StatusNoContent, "", nil)
+	return c.call(ctx, http.MethodGet, agent.HealthPath(), message{}, http.StatusNoContent, message{})
 }
 
 // Releases idle connections to cruxd.
@@ -105,36 +105,42 @@ func (c *client) Close() error {
 	return nil
 }
 
-// Sends a request and checks that its response has status.
+// A message body: a value encoded in [agent.BodyFormat], with its media type.
 //
-// When inType is not empty, in is encoded as the body with that media type.
-// When outType is not empty, the response must carry a body of that media
-// type, which is decoded into out.
-func (c *client) call(ctx context.Context, method, path string, inType mediatype.MediaType, in any, status int, outType mediatype.MediaType, out any) error {
-	resp, err := c.send(ctx, method, path, inType, in)
+// The zero message is no body.
+type message struct {
+	mediaType mediatype.MediaType // Media type of the body; empty for no body.
+	value     any                 // Value encoded as the body, or decoded from it.
+}
+
+// Sends a request with the body in and checks that its response has status.
+//
+// When out is not the zero message, the response must carry a body of its
+// media type, which is decoded into its value.
+func (c *client) call(ctx context.Context, method, path string, in message, status int, out message) error {
+	resp, err := c.send(ctx, method, path, in)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if outType == "" {
+	if out.mediaType == "" {
 		return checkResponse(resp, status, "")
 	}
-	return decodeResponse(resp, status, outType, out)
+	return decodeResponse(resp, status, out.mediaType, out.value)
 }
 
-// Sends a request with v encoded in [agent.BodyFormat] as a body of media
-// type mt.
+// Sends a request with the body in.
 //
-// An empty mt sends no body. The caller must close the response body.
-func (c *client) send(ctx context.Context, method, path string, mt mediatype.MediaType, v any) (*http.Response, error) {
-	if mt == "" {
+// The zero message sends no body. The caller must close the response body.
+func (c *client) send(ctx context.Context, method, path string, in message) (*http.Response, error) {
+	if in.mediaType == "" {
 		return c.do(ctx, method, path, nil, "", nil)
 	}
-	body, err := codec.Encode(v, agent.BodyFormat)
+	body, err := codec.Encode(in.value, agent.BodyFormat)
 	if err != nil {
 		return nil, crex.Wrap(ErrCruxd, err)
 	}
-	return c.do(ctx, method, path, nil, mt.With(agent.BodyFormat), bytes.NewReader(body))
+	return c.do(ctx, method, path, nil, in.mediaType.With(agent.BodyFormat), bytes.NewReader(body))
 }
 
 // Sends a request with method to path under the base URL.

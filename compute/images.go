@@ -61,7 +61,7 @@ func (c *client) ExportImageFiles(ctx context.Context, image agent.ImageID, path
 // Returns the config of the image.
 func (c *client) ReadImageConfig(ctx context.Context, image agent.ImageID) (agent.ImageConfig, error) {
 	var cfg agent.ImageConfig
-	if err := c.call(ctx, http.MethodGet, agent.ImageConfigPath(image), "", nil, http.StatusOK, agent.MediaTypeImageConfig, &cfg); err != nil {
+	if err := c.call(ctx, http.MethodGet, agent.ImageConfigPath(image), message{}, http.StatusOK, message{agent.MediaTypeImageConfig, &cfg}); err != nil {
 		return agent.ImageConfig{}, err
 	}
 	return cfg, nil

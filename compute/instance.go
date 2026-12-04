@@ -126,7 +126,7 @@ func dialEnrollment(auth *authority.Authority, addr string) (*client, error) {
 // The agent must prove it holds token on this TLS session, and the request
 // must carry the key the agent used in TLS.
 func requestEnrollment(ctx context.Context, r *client, name string, token []byte) (*x509.CertificateRequest, error) {
-	resp, err := r.send(ctx, http.MethodPost, agent.EnrollPath(), "", nil)
+	resp, err := r.send(ctx, http.MethodPost, agent.EnrollPath(), message{})
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func certifyInstance(ctx context.Context, r *client, auth *authority.Authority, 
 		return err
 	}
 	req := agent.CertifyRequest{Certificate: der}
-	return r.call(ctx, http.MethodPost, agent.CertifyPath(), agent.MediaTypeCertifyRequest, req, http.StatusNoContent, "", nil)
+	return r.call(ctx, http.MethodPost, agent.CertifyPath(), message{agent.MediaTypeCertifyRequest, req}, http.StatusNoContent, message{})
 }
 
 // Blocks until the instance name at addr is enrolled and healthy.

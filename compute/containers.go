@@ -14,7 +14,7 @@ import (
 func (c *client) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (agent.ContainerID, error) {
 	var ctr agent.Container
 	info := agent.ContainerInfo{Image: image, Options: opts}
-	if err := c.call(ctx, http.MethodPost, agent.LeaseContainerListPath(lease), agent.MediaTypeContainerInfo, info, http.StatusCreated, agent.MediaTypeContainer, &ctr); err != nil {
+	if err := c.call(ctx, http.MethodPost, agent.LeaseContainerListPath(lease), message{agent.MediaTypeContainerInfo, info}, http.StatusCreated, message{agent.MediaTypeContainer, &ctr}); err != nil {
 		return "", err
 	}
 	return ctr.ID, nil
@@ -22,12 +22,12 @@ func (c *client) CreateContainer(ctx context.Context, lease agent.LeaseID, image
 
 // Starts the main process of the container.
 func (c *client) StartContainer(ctx context.Context, id agent.ContainerID) error {
-	return c.call(ctx, http.MethodPost, agent.ContainerStartPath(id), "", nil, http.StatusNoContent, "", nil)
+	return c.call(ctx, http.MethodPost, agent.ContainerStartPath(id), message{}, http.StatusNoContent, message{})
 }
 
 // Stops the main process of the container.
 func (c *client) StopContainer(ctx context.Context, id agent.ContainerID) error {
-	return c.call(ctx, http.MethodPost, agent.ContainerStopPath(id), "", nil, http.StatusNoContent, "", nil)
+	return c.call(ctx, http.MethodPost, agent.ContainerStopPath(id), message{}, http.StatusNoContent, message{})
 }
 
 // Executes a command in the started container and returns its exit code.
@@ -37,7 +37,7 @@ func (c *client) StopContainer(ctx context.Context, id agent.ContainerID) error 
 // an error.
 func (c *client) ExecContainer(ctx context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (int, error) {
 	req := agent.ExecRequest{Command: command, Options: opts}
-	resp, err := c.send(ctx, http.MethodPost, agent.ContainerExecPath(id), agent.MediaTypeExecRequest, req)
+	resp, err := c.send(ctx, http.MethodPost, agent.ContainerExecPath(id), message{agent.MediaTypeExecRequest, req})
 	if err != nil {
 		return 0, err
 	}
@@ -87,7 +87,7 @@ func (c *client) ImportContainerFiles(ctx context.Context, id agent.ContainerID,
 // Returns the config of the image the container will commit.
 func (c *client) ReadContainerImageConfig(ctx context.Context, id agent.ContainerID) (agent.ImageConfig, error) {
 	var cfg agent.ImageConfig
-	if err := c.call(ctx, http.MethodGet, agent.ContainerImageConfigPath(id), "", nil, http.StatusOK, agent.MediaTypeImageConfig, &cfg); err != nil {
+	if err := c.call(ctx, http.MethodGet, agent.ContainerImageConfigPath(id), message{}, http.StatusOK, message{agent.MediaTypeImageConfig, &cfg}); err != nil {
 		return agent.ImageConfig{}, err
 	}
 	return cfg, nil
@@ -95,13 +95,13 @@ func (c *client) ReadContainerImageConfig(ctx context.Context, id agent.Containe
 
 // Sets the config of the image the container will commit.
 func (c *client) UpdateContainerImageConfig(ctx context.Context, id agent.ContainerID, cfg agent.ImageConfig) error {
-	return c.call(ctx, http.MethodPatch, agent.ContainerImageConfigPath(id), agent.MediaTypeImageConfig, cfg, http.StatusNoContent, "", nil)
+	return c.call(ctx, http.MethodPatch, agent.ContainerImageConfigPath(id), message{agent.MediaTypeImageConfig, cfg}, http.StatusNoContent, message{})
 }
 
 // Creates an image from the current state of the container.
 func (c *client) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (agent.ImageID, error) {
 	var img agent.Image
-	if err := c.call(ctx, http.MethodPost, agent.ContainerCommitPath(id), agent.MediaTypeCommitRequest, agent.CommitRequest{CreatedBy: createdBy}, http.StatusCreated, agent.MediaTypeImage, &img); err != nil {
+	if err := c.call(ctx, http.MethodPost, agent.ContainerCommitPath(id), message{agent.MediaTypeCommitRequest, agent.CommitRequest{CreatedBy: createdBy}}, http.StatusCreated, message{agent.MediaTypeImage, &img}); err != nil {
 		return "", err
 	}
 	return img.ID, nil
@@ -109,7 +109,7 @@ func (c *client) CommitContainer(ctx context.Context, id agent.ContainerID, crea
 
 // Removes the container and its writable snapshot.
 func (c *client) RemoveContainer(ctx context.Context, id agent.ContainerID) error {
-	return c.call(ctx, http.MethodDelete, agent.ContainerPath(id), "", nil, http.StatusNoContent, "", nil)
+	return c.call(ctx, http.MethodDelete, agent.ContainerPath(id), message{}, http.StatusNoContent, message{})
 }
 
 // Writes the data of an output message to the writer for its channel.
