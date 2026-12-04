@@ -406,3 +406,42 @@ func TestClient_ListReleases_SendsCursor(t *testing.T) {
 		t.Errorf("query = %q, want %q", query, "cursor=a+b")
 	}
 }
+
+func errorServer(t *testing.T, e Error) *Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = httpx.Write(w, MediaTypeError, BodyFormat, e.Code.HTTPStatus(), e)
+	}))
+	t.Cleanup(srv.Close)
+	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestClient_RefusedRequestIsUserError(t *testing.T) {
+	c := errorServer(t, Error{Code: ErrorCodeNotFound, Message: "namespace not found"})
+
+	_, err := c.ReadNamespace(context.Background(), "ns")
+
+	var cerr *crex.Error
+	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser || cerr.Reason() != "namespace not found" {
+		t.Fatalf("ReadNamespace() = %v, want a user error with the registry's message", err)
+	}
+	var regErr *Error
+	if !errors.As(err, &regErr) || regErr.Code != ErrorCodeNotFound {
+		t.Errorf("registry error = %v, want code %q", regErr, ErrorCodeNotFound)
+	}
+}
+
+func TestClient_RegistryFailureIsSystemError(t *testing.T) {
+	c := errorServer(t, Error{Code: ErrorCodeInternalError, Message: "internal error"})
+
+	_, err := c.ReadNamespace(context.Background(), "ns")
+
+	var cerr *crex.Error
+	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassSystem {
+		t.Fatalf("ReadNamespace() = %v, want a system error", err)
+	}
+}

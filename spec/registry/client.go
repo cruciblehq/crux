@@ -14,6 +14,8 @@ import (
 	"github.com/cruciblehq/utils-go/httpx"
 )
 
+const descRegistryRequest = "registry request failed"
+
 // HTTP client for interacting with the registry.
 //
 // Implements the [Registry] interface over HTTP, providing a remote client
@@ -335,12 +337,12 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 // 2xx range.
 //
 // A response outside the 2xx range carries an [Error], which is returned as
-// is. If that error cannot be decoded, a system error is returned instead.
-// The caller closes the body of the returned response.
+// [requestError] classifies it. If that error cannot be decoded, a system error
+// is returned instead. The caller closes the body of the returned response.
 func (c *Client) send(req *http.Request) (*http.Response, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, crex.SystemError("cannot reach registry", "the request to the registry failed").
+		return nil, crex.SystemErrorf("cannot reach registry", "%v", err).
 			Recovery("Check your network connection and try again.").
 			Cause(err).
 			Err()
@@ -352,11 +354,26 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 	defer resp.Body.Close()
 	regErr, err := decodeRegistryError(resp)
 	if err != nil {
-		return nil, crex.SystemErrorf("registry request failed", "the registry answered with status %d (%s) and an unreadable error", resp.StatusCode, resp.Status).
+		return nil, crex.SystemErrorf(descRegistryRequest, "the registry answered with status %d (%s) and an unreadable error", resp.StatusCode, resp.Status).
 			Cause(err).
 			Err()
 	}
-	return nil, regErr
+	return nil, requestError(regErr)
+}
+
+// Returns e as a classified error that keeps e in its chain.
+//
+// A code with a 4xx status means the registry refused the request, which is a
+// user error. Any other code is a failure of the registry, a system error.
+func requestError(e *Error) error {
+	status := e.Code.HTTPStatus()
+	if status >= 400 && status < 500 {
+		return crex.UserError(descRegistryRequest, e.Message).Cause(e).Err()
+	}
+	return crex.SystemError(descRegistryRequest, e.Message).
+		Recovery("Try again later. If the problem persists, contact the operator of the registry.").
+		Cause(e).
+		Err()
 }
 
 // Sends an HTTP request and decodes the response body into result.
