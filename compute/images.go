@@ -10,9 +10,10 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Imports an OCI image archive into the agent's image store.
-func (c *client) ImportImage(ctx context.Context, r io.Reader) (agent.ImageID, error) {
-	resp, err := c.do(ctx, http.MethodPost, agent.ImageListPath(), nil, agent.MediaTypeImageArchive.String(), r)
+// Imports an OCI image archive into the agent's image store, held by the
+// lease.
+func (c *client) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reader) (agent.ImageID, error) {
+	resp, err := c.do(ctx, http.MethodPost, agent.LeaseImageListPath(lease), nil, agent.MediaTypeImageArchive.String(), r)
 	if err != nil {
 		return "", err
 	}
@@ -64,9 +65,4 @@ func (c *client) ReadImageConfig(ctx context.Context, image agent.ImageID) (agen
 		return agent.ImageConfig{}, err
 	}
 	return cfg, nil
-}
-
-// Removes the image from the agent's image store.
-func (c *client) RemoveImage(ctx context.Context, image agent.ImageID) error {
-	return c.call(ctx, http.MethodDelete, agent.ImagePath(image), "", nil, http.StatusNoContent, "", nil)
 }

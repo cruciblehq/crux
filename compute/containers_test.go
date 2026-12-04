@@ -38,7 +38,10 @@ func serveContainerNoContent(t *testing.T, method, pattern string) *client {
 
 func TestCreateContainer(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerList), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(route(http.MethodPost, agent.PatternLeaseContainerList), func(w http.ResponseWriter, r *http.Request) {
+		if l := r.PathValue(agent.ParamLease); l != "l1" {
+			t.Errorf("lease = %q, want %q", l, "l1")
+		}
 		var info agent.ContainerInfo
 		readBody(t, r, agent.MediaTypeContainerInfo, &info)
 		if info.Image != "sha256:1" {
@@ -52,7 +55,7 @@ func TestCreateContainer(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	id, err := c.CreateContainer(context.Background(), "sha256:1", agent.ExecOptions{HostNetwork: true})
+	id, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ExecOptions{HostNetwork: true})
 	if err != nil {
 		t.Fatalf("CreateContainer() = %v, want nil", err)
 	}
@@ -63,12 +66,12 @@ func TestCreateContainer(t *testing.T) {
 
 func TestCreateContainerImageNotFound(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerList), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(route(http.MethodPost, agent.PatternLeaseContainerList), func(w http.ResponseWriter, r *http.Request) {
 		writeError(t, w, agent.ErrorCodeImageNotFound, "image not found")
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.CreateContainer(context.Background(), "sha256:1", agent.ExecOptions{}); !errors.Is(err, agent.ErrImageNotFound) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ExecOptions{}); !errors.Is(err, agent.ErrImageNotFound) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrImageNotFound)
 	}
 }

@@ -15,7 +15,10 @@ import (
 
 func TestImportImage(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodPost, agent.PatternImageList), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(route(http.MethodPost, agent.PatternLeaseImageList), func(w http.ResponseWriter, r *http.Request) {
+		if l := r.PathValue(agent.ParamLease); l != "l1" {
+			t.Errorf("lease = %q, want %q", l, "l1")
+		}
 		if data := readData(t, r, agent.MediaTypeImageArchive); data != "archive" {
 			t.Errorf("body = %q, want %q", data, "archive")
 		}
@@ -24,7 +27,7 @@ func TestImportImage(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	id, err := c.ImportImage(context.Background(), strings.NewReader("archive"))
+	id, err := c.ImportImage(context.Background(), "l1", strings.NewReader("archive"))
 	if err != nil {
 		t.Fatalf("ImportImage() = %v, want nil", err)
 	}
@@ -35,12 +38,12 @@ func TestImportImage(t *testing.T) {
 
 func TestImportImageStatusOK(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodPost, agent.PatternImageList), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(route(http.MethodPost, agent.PatternLeaseImageList), func(w http.ResponseWriter, r *http.Request) {
 		writeBody(t, w, http.StatusOK, agent.MediaTypeImage, agent.Image{ID: "sha256:1"})
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.ImportImage(context.Background(), strings.NewReader("archive")); !errors.Is(err, ErrCruxd) {
+	if _, err := c.ImportImage(context.Background(), "l1", strings.NewReader("archive")); !errors.Is(err, ErrCruxd) {
 		t.Errorf("ImportImage() = %v, want %v", err, ErrCruxd)
 	}
 }
@@ -127,20 +130,5 @@ func TestReadImageConfig(t *testing.T) {
 	}
 	if cfg.User != "image" {
 		t.Errorf("User = %q, want %q", cfg.User, "image")
-	}
-}
-
-func TestRemoveImage(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodDelete, agent.PatternImage), func(w http.ResponseWriter, r *http.Request) {
-		if id := r.PathValue(agent.ParamImage); id != "sha256:1" {
-			t.Errorf("image = %q, want %q", id, "sha256:1")
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	c := serveClient(t, mux)
-
-	if err := c.RemoveImage(context.Background(), "sha256:1"); err != nil {
-		t.Errorf("RemoveImage() = %v, want nil", err)
 	}
 }

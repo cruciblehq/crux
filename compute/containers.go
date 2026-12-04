@@ -10,11 +10,11 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Creates a container from the image.
-func (c *client) CreateContainer(ctx context.Context, image agent.ImageID, opts agent.ExecOptions) (agent.ContainerID, error) {
+// Creates a container from the image, held by the lease.
+func (c *client) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (agent.ContainerID, error) {
 	var ctr agent.Container
 	info := agent.ContainerInfo{Image: image, Options: opts}
-	if err := c.call(ctx, http.MethodPost, agent.ContainerListPath(), agent.MediaTypeContainerInfo, info, http.StatusCreated, agent.MediaTypeContainer, &ctr); err != nil {
+	if err := c.call(ctx, http.MethodPost, agent.LeaseContainerListPath(lease), agent.MediaTypeContainerInfo, info, http.StatusCreated, agent.MediaTypeContainer, &ctr); err != nil {
 		return "", err
 	}
 	return ctr.ID, nil

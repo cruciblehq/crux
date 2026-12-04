@@ -133,8 +133,8 @@ func generateLimaConfig(imagePath string, enrollment []byte) (string, error) {
 			Cause(err).
 			Err()
 	}
-	defer f.Close()
 	if err := f.Chmod(file.OwnerFileMode); err != nil {
+		f.Close()
 		return "", crex.SystemError(description, "failed to restrict access to the configuration file").
 			Recoveryf("Make sure you own %s, then try again.", configPath).
 			Cause(err).
@@ -142,8 +142,15 @@ func generateLimaConfig(imagePath string, enrollment []byte) (string, error) {
 	}
 
 	if err := limaConfigTemplate.Execute(f, data); err != nil {
+		f.Close()
 		return "", crex.SystemError(description, "failed to render the configuration file").
 			Recovery("If the problem persists, report it to the Crucible team.").
+			Cause(err).
+			Err()
+	}
+	if err := f.Close(); err != nil {
+		return "", crex.SystemError(description, "failed to write the configuration file").
+			Recoveryf("Make sure there is free space for %s, then try again.", configPath).
 			Cause(err).
 			Err()
 	}

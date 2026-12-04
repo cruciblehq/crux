@@ -3,6 +3,7 @@ package recipe
 import (
 	"context"
 	"io"
+	"log/slog"
 
 	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/spec/manifest"
@@ -41,26 +42,31 @@ func NewBuilder(src registry.Source, workdir string, a agent.Agent) *Builder {
 // Each stage resolves its base image and executes its steps in order. The
 // image produced by the last stage is the output. When set, entrypoint
 // becomes the image entrypoint. The recipe must be valid, so it has at least
-// one stage.
+// one stage. Every image and container of the build belongs to one lease,
+// which is removed when the build ends.
 func (b *Builder) Build(ctx context.Context, recipe *manifest.Recipe, entrypoint []string, w io.Writer) error {
 	if err := recipe.Validate(); err != nil {
 		return err
 	}
 
-	stageImages := make(map[string]agent.ImageID)
-	var current agent.ContainerID
+	lease, err := b.agent.CreateLease(ctx)
+	if err != nil {
+		return crex.Wrap(ErrBuild, err)
+	}
 	defer func() {
-		if current != "" {
-			b.agent.RemoveContainer(ctx, current)
+		if err := b.agent.RemoveLease(context.WithoutCancel(ctx), lease); err != nil {
+			slog.Warn("the images and containers of the build were not removed, so cruxd removes them once they go unused", "error", err.Error())
 		}
 	}()
 
+	stageImages := make(map[string]agent.ImageID)
+	var current agent.ContainerID
 	for i := range recipe.Stages {
 		if current != "" {
 			b.agent.RemoveContainer(ctx, current)
 			current = ""
 		}
-		id, err := b.runStage(ctx, i+1, &recipe.Stages[i], stageImages)
+		id, err := b.runStage(ctx, lease, i+1, &recipe.Stages[i], stageImages)
 		if err != nil {
 			return err
 		}

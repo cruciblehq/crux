@@ -72,7 +72,7 @@ func serveClient(t *testing.T, mux *http.ServeMux) *client {
 func serveError(t *testing.T, code agent.ErrorCode) *client {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodDelete, agent.PatternImage), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
 		writeError(t, w, code, "failure")
 	})
 	return serveClient(t, mux)
@@ -137,7 +137,7 @@ func TestCloseLaterCallsFail(t *testing.T) {
 	if err := c.Health(context.Background()); !errors.Is(err, agent.ErrClosed) {
 		t.Errorf("Health() = %v, want %v", err, agent.ErrClosed)
 	}
-	if _, err := c.CreateContainer(context.Background(), "sha256:1", agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrClosed)
 	}
 }
@@ -175,22 +175,25 @@ func TestHealthUnavailable(t *testing.T) {
 		t.Errorf("Health() = %v, want an unavailable agent error", err)
 	}
 	var cerr *crex.Error
-	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassSystem || cerr.Reason() != "containerd is not serving" {
-		t.Errorf("Health() = %v, want a system error with the message of cruxd", err)
+	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassSystem || cerr.Reason() != "a service cruxd depends on is unavailable" {
+		t.Errorf("Health() = %v, want a system error saying a service is unavailable", err)
+	}
+	if msg, _ := cerr.Detail("message"); msg != "containerd is not serving" {
+		t.Errorf("message detail = %v, want %q", msg, "containerd is not serving")
 	}
 }
 
 func TestRefusedRequestIsUserError(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodDelete, agent.PatternImage), func(w http.ResponseWriter, r *http.Request) {
-		writeError(t, w, agent.ErrorCodeImageNotFound, "image not found")
+	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
+		writeError(t, w, agent.ErrorCodeContainerNotFound, "container not found")
 	})
 	c := serveClient(t, mux)
 
-	err := c.RemoveImage(context.Background(), "sha256:1")
+	err := c.RemoveContainer(context.Background(), "c1")
 	var cerr *crex.Error
-	if !errors.Is(err, agent.ErrImageNotFound) || !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser {
-		t.Errorf("RemoveImage() = %v, want a user error matching ErrImageNotFound", err)
+	if !errors.Is(err, agent.ErrContainerNotFound) || !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser || cerr.Reason() != "the container does not exist on the instance" {
+		t.Errorf("RemoveContainer() = %v, want a user error matching ErrContainerNotFound", err)
 	}
 }
 
@@ -199,6 +202,7 @@ func TestErrorCodeSentinels(t *testing.T) {
 		code     agent.ErrorCode
 		sentinel error
 	}{
+		{agent.ErrorCodeLeaseNotFound, agent.ErrLeaseNotFound},
 		{agent.ErrorCodeImageNotFound, agent.ErrImageNotFound},
 		{agent.ErrorCodePathNotFound, agent.ErrPathNotFound},
 		{agent.ErrorCodeContainerNotFound, agent.ErrContainerNotFound},
@@ -216,16 +220,16 @@ func TestErrorCodeSentinels(t *testing.T) {
 		t.Run(string(tt.code), func(t *testing.T) {
 			c := serveError(t, tt.code)
 
-			err := c.RemoveImage(context.Background(), "sha256:1")
+			err := c.RemoveContainer(context.Background(), "c1")
 			if !errors.Is(err, tt.sentinel) {
-				t.Errorf("RemoveImage() = %v, want %v", err, tt.sentinel)
+				t.Errorf("RemoveContainer() = %v, want %v", err, tt.sentinel)
 			}
 			if !errors.Is(err, ErrCruxd) {
-				t.Errorf("RemoveImage() = %v, want %v", err, ErrCruxd)
+				t.Errorf("RemoveContainer() = %v, want %v", err, ErrCruxd)
 			}
 			var e *agent.Error
 			if !errors.As(err, &e) || e.Code != tt.code {
-				t.Errorf("RemoveImage() = %v, want an agent error with code %q", err, tt.code)
+				t.Errorf("RemoveContainer() = %v, want an agent error with code %q", err, tt.code)
 			}
 		})
 	}
@@ -234,47 +238,47 @@ func TestErrorCodeSentinels(t *testing.T) {
 func TestErrorCodeWithoutSentinel(t *testing.T) {
 	c := serveError(t, agent.ErrorCodeInternalError)
 
-	err := c.RemoveImage(context.Background(), "sha256:1")
+	err := c.RemoveContainer(context.Background(), "c1")
 	var e *agent.Error
 	if !errors.Is(err, ErrCruxd) || !errors.As(err, &e) || e.Code != agent.ErrorCodeInternalError {
-		t.Errorf("RemoveImage() = %v, want an internal_error agent error", err)
+		t.Errorf("RemoveContainer() = %v, want an internal_error agent error", err)
 	}
 }
 
 func TestErrorAtStatusOK(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodDelete, agent.PatternImage), func(w http.ResponseWriter, r *http.Request) {
-		writeBody(t, w, http.StatusOK, agent.MediaTypeError, agent.Error{Code: agent.ErrorCodeImageNotFound, Message: "image not found"})
+	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
+		writeBody(t, w, http.StatusOK, agent.MediaTypeError, agent.Error{Code: agent.ErrorCodeContainerNotFound, Message: "container not found"})
 	})
 	c := serveClient(t, mux)
 
-	if err := c.RemoveImage(context.Background(), "sha256:1"); !errors.Is(err, agent.ErrImageNotFound) {
-		t.Errorf("RemoveImage() = %v, want %v", err, agent.ErrImageNotFound)
+	if err := c.RemoveContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerNotFound) {
+		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerNotFound)
 	}
 }
 
 func TestUnexpectedStatus(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodDelete, agent.PatternImage), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "disk full", http.StatusInternalServerError)
 	})
 	c := serveClient(t, mux)
 
-	err := c.RemoveImage(context.Background(), "sha256:1")
+	err := c.RemoveContainer(context.Background(), "c1")
 	var e *agent.Error
 	if !errors.Is(err, ErrCruxd) || errors.As(err, &e) {
-		t.Errorf("RemoveImage() = %v, want a transport error", err)
+		t.Errorf("RemoveContainer() = %v, want a transport error", err)
 	}
 }
 
 func TestUnexpectedContentType(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerList), func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(route(http.MethodPost, agent.PatternLeaseContainerList), func(w http.ResponseWriter, r *http.Request) {
 		writeBody(t, w, http.StatusCreated, agent.MediaTypeImage, agent.Image{ID: "sha256:1"})
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.CreateContainer(context.Background(), "sha256:1", agent.ExecOptions{}); !errors.Is(err, ErrCruxd) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ExecOptions{}); !errors.Is(err, ErrCruxd) {
 		t.Errorf("CreateContainer() = %v, want %v", err, ErrCruxd)
 	}
 }

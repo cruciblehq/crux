@@ -21,23 +21,32 @@ var _ agent.Agent = (*client)(nil)
 
 const descCruxdRequest = "cruxd request failed"
 
-// Sentinels of spec/agent that each error code in an [agent.Error] maps to.
+// What each error code in an [agent.Error] means to crux.
 //
-// Codes without a sentinel are only tagged with [ErrCruxd].
-var errorCodeSentinels = map[agent.ErrorCode]error{
-	agent.ErrorCodeImageNotFound:       agent.ErrImageNotFound,
-	agent.ErrorCodePathNotFound:        agent.ErrPathNotFound,
-	agent.ErrorCodeContainerNotFound:   agent.ErrContainerNotFound,
-	agent.ErrorCodeContainerStarted:    agent.ErrContainerStarted,
-	agent.ErrorCodeContainerNotStarted: agent.ErrContainerNotStarted,
-	agent.ErrorCodeBlueprintNotFound:   agent.ErrBlueprintNotFound,
-	agent.ErrorCodeBlueprintExists:     agent.ErrBlueprintExists,
-	agent.ErrorCodeBlueprintStarted:    agent.ErrBlueprintStarted,
-	agent.ErrorCodeBlueprintNotStarted: agent.ErrBlueprintNotStarted,
-	agent.ErrorCodeLocalResource:       agent.ErrUnsupportedLocalResource,
-	agent.ErrorCodeDigestMismatch:      agent.ErrInvalidDigest,
-	agent.ErrorCodeAgentNotEnrolled:    ErrInstanceNotEnrolled,
+// Codes not listed are failures of cruxd, with [reasonCruxdFailed] as reason.
+var errorCodes = map[agent.ErrorCode]struct {
+	sentinel error  // Sentinel the error is tagged with, or nil.
+	reason   string // Why the request failed, shown to the user.
+}{
+	agent.ErrorCodeBadRequest:          {nil, "cruxd could not accept the request"},
+	agent.ErrorCodeLeaseNotFound:       {agent.ErrLeaseNotFound, "the lease does not exist on the instance"},
+	agent.ErrorCodeImageNotFound:       {agent.ErrImageNotFound, "the image does not exist on the instance"},
+	agent.ErrorCodePathNotFound:        {agent.ErrPathNotFound, "the path does not exist in the image"},
+	agent.ErrorCodeContainerNotFound:   {agent.ErrContainerNotFound, "the container does not exist on the instance"},
+	agent.ErrorCodeContainerStarted:    {agent.ErrContainerStarted, "the container is already started"},
+	agent.ErrorCodeContainerNotStarted: {agent.ErrContainerNotStarted, "the container is not started"},
+	agent.ErrorCodeBlueprintNotFound:   {agent.ErrBlueprintNotFound, "the blueprint does not exist on the instance"},
+	agent.ErrorCodeBlueprintExists:     {agent.ErrBlueprintExists, "the blueprint already exists on the instance"},
+	agent.ErrorCodeBlueprintStarted:    {agent.ErrBlueprintStarted, "the blueprint is already started"},
+	agent.ErrorCodeBlueprintNotStarted: {agent.ErrBlueprintNotStarted, "the blueprint is not started"},
+	agent.ErrorCodeLocalResource:       {agent.ErrUnsupportedLocalResource, "the instance does not accept local resources"},
+	agent.ErrorCodeDigestMismatch:      {agent.ErrInvalidDigest, "a package does not have the digest its reference names"},
+	agent.ErrorCodeAgentNotEnrolled:    {ErrInstanceNotEnrolled, "the instance is not enrolled"},
+	agent.ErrorCodeAgentEnrolled:       {nil, "the instance is already enrolled"},
+	agent.ErrorCodeUnavailable:         {nil, "a service cruxd depends on is unavailable"},
 }
+
+const reasonCruxdFailed = "cruxd failed to complete the request"
 
 // Client for cruxd, the agent on an instance, over HTTPS.
 //
@@ -146,7 +155,7 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, crex.SystemErrorf("cannot reach cruxd", "%v", err).
+		return nil, crex.SystemErrorf("cannot reach cruxd", "cruxd at %s did not answer", c.base).
 			Recovery("Check that the instance is running, then try again.").
 			Cause(crex.Wrap(ErrCruxd, err)).
 			Err()
@@ -190,19 +199,26 @@ func checkResponse(resp *http.Response, status int, contentType string) error {
 // chain, tagged with the sentinel of its code when it has one, so callers can
 // match it with errors.Is.
 //
-// A code with a 4xx status means cruxd refused the request, which is a user
-// error. Any other code is a failure of cruxd or the instance, a system error.
-// The message of e is the reason in both.
+// The reason comes from the code ([errorCodes]), and the message of e is kept
+// as a detail. A code with a 4xx status means cruxd refused the request, which
+// is a user error. Any other code is a failure of cruxd or the instance, a
+// system error.
 func operationError(e *agent.Error) error {
 	err := crex.Wrap(ErrCruxd, e)
-	if sentinel, ok := errorCodeSentinels[e.Code]; ok {
-		err = crex.Tag(err, sentinel)
+	code, known := errorCodes[e.Code]
+	if code.sentinel != nil {
+		err = crex.Tag(err, code.sentinel)
 	}
-	if status := e.Code.HTTPStatus(); status >= 400 && status < 500 {
-		return crex.UserError(descCruxdRequest, e.Message).Cause(err).Err()
+	if status := e.Code.HTTPStatus(); known && status >= 400 && status < 500 {
+		return crex.UserError(descCruxdRequest, code.reason).Detail("message", e.Message).Cause(err).Err()
 	}
-	return crex.SystemError(descCruxdRequest, e.Message).
+	reason := reasonCruxdFailed
+	if known {
+		reason = code.reason
+	}
+	return crex.SystemError(descCruxdRequest, reason).
 		Recovery("Check the state of the instance, then try again.").
+		Detail("message", e.Message).
 		Cause(err).
 		Err()
 }

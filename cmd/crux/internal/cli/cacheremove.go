@@ -53,8 +53,9 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 func removeReference(c *cache.Cache, resType manifest.ResourceType, refStr string) error {
 	ref, err := reference.Parse(refStr, string(resType))
 	if err != nil {
-		return crex.UserError("invalid reference", err.Error()).
+		return crex.UserErrorf("invalid reference", "%q is not a valid reference", refStr).
 			Recovery("Use the format 'namespace/resource version'.").
+			Cause(err).
 			Err()
 	}
 	entries, err := registry.Cached(c, ref)

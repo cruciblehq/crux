@@ -34,7 +34,6 @@ const ociSchemaVersion = 2
 // manifest.
 func WriteScratchTar(w io.Writer, arch string) error {
 	tw := tar.NewWriter(w)
-	defer tw.Close()
 
 	layout, err := json.Marshal(ocispecv1.ImageLayout{Version: ocispecv1.ImageLayoutVersion})
 	if err != nil {
@@ -54,7 +53,10 @@ func WriteScratchTar(w io.Writer, arch string) error {
 		return err
 	}
 
-	return writeScratchIndex(tw, mfstDigest, mfstSize)
+	if err := writeScratchIndex(tw, mfstDigest, mfstSize); err != nil {
+		return err
+	}
+	return tw.Close()
 }
 
 // Writes the scratch image config blob for linux/arch and returns its digest

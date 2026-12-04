@@ -27,17 +27,17 @@ type stageState struct {
 	env     map[string]string // Accumulated environment overrides for subsequent steps.
 }
 
-// Runs a single stage.
+// Runs a single stage in the lease.
 //
 // Imports the base image and executes each step in order. stageImages is
 // updated with the final committed image ref under the stage name when the
 // stage has a name, making it available as a copy source for later stages.
 // The caller is responsible for removing the returned container.
-func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.ContainerID, error) {
+func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.ContainerID, error) {
 	// Build steps need network access (e.g. to fetch packages). Until manifests
 	// can declare a network policy for each resource, the build uses the
 	// instance's network instead of the restrictive default.
-	ctr, err := b.importBase(ctx, stage, agent.ExecOptions{HostNetwork: true})
+	ctr, err := b.importBase(ctx, lease, stage, agent.ExecOptions{HostNetwork: true})
 	if err != nil {
 		return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 	}
@@ -70,15 +70,15 @@ func (b *Builder) runStage(ctx context.Context, num int, stage *manifest.Stage, 
 	return ctr, nil
 }
 
-// Resolves and imports the base image for a stage, and creates a container
-// from it.
+// Resolves and imports the base image for a stage into the lease, and creates
+// a container from it in the lease.
 //
 // When stage.From is empty the stage starts from scratch and a minimal empty
 // OCI image is imported. When From is set, the referenced runtime is pulled
 // and its image archive ([manifest.ImageFile]) is imported through the agent.
-func (b *Builder) importBase(ctx context.Context, stage *manifest.Stage, opts agent.ExecOptions) (agent.ContainerID, error) {
+func (b *Builder) importBase(ctx context.Context, lease agent.LeaseID, stage *manifest.Stage, opts agent.ExecOptions) (agent.ContainerID, error) {
 	if stage.From == "" {
-		return b.importScratch(ctx, opts)
+		return b.importScratch(ctx, lease, opts)
 	}
 
 	ref, err := b.src.Parse(string(manifest.TypeRuntime), stage.From)
@@ -97,25 +97,25 @@ func (b *Builder) importBase(ctx context.Context, stage *manifest.Stage, opts ag
 	}
 	defer f.Close()
 
-	img, err := b.agent.ImportImage(ctx, f)
+	img, err := b.agent.ImportImage(ctx, lease, f)
 	if err != nil {
 		return "", err
 	}
-	return b.agent.CreateContainer(ctx, img, opts)
+	return b.agent.CreateContainer(ctx, lease, img, opts)
 }
 
-// Creates and imports a minimal empty (scratch) OCI image.
+// Creates and imports a minimal empty (scratch) OCI image into the lease.
 //
 // The image has no layers and an empty configuration. It is imported through
-// the agent and a container is created from it.
-func (b *Builder) importScratch(ctx context.Context, opts agent.ExecOptions) (agent.ContainerID, error) {
+// the agent and a container is created from it in the lease.
+func (b *Builder) importScratch(ctx context.Context, lease agent.LeaseID, opts agent.ExecOptions) (agent.ContainerID, error) {
 	pr, pw := io.Pipe()
 	go func() {
 		pw.CloseWithError(oci.WriteScratchTar(pw, runtime.GOARCH))
 	}()
-	img, err := b.agent.ImportImage(ctx, pr)
+	img, err := b.agent.ImportImage(ctx, lease, pr)
 	if err != nil {
 		return "", err
 	}
-	return b.agent.CreateContainer(ctx, img, opts)
+	return b.agent.CreateContainer(ctx, lease, img, opts)
 }
