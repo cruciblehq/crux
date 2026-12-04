@@ -131,9 +131,10 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *mani
 // Executes a Copy step by applying a tar archive to the container.
 //
 // For local copies the source path is resolved relative to the manifest
-// directory. For cross-stage copies (src of the form "stageName:/path") the
-// source is extracted from the named stage's committed image. The destination
-// defaults to the current workdir when set, otherwise to the image root.
+// directory. For cross-stage copies (src of the form "stageName:/path")
+// the source is extracted from the named stage's committed image. A destination
+// of "." places the copy in the current workdir, or the image root when no
+// workdir is set, under the name of the source.
 func (b *Builder) copyStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
 	src, dest, ok := strings.Cut(step.Copy, " ")
 	if !ok {
@@ -144,15 +145,19 @@ func (b *Builder) copyStep(ctx context.Context, ctr agent.ContainerID, step *man
 	if step.Workdir != "" {
 		workdir = step.Workdir
 	}
+	stageName, srcPath, crossStage := strings.Cut(src, ":")
+	if !crossStage {
+		srcPath = filepath.ToSlash(src)
+	}
 	if dest == "." || dest == "" {
-		if workdir != "" {
-			dest = workdir
-		} else {
-			dest = "/"
+		dir := workdir
+		if dir == "" {
+			dir = "/"
 		}
+		dest = path.Join(dir, path.Base(srcPath))
 	}
 
-	if stageName, srcPath, found := strings.Cut(src, ":"); found {
+	if crossStage {
 		return b.crossStageCopy(ctx, ctr, stageName, srcPath, dest, stageImages)
 	}
 
@@ -221,7 +226,7 @@ func writeUnpackTar(w io.Writer, r io.Reader, dest string) error {
 	}
 	defer dr.Close()
 
-	return archive.Rebase(w, dr, "", dest)
+	return archive.Rebase(w, dr, "/", dest)
 }
 
 // Copies srcPath from the named prior stage into ctr at destPath.
