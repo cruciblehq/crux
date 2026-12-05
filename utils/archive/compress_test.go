@@ -59,13 +59,13 @@ func zstdBytes(t *testing.T, data []byte) *bytes.Reader {
 }
 
 func TestCompressUnsupportedFormat(t *testing.T) {
-	if _, err := Compress(io.Discard, Format(99)); !errors.Is(err, ErrUnsupportedFormat) {
+	if _, err := Compress(io.Discard, Format("rar")); !errors.Is(err, ErrUnsupportedFormat) {
 		t.Fatalf("Compress() = %v, want %v", err, ErrUnsupportedFormat)
 	}
 }
 
 func TestDecompressUnsupportedFormat(t *testing.T) {
-	if _, err := Decompress(bytes.NewReader(nil), Format(99)); !errors.Is(err, ErrUnsupportedFormat) {
+	if _, err := Decompress(bytes.NewReader(nil), Format("rar")); !errors.Is(err, ErrUnsupportedFormat) {
 		t.Fatalf("Decompress() = %v, want %v", err, ErrUnsupportedFormat)
 	}
 }

@@ -111,7 +111,7 @@ func TestPrettyFormatter_Write_WithAttributes_NonVerbose(t *testing.T) {
 	}
 
 	got := buf.String()
-	if strings.Contains(got, "key=value") {
+	if strings.Contains(got, "key") {
 		t.Errorf("non-verbose output contains attribute: %q", got)
 	}
 }
@@ -131,8 +131,8 @@ func TestPrettyFormatter_Write_WithAttributes_Verbose(t *testing.T) {
 	}
 
 	got := buf.String()
-	if !strings.Contains(got, "key=value") {
-		t.Errorf("verbose output missing attribute: %q", got)
+	if value, _ := fieldOf(got, "key"); value != "value" {
+		t.Errorf("verbose output = %q, want the attribute as a field", got)
 	}
 }
 
@@ -140,7 +140,11 @@ func TestPrettyFormatter_Write_CrexError(t *testing.T) {
 	f := NewPrettyFormatter(false)
 	var buf bytes.Buffer
 
-	crexErr := UserError("operation failed", "invalid input").Err().(*Error)
+	crexErr := Fail(nil).
+		Description("operation failed").
+		Reason("invalid input").
+		Blame(BlameUser).
+		Err().(*Error)
 	record := slog.NewRecord(time.Now(), slog.LevelError, "task failed", 0)
 	record.AddAttrs(slog.Any("error", crexErr))
 	rctx := &RecordContext{Record: record}
@@ -163,7 +167,10 @@ func TestPrettyFormatter_Write_CrexError_WithRecovery(t *testing.T) {
 	f := NewPrettyFormatter(false)
 	var buf bytes.Buffer
 
-	crexErr := UserError("operation failed", "invalid type").
+	crexErr := Fail(nil).
+		Description("operation failed").
+		Reason("invalid type").
+		Blame(BlameUser).
 		Recovery("Use widget or service").
 		Err().(*Error)
 
@@ -187,17 +194,41 @@ func TestPrettyFormatter_Write_CrexError_WithRecovery(t *testing.T) {
 
 func writeError(t *testing.T, f *PrettyFormatter, err error) string {
 	t.Helper()
-	var buf bytes.Buffer
 	record := slog.NewRecord(time.Now(), slog.LevelError, "task failed", 0)
 	record.AddAttrs(slog.Any("error", err))
+	return writeRecord(t, f, record)
+}
+
+func writeRecord(t *testing.T, f *PrettyFormatter, record slog.Record) string {
+	t.Helper()
+	var buf bytes.Buffer
 	if err := f.Write(&buf, &RecordContext{Record: record}); err != nil {
 		t.Fatalf("Write() error = %v", err)
 	}
 	return buf.String()
 }
 
+func fieldOf(out, key string) (string, bool) {
+	for _, line := range strings.Split(out, "\n") {
+		if value, ok := strings.CutPrefix(line, fmt.Sprintf("%s%s:", fieldIndent, key)); ok {
+			return strings.TrimSpace(value), true
+		}
+	}
+	return "", false
+}
+
+func verbose() *PrettyFormatter {
+	f := NewPrettyFormatter(false)
+	f.Verbose = true
+	return f
+}
+
 func TestPrettyFormatter_Write_SystemErrorShowsCause(t *testing.T) {
-	err := SystemError("cannot save", "the disk could not be written").Cause(io.ErrShortWrite).Err()
+	err := From(io.ErrShortWrite).
+		Description("cannot save").
+		Reason("the disk could not be written").
+		Blame(BlameSystem).
+		Err()
 
 	got := writeError(t, NewPrettyFormatter(false), err)
 
@@ -207,7 +238,11 @@ func TestPrettyFormatter_Write_SystemErrorShowsCause(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_UserErrorHidesCause(t *testing.T) {
-	err := UserError("cannot save", "the name is invalid").Cause(io.ErrShortWrite).Err()
+	err := From(io.ErrShortWrite).
+		Description("cannot save").
+		Reason("the name is invalid").
+		Blame(BlameUser).
+		Err()
 
 	got := writeError(t, NewPrettyFormatter(false), err)
 
@@ -216,12 +251,28 @@ func TestPrettyFormatter_Write_UserErrorHidesCause(t *testing.T) {
 	}
 }
 
+func TestPrettyFormatter_Write_UnknownBlameShowsCause(t *testing.T) {
+	err := From(io.ErrShortWrite).
+		Description("cannot save").
+		Reason("the disk could not be written").
+		Err()
+
+	got := writeError(t, NewPrettyFormatter(false), err)
+
+	if !strings.Contains(got, "\n  cause: short write") {
+		t.Errorf("output = %q, want the cause on its own line", got)
+	}
+}
+
 func TestPrettyFormatter_Write_CrexError_Verbose(t *testing.T) {
 	f := NewPrettyFormatter(false)
 	f.Verbose = true
 	var buf bytes.Buffer
 
-	crexErr := SystemError("network error", "connection timeout").
+	crexErr := Fail(nil).
+		Description("network error").
+		Reason("connection timeout").
+		Blame(BlameSystem).
 		Detail("host", "example.com").
 		Err().(*Error)
 
@@ -235,11 +286,92 @@ func TestPrettyFormatter_Write_CrexError_Verbose(t *testing.T) {
 	}
 
 	got := buf.String()
-	if !strings.Contains(got, "class=system") {
-		t.Errorf("verbose output missing class: %q", got)
+	if value, _ := fieldOf(got, attrBlame); value != "system" {
+		t.Errorf("verbose output = %q, want the blame as a field", got)
 	}
-	if !strings.Contains(got, "host=example.com") {
-		t.Errorf("verbose output missing details: %q", got)
+	if value, _ := fieldOf(got, "host"); value != "example.com" {
+		t.Errorf("verbose output = %q, want the detail as a field", got)
+	}
+}
+
+func TestPrettyFormatter_Write_VerboseAlignsValues(t *testing.T) {
+	record := slog.NewRecord(time.Now(), slog.LevelInfo, "request served", 0)
+	record.AddAttrs(slog.String("host", "localhost"), slog.String("request_id", "7f3a"))
+
+	got := writeRecord(t, verbose(), record)
+
+	want := "[info]: request served\n  host:       localhost\n  request_id: 7f3a\n"
+	if got != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+func TestPrettyFormatter_Write_VerboseFlattensGroups(t *testing.T) {
+	record := slog.NewRecord(time.Now(), slog.LevelInfo, "request served", 0)
+	record.AddAttrs(slog.Group("request", slog.String("method", "GET")))
+
+	got := writeRecord(t, verbose(), record)
+
+	if value, _ := fieldOf(got, "request.method"); value != "GET" {
+		t.Errorf("output = %q, want the group member under a dotted key", got)
+	}
+}
+
+func TestPrettyFormatter_Write_VerboseErrorFieldsInOrder(t *testing.T) {
+	err := From(io.ErrShortWrite).
+		Description("cannot save").
+		Reason("the disk could not be written").
+		Blame(BlameSystem).
+		Transient().
+		Detail("path", "/etc/app.yaml").
+		Err()
+
+	got := writeError(t, verbose(), err)
+
+	last := -1
+	for _, key := range []string{attrDescription, attrCause, "path", attrBlame, attrTransient, attrOrigin} {
+		at := strings.Index(got, fmt.Sprintf("\n%s%s:", fieldIndent, key))
+		if at <= last {
+			t.Fatalf("output = %q, want field %s after the one before it", got, key)
+		}
+		last = at
+	}
+}
+
+func TestPrettyFormatter_Write_VerboseLeavesOutDescriptionOfMessage(t *testing.T) {
+	err := Fail(nil).
+		Description("task failed").
+		Reason("the disk is full").
+		Err()
+
+	got := writeError(t, verbose(), err)
+
+	if _, ok := fieldOf(got, attrDescription); ok {
+		t.Errorf("output = %q, want no description, since the message says it", got)
+	}
+}
+
+func TestPrettyFormatter_Write_LongValueKeepsAlignment(t *testing.T) {
+	record := slog.NewRecord(time.Now(), slog.LevelInfo, "build done", 0)
+	record.AddAttrs(slog.String("note", "first\nsecond"))
+
+	got := writeRecord(t, verbose(), record)
+
+	if !strings.Contains(got, "\n  note: first\n        second\n") {
+		t.Errorf("output = %q, want the second line under the first", got)
+	}
+}
+
+func TestPrettyFormatter_Write_ColorFadesKeys(t *testing.T) {
+	f := NewPrettyFormatter(true)
+	f.Verbose = true
+	record := slog.NewRecord(time.Now(), slog.LevelInfo, "server started", 0)
+	record.AddAttrs(slog.String("host", "localhost"))
+
+	got := writeRecord(t, f, record)
+
+	if !strings.Contains(got, fmt.Sprintf("%shost:%s", colorFaint, colorReset)) {
+		t.Errorf("output = %q, want the key faded", got)
 	}
 }
 
@@ -269,14 +401,6 @@ func TestFormatValue(t *testing.T) {
 			value: slog.TimeValue(time.Date(2024, 1, 1, 15, 4, 5, 0, time.UTC)),
 			want:  "15:04:05",
 		},
-		{
-			name: "group",
-			value: slog.GroupValue(
-				slog.String("a", "1"),
-				slog.String("b", "2"),
-			),
-			want: "{a=1 b=2}",
-		},
 	}
 
 	for _, tt := range tests {
@@ -291,7 +415,11 @@ func TestFormatValue(t *testing.T) {
 
 func TestAsCrexError(t *testing.T) {
 	t.Run("valid crex error", func(t *testing.T) {
-		crexErr := UserError("test", "reason").Err()
+		crexErr := Fail(nil).
+			Description("test").
+			Reason("reason").
+			Blame(BlameUser).
+			Err()
 		val := crexErr.(*Error).LogValue()
 
 		errMap, ok := asCrexError(val)
@@ -302,8 +430,8 @@ func TestAsCrexError(t *testing.T) {
 			t.Fatal("asCrexError() returned nil map")
 		}
 
-		if _, hasClass := errMap["class"]; !hasClass {
-			t.Error("error map missing 'class' key")
+		if _, hasBlame := errMap["blame"]; !hasBlame {
+			t.Error("error map missing 'blame' key")
 		}
 		if _, hasDesc := errMap["description"]; !hasDesc {
 			t.Error("error map missing 'description' key")

@@ -78,8 +78,6 @@ func encodeValue(v any, f Format) ([]byte, error) {
 	case YAML:
 		return yaml.Marshal(v)
 	default:
-		return nil, crex.ProgrammingErrorf("cannot encode value", "unsupported codec format %s", f).
-			Cause(ErrUnsupportedFormat).
-			Err()
+		return nil, crex.Developerf(ErrUnsupportedFormat, "codec format %q is not one this package knows", crex.Safe(f))
 	}
 }

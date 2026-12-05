@@ -10,10 +10,9 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// System error returned by every file locking function.
-var errUnsupportedLocking = crex.SystemError("file locking is unavailable", "file locking is not supported on Windows").
-	Cause(errors.ErrUnsupported).
-	Err()
+// Error returned by every file locking function, since only the developers of
+// this package can add locking on Windows.
+var errUnsupportedLocking = crex.Developerf(errors.ErrUnsupported, "file locking is not supported on Windows")
 
 // Acquires an exclusive file lock on f.
 //

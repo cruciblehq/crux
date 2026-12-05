@@ -22,7 +22,11 @@ func NewLinear(initial, step, m time.Duration) (Linear, error) {
 	if initial < 0 || step < 0 || m < 0 {
 		return Linear{}, crex.Newf(ErrInvalidStrategy, "linear initial %s, step %s and max %s must not be negative", initial, step, m)
 	}
-	return Linear{initial: initial, step: step, max: m}, nil
+	return Linear{
+		initial: initial,
+		step:    step,
+		max:     m,
+	}, nil
 }
 
 // Returns the initial wait plus one step for each attempt after the first,

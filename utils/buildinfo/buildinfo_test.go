@@ -42,8 +42,12 @@ func TestStringMainStage(t *testing.T) {
 
 func TestWithRecorded(t *testing.T) {
 	bi := &debug.BuildInfo{
-		Main:     debug.Module{Version: "v1.4.0"},
-		Settings: []debug.BuildSetting{{Key: vcsRevision, Value: "0123456789abcdef0123"}},
+		Main: debug.Module{
+			Version: "v1.4.0",
+		},
+		Settings: []debug.BuildSetting{
+			{Key: vcsRevision, Value: "0123456789abcdef0123"},
+		},
 	}
 
 	i := Info{}.withRecorded(bi)
@@ -57,18 +61,29 @@ func TestWithRecorded(t *testing.T) {
 
 func TestWithRecordedKeepsLinkTimeValues(t *testing.T) {
 	bi := &debug.BuildInfo{
-		Main:     debug.Module{Version: "v1.4.0"},
-		Settings: []debug.BuildSetting{{Key: vcsRevision, Value: "0123456789abcdef"}},
+		Main: debug.Module{
+			Version: "v1.4.0",
+		},
+		Settings: []debug.BuildSetting{
+			{Key: vcsRevision, Value: "0123456789abcdef"},
+		},
 	}
 
-	i := Info{version: "2.0.0", commit: "abc"}.withRecorded(bi)
+	i := Info{
+		version: "2.0.0",
+		commit:  "abc",
+	}.withRecorded(bi)
 	if i.Version() != "2.0.0" || i.Commit() != "abc" {
 		t.Errorf("Version, Commit = %q, %q, want %q, %q", i.Version(), i.Commit(), "2.0.0", "abc")
 	}
 }
 
 func TestWithRecordedDevelVersion(t *testing.T) {
-	i := Info{}.withRecorded(&debug.BuildInfo{Main: debug.Module{Version: develVersion}})
+	i := Info{}.withRecorded(&debug.BuildInfo{
+		Main: debug.Module{
+			Version: develVersion,
+		},
+	})
 	if i.Version() != undefined || i.Commit() != undefined {
 		t.Errorf("Version, Commit = %q, %q, want %q", i.Version(), i.Commit(), undefined)
 	}

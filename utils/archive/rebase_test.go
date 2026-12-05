@@ -10,10 +10,38 @@ import (
 
 func TestRebaseDirectory(t *testing.T) {
 	data := tarBytes(t,
-		entry{&tar.Header{Name: "old/", Typeflag: tar.TypeDir, Mode: 0755}, ""},
-		entry{&tar.Header{Name: "old/a.txt", Mode: 0644, Typeflag: tar.TypeReg}, "a"},
-		entry{&tar.Header{Name: "older/b.txt", Mode: 0644, Typeflag: tar.TypeReg}, "b"},
-		entry{&tar.Header{Name: "old/link", Typeflag: tar.TypeLink, Linkname: "old/a.txt"}, ""},
+		entry{
+			&tar.Header{
+				Name:     "old/",
+				Typeflag: tar.TypeDir,
+				Mode:     0755,
+			},
+			"",
+		},
+		entry{
+			&tar.Header{
+				Name:     "old/a.txt",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+			},
+			"a",
+		},
+		entry{
+			&tar.Header{
+				Name:     "older/b.txt",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+			},
+			"b",
+		},
+		entry{
+			&tar.Header{
+				Name:     "old/link",
+				Typeflag: tar.TypeLink,
+				Linkname: "old/a.txt",
+			},
+			"",
+		},
 	)
 
 	var out bytes.Buffer
@@ -33,7 +61,14 @@ func TestRebaseDirectory(t *testing.T) {
 }
 
 func TestRebaseSingleFile(t *testing.T) {
-	data := tarBytes(t, entry{&tar.Header{Name: "build.img", Mode: 0644, Typeflag: tar.TypeReg}, "img"})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "build.img",
+			Mode:     0644,
+			Typeflag: tar.TypeReg,
+		},
+		"img",
+	})
 
 	var out bytes.Buffer
 	if err := Rebase(&out, bytes.NewReader(data), "build.img", "disk/root.img"); err != nil {
@@ -47,9 +82,31 @@ func TestRebaseSingleFile(t *testing.T) {
 
 func TestRebaseEverything(t *testing.T) {
 	data := tarBytes(t,
-		entry{&tar.Header{Name: "./", Typeflag: tar.TypeDir, Mode: 0755}, ""},
-		entry{&tar.Header{Name: "./bin/sh", Mode: 0755, Typeflag: tar.TypeReg, Uid: 7}, "sh"},
-		entry{&tar.Header{Name: "bin/ls", Typeflag: tar.TypeSymlink, Linkname: "sh"}, ""},
+		entry{
+			&tar.Header{
+				Name:     "./",
+				Typeflag: tar.TypeDir,
+				Mode:     0755,
+			},
+			"",
+		},
+		entry{
+			&tar.Header{
+				Name:     "./bin/sh",
+				Mode:     0755,
+				Typeflag: tar.TypeReg,
+				Uid:      7,
+			},
+			"sh",
+		},
+		entry{
+			&tar.Header{
+				Name:     "bin/ls",
+				Typeflag: tar.TypeSymlink,
+				Linkname: "sh",
+			},
+			"",
+		},
 	)
 
 	var out bytes.Buffer
@@ -71,8 +128,22 @@ func TestRebaseEverything(t *testing.T) {
 
 func TestRebaseRootKeepsNames(t *testing.T) {
 	data := tarBytes(t,
-		entry{&tar.Header{Name: "./etc/", Typeflag: tar.TypeDir, Mode: 0755}, ""},
-		entry{&tar.Header{Name: "./etc/hosts", Mode: 0644, Typeflag: tar.TypeReg}, "hosts"},
+		entry{
+			&tar.Header{
+				Name:     "./etc/",
+				Typeflag: tar.TypeDir,
+				Mode:     0755,
+			},
+			"",
+		},
+		entry{
+			&tar.Header{
+				Name:     "./etc/hosts",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+			},
+			"hosts",
+		},
 	)
 
 	var out bytes.Buffer

@@ -1,199 +1,178 @@
 package crex
 
 import (
-	"errors"
 	"fmt"
+	"io"
 	"log/slog"
-	"maps"
-	"sort"
-	"strings"
+	"path"
 )
 
-// Sentinel key used to identify crex errors in slog output.
+// Key that marks a logged value as a crex error, for the formatters.
 const crexErrorMarker = "!github.com/cruciblehq/utils-go/crex.Error"
 
-// Attribute keys of a logged crex error, shared by the error types and the
+// Attribute keys of a logged crex error, shared by the error and the
 // formatters.
 const (
-	attrClass       = "class"       // Error class.
+	attrBlame       = "blame"       // Who is at fault.
 	attrDescription = "description" // What failed.
 	attrReason      = "reason"      // Why it failed.
-	attrRecovery    = "recovery"    // How to recover.
-	attrCause       = "cause"       // Underlying error.
+	attrRecovery    = "recovery"    // What the reader can do.
+	attrCause       = "cause"       // Error from outside code that ends the chain, when crex gave the reason.
+	attrTransient   = "transient"   // Whether trying again may succeed.
+	attrDetails     = "details"     // Facts about the failure.
+	attrOrigin      = "origin"      // Where in the code the chain started.
 )
 
-// Represents an error with rich context.
+// Text of a failure that nothing describes.
+const unnamedFailure = "failure"
+
+// Error that wraps another error with what one function knows about a
+// failure.
 //
-// Crex errors are composed of a description (what failed), a reason (why it
-// failed), and an optional recovery. The recovery either suggests how the user
-// can recover from the error or tells how the system worked around it to keep
-// running.
-//
-// Errors also have a class (user, system, programming) that indicates the
-// nature of the error. User errors are caused by incorrect user input or
-// actions, and can typically be resolved by the user. System errors are caused
-// by external system failures (e.g., network issues, file system errors) and
-// may require user intervention or retries. Programming errors indicate flaws
-// in the code itself and should be reported to the developers. A program may
-// suggest that users report programming errors to its developers.
-//
-// Errors can carry additional details as key-value pairs,
-// and can wrap an underlying cause error.
+// A function that fails returns an Error. Each function above it that knows
+// more about the failure wraps the error it got in a new Error, with what it
+// knows. The wrapped error is kept as the cause, so nothing a function added
+// is lost, and the errors form a chain. Make them with [Fail] and [From], or
+// with the shorthands such as [Newf] and [Wrap]. Read the chain as one error
+// with [Description], [Reason], [Recovery], [BlameOf], and the other
+// accessors.
 type Error struct {
-	description string         // What failed.
-	reason      string         // Why it failed.
-	recovery    string         // Recovery suggestion or compromise, if any.
-	cause       error          // Underlying cause error, if any.
-	class       ErrorClass     // Classification of the error.
-	details     map[string]any // Additional key-value details about the error.
+	identities  []error   // Sentinels the error matches with errors.Is.
+	blame       Blame     // Who is at fault, as far as the function that made the error knew.
+	description message   // What failed, in the terms of the function that made the error.
+	reason      message   // Why the failure happened.
+	recovery    message   // What the reader can do.
+	position    []segment // Where in a structure the failure was found, outermost first.
+	details     []detail  // Facts about the failure.
+	transient   bool      // Whether trying again may succeed.
+	public      bool      // Whether a server may show the reason to its client.
+	secondary   []error   // Failures that happened while handling this one.
+	pcs         []uintptr // Where in the code the error was made: the whole stack when it starts the chain, one call otherwise.
+	cause       error     // Error it wraps, or nil.
 }
 
-// Returns the error description.
-func (r *Error) Description() string {
-	return r.description
+// Renders the error as "description: reason", with the position of the
+// failure after the reason ([Description], [Reason]).
+func (e *Error) Error() string {
+	description, reason := Description(e), Reason(e)
+	switch {
+	case description == "" && reason == "":
+		return unnamedFailure
+	case description == "":
+		return reason
+	case reason == "":
+		return description
+	}
+	return fmt.Sprintf("%s: %s", description, reason)
 }
 
-// Returns the error reason.
-func (r *Error) Reason() string {
-	return r.reason
-}
-
-// Returns the error recovery suggestion or compromise.
-func (r *Error) Recovery() string {
-	return r.recovery
-}
-
-// Returns the underlying cause error, if any.
-func (r *Error) Cause() error {
-	return r.cause
-}
-
-// Returns the error classification.
-func (r *Error) Class() ErrorClass {
-	return r.class
-}
-
-// Returns the error class carried by err, walking the chain to the outermost
-// [Error].
+// Exposes the identities and the cause of the error for errors.Is and
+// errors.As.
 //
-// The boolean is false when no layer of err carries a class, in which case the
-// returned class is [ErrorClassUnknown].
-func ClassOf(err error) (ErrorClass, bool) {
-	var e *Error
-	if errors.As(err, &e) {
-		return e.class, true
+// Secondary errors are left out, since they did not cause the failure.
+func (e *Error) Unwrap() []error {
+	out := make([]error, 0, len(e.identities)+1)
+	out = append(out, e.identities...)
+	if e.cause != nil {
+		out = append(out, e.cause)
 	}
-	return ErrorClassUnknown, false
+	return out
 }
 
-// Returns the value of a specific detail by key.
+// Implements fmt.Formatter.
 //
-// The boolean return value indicates whether the detail was found.
-func (r *Error) Detail(key string) (any, bool) {
-	if r.details == nil {
-		return nil, false
-	}
-	val, ok := r.details[key]
-	return val, ok
-}
-
-// Returns a copy of all error details as a map.
-func (r *Error) Details() map[string]any {
-	if r.details == nil {
-		return map[string]any{}
-	}
-	m := make(map[string]any, len(r.details))
-	maps.Copy(m, r.details)
-	return m
-}
-
-// Returns a sorted list of all detail keys.
-func (r *Error) DetailKeys() []string {
-	if len(r.details) == 0 {
-		return []string{}
-	}
-	keys := make([]string, 0, len(r.details))
-	for k := range r.details {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-// Implements the error interface.
-func (r *Error) Error() string {
-	return r.String()
-}
-
-// Implements error unwrapping.
-func (r *Error) Unwrap() error {
-	return r.cause
-}
-
-// Returns a string representation of the error, including description, reason,
-// and recovery.
-//
-// The format is: "description: reason. recovery", omitting any empty parts.
-func (r *Error) String() string {
-	var b strings.Builder
-	b.WriteString(r.description)
-	if r.reason != "" {
-		b.WriteString(": ")
-		b.WriteString(r.reason)
-	}
-	if r.recovery != "" {
-		b.WriteString(". ")
-		b.WriteString(r.recovery)
-	}
-	return b.String()
-}
-
-// Implements custom formatting for the error.
-//
-// The 'v' and 's' verbs produce the same output as [Error.String]. The 'q' verb
-// produces a quoted string representation.
-func (r *Error) Format(f fmt.State, verb rune) {
-	switch verb {
-	case 'v', 's':
-		fmt.Fprint(f, r.String())
-	case 'q':
-		fmt.Fprintf(f, "%q", r.String())
+// The verbs v and s write [Error.Error], and q writes it quoted. The verb v
+// with the flag + writes each error of the chain on its own line, with where
+// in the code it was made, followed by the error from outside code that ends
+// the chain, if any.
+func (e *Error) Format(f fmt.State, verb rune) {
+	switch {
+	case verb == 'v' && f.Flag('+'):
+		writeChain(f, e)
+	case verb == 'q':
+		fmt.Fprintf(f, "%q", e.Error())
 	default:
-		fmt.Fprint(f, r.String()) // Unknown verbs are treated as %v
+		_, _ = io.WriteString(f, e.Error())
 	}
 }
 
 // Implements [slog.LogValuer].
 //
-// Returns a grouped value containing the error's class, description, reason,
-// recovery, cause, and details (if present). Includes a sentinel marker for
-// reliable identification by formatters.
-func (r *Error) LogValue() slog.Value {
+// Holds what the chain says as a whole: the blame when it is known, the
+// description, the reason, the recovery, whether trying again may succeed,
+// the details of all its errors, and where the chain started. The error from
+// outside code that ends the chain is included as the cause when crex gave
+// the reason, since otherwise its text is the reason.
+func (e *Error) LogValue() slog.Value {
+	errs, root := chain(e)
 	attrs := []slog.Attr{
 		slog.Bool(crexErrorMarker, true),
-		slog.String(attrClass, string(r.class)),
-		slog.String(attrDescription, r.description),
+		slog.String(attrDescription, Description(e)),
 	}
-
-	if r.reason != "" {
-		attrs = append(attrs, slog.String(attrReason, r.reason))
+	if blame := BlameOf(e); blame != BlameUnknown {
+		attrs = append(attrs, slog.String(attrBlame, blame.String()))
 	}
-
-	if r.recovery != "" {
-		attrs = append(attrs, slog.String(attrRecovery, r.recovery))
+	if reason := Reason(e); reason != "" {
+		attrs = append(attrs, slog.String(attrReason, reason))
 	}
-
-	if r.cause != nil {
-		attrs = append(attrs, slog.String(attrCause, r.cause.Error()))
+	if recovery := Recovery(e); recovery != "" {
+		attrs = append(attrs, slog.String(attrRecovery, recovery))
 	}
-
-	if len(r.details) > 0 {
-		detailAttrs := make([]any, 0, len(r.details)*2)
-		for _, k := range r.DetailKeys() {
-			detailAttrs = append(detailAttrs, k, r.details[k])
-		}
-		attrs = append(attrs, slog.Group("details", detailAttrs...))
+	if root != nil && deepestReason(errs) != "" {
+		attrs = append(attrs, slog.String(attrCause, root.Error()))
 	}
-
+	if IsTransient(e) {
+		attrs = append(attrs, slog.Bool(attrTransient, true))
+	}
+	if details := detailAttrs(errs); len(details) > 0 {
+		attrs = append(attrs, slog.Group(attrDetails, details...))
+	}
+	if o := originOf(errs[len(errs)-1].pcs); o.Function != "" {
+		attrs = append(attrs, slog.String(attrOrigin, fmt.Sprintf("%s (%s:%d)", o.Function, path.Base(o.File), o.Line)))
+	}
 	return slog.GroupValue(attrs...)
+}
+
+// Returns the details of all of errs as attribute key and value pairs,
+// outermost error first.
+func detailAttrs(errs []*Error) []any {
+	var out []any
+	for _, e := range errs {
+		for _, d := range e.details {
+			out = append(out, d.key, d.text())
+		}
+	}
+	return out
+}
+
+// Writes each error of the chain of e on its own line, outermost first, then
+// the error from outside code that ends the chain, if any.
+func writeChain(w io.Writer, e *Error) {
+	errs, root := chain(e)
+	for i, c := range errs {
+		if i > 0 {
+			_, _ = io.WriteString(w, "\n")
+		}
+		_, _ = io.WriteString(w, c.summary())
+		if o := originOf(c.pcs); o.Function != "" {
+			fmt.Fprintf(w, " (%s %s:%d)", o.Function, o.File, o.Line)
+		}
+	}
+	if root != nil {
+		fmt.Fprintf(w, "\ncause: %s", root.Error())
+	}
+}
+
+// Returns what the error alone says, without the errors it wraps, as in
+// `invalid version: version "1.x" is not valid`.
+func (e *Error) summary() string {
+	name := e.description.String()
+	if name == "" && len(e.identities) > 0 {
+		name = e.identities[0].Error()
+	}
+	text := withPath(name, e.position)
+	if !e.reason.empty() {
+		text = fmt.Sprintf("%s: %s", text, e.reason.String())
+	}
+	return text
 }

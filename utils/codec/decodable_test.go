@@ -29,9 +29,9 @@ func TestDecode_YAML(t *testing.T) {
 
 func TestDecode_UnsupportedFormat(t *testing.T) {
 	var s sample
-	err := Decode([]byte("{}"), &s, Format(99))
+	err := Decode([]byte("{}"), &s, Format("toml"))
 	if !errors.Is(err, ErrUnsupportedFormat) {
-		t.Errorf("Decode(Format(99)) error = %v, want ErrUnsupportedFormat", err)
+		t.Errorf("Decode(toml) error = %v, want ErrUnsupportedFormat", err)
 	}
 }
 
@@ -55,7 +55,10 @@ func TestDecode_CustomDecodable(t *testing.T) {
 }
 
 func TestFromMap(t *testing.T) {
-	m := map[string]any{"name": "y", "version": 10}
+	m := map[string]any{
+		"name":    "y",
+		"version": 10,
+	}
 	var s sample
 	if err := Default().FromMap(m, &s); err != nil {
 		t.Fatal(err)
@@ -66,7 +69,10 @@ func TestFromMap(t *testing.T) {
 }
 
 func TestFromMap_WeaklyTyped(t *testing.T) {
-	m := map[string]any{"name": "w", "version": "8"}
+	m := map[string]any{
+		"name":    "w",
+		"version": "8",
+	}
 	var s sample
 	if err := Default().FromMap(m, &s); err != nil {
 		t.Fatal(err)
@@ -77,7 +83,11 @@ func TestFromMap_WeaklyTyped(t *testing.T) {
 }
 
 func TestFromMap_Squash(t *testing.T) {
-	m := map[string]any{"name": "sq", "version": 7, "extra": "e"}
+	m := map[string]any{
+		"name":    "sq",
+		"version": 7,
+		"extra":   "e",
+	}
 	var s squashed
 	if err := Default().FromMap(m, &s); err != nil {
 		t.Fatal(err)
@@ -94,7 +104,10 @@ func TestFromMap_Squash(t *testing.T) {
 }
 
 func TestField(t *testing.T) {
-	src := map[string]any{"name": "alice", "version": 7}
+	src := map[string]any{
+		"name":    "alice",
+		"version": 7,
+	}
 	var s sample
 	if err := Default().Field(src, &s, "Name"); err != nil {
 		t.Fatal(err)
@@ -133,7 +146,9 @@ func TestField_Default(t *testing.T) {
 }
 
 func TestField_Nested(t *testing.T) {
-	src := map[string]any{"inner": map[string]any{"name": "n", "version": 3}}
+	src := map[string]any{
+		"inner": map[string]any{"name": "n", "version": 3},
+	}
 	var s nested
 	if err := Default().Field(src, &s, "Inner"); err != nil {
 		t.Fatal(err)
@@ -176,7 +191,9 @@ func TestField_Decodable(t *testing.T) {
 	type wrapper struct {
 		C custom `codec:"c"`
 	}
-	src := map[string]any{"c": map[string]any{"custom": "hooked"}}
+	src := map[string]any{
+		"c": map[string]any{"custom": "hooked"},
+	}
 	var w wrapper
 	if err := Default().Field(src, &w, "C"); err != nil {
 		t.Fatal(err)

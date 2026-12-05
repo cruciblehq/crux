@@ -87,13 +87,21 @@ func (c *Codec) forFormat(f Format) *Codec {
 func (c *Codec) Field(src map[string]any, v any, fieldName string) error {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.Elem().Kind() != reflect.Struct {
-		return crex.ProgrammingError("cannot decode field", "the decode target must be a pointer to a struct").Err()
+		return crex.Fail(nil).
+			Description("cannot decode field").
+			Reason("the decode target is a %s where a pointer to a struct is expected", crex.Safe(rv.Type().String())).
+			Blame(crex.BlameDeveloper).
+			Err()
 	}
 	rv = rv.Elem()
 
 	sf, ok := rv.Type().FieldByName(fieldName)
 	if !ok {
-		return crex.ProgrammingErrorf("cannot decode field", "%s has no field %q", rv.Type().Name(), fieldName).Err()
+		return crex.Fail(nil).
+			Description("cannot decode field").
+			Reason("%s has no field %q", crex.Safe(rv.Type().Name()), crex.Safe(fieldName)).
+			Blame(crex.BlameDeveloper).
+			Err()
 	}
 
 	rawTag := sf.Tag.Get(c.tag)
@@ -170,9 +178,7 @@ func decodeMap(data []byte, f Format) (map[string]any, error) {
 			return nil, err
 		}
 	default:
-		return nil, crex.ProgrammingErrorf("cannot decode data", "unsupported codec format %s", f).
-			Cause(ErrUnsupportedFormat).
-			Err()
+		return nil, crex.Developerf(ErrUnsupportedFormat, "codec format %q is not one this package knows", crex.Safe(f))
 	}
 	return m, nil
 }

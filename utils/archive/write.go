@@ -37,7 +37,9 @@ func Write(w io.Writer, src, name string, f Format) error {
 	if closeErr := cw.Close(); err == nil {
 		err = closeErr
 	}
-	return crex.SystemError(descWriteArchive, "failed to write the archive").Ensure(err)
+	return crex.From(err).
+		Description(descWriteArchive).
+		Err()
 }
 
 // Writes the file or directory tree at src to tw at name.
@@ -78,9 +80,7 @@ func writeTree(tw *tar.Writer, src, name string) error {
 func writeEntry(tw *tar.Writer, p, name string, info fs.FileInfo) error {
 	mode := info.Mode()
 	if !mode.IsRegular() && !mode.IsDir() {
-		return crex.UserErrorf(descWriteArchive, "%q is not a regular file or directory", p).
-			Cause(ErrUnsupportedFileType).
-			Err()
+		return crex.Newf(ErrUnsupportedFileType, "%q is not a regular file or directory", p)
 	}
 
 	header, err := tar.FileInfoHeader(info, "")

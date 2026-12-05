@@ -1,21 +1,14 @@
 package codec
 
 // Serialization format supported by the codec.
-type Format int
+type Format string
 
 const (
-	JSON Format = iota // JSON serialization format.
-	YAML               // YAML serialization format.
+	JSON Format = "json" // JSON serialization format.
+	YAML Format = "yaml" // YAML serialization format.
 )
 
-// Returns the lowercase name of the format.
+// Returns the format as plain text, such as "json".
 func (f Format) String() string {
-	switch f {
-	case JSON:
-		return "json"
-	case YAML:
-		return "yaml"
-	default:
-		return "unknown"
-	}
+	return string(f)
 }

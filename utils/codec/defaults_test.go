@@ -36,7 +36,11 @@ func TestDecode_Defaults(t *testing.T) {
 }
 
 func TestDecode_DefaultsOverridden(t *testing.T) {
-	m := map[string]any{"name": "x", "weight": 50, "mode": "manual"}
+	m := map[string]any{
+		"name":   "x",
+		"weight": 50,
+		"mode":   "manual",
+	}
 	var s withDefaults
 	if err := Default().FromMap(m, &s); err != nil {
 		t.Fatal(err)
@@ -50,7 +54,9 @@ func TestDecode_DefaultsOverridden(t *testing.T) {
 }
 
 func TestDecode_DefaultsNested(t *testing.T) {
-	m := map[string]any{"inner": map[string]any{"name": "n"}}
+	m := map[string]any{
+		"inner": map[string]any{"name": "n"},
+	}
 	var s nestedDefaults
 	if err := Default().FromMap(m, &s); err != nil {
 		t.Fatal(err)
@@ -64,7 +70,11 @@ func TestDecode_DefaultsNested(t *testing.T) {
 }
 
 func TestDecode_DefaultsExplicitZero(t *testing.T) {
-	m := map[string]any{"name": "x", "weight": 0, "mode": ""}
+	m := map[string]any{
+		"name":   "x",
+		"weight": 0,
+		"mode":   "",
+	}
 	var s withDefaults
 	if err := Default().FromMap(m, &s); err != nil {
 		t.Fatal(err)

@@ -11,14 +11,12 @@ import (
 )
 
 // Compression applied to a tar archive.
-//
-// The zero value is [Tar], an uncompressed archive.
-type Format int
+type Format string
 
 const (
-	Tar  Format = iota // Plain tar, no compression (.tar).
-	Gzip               // Gzip compression (.tar.gz, .tgz).
-	Zstd               // Zstandard compression (.tar.zst).
+	Tar  Format = "tar"  // Plain tar, no compression (.tar).
+	Gzip Format = "gzip" // Gzip compression (.tar.gz, .tgz).
+	Zstd Format = "zstd" // Zstandard compression (.tar.zst).
 )
 
 const (
@@ -34,18 +32,9 @@ var (
 	zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd} // Zstandard frame header.
 )
 
-// Returns the canonical file extension for the format.
+// Returns the format as plain text, such as "gzip".
 func (f Format) String() string {
-	switch f {
-	case Tar:
-		return extTar
-	case Gzip:
-		return extGzip
-	case Zstd:
-		return extZstd
-	default:
-		return ""
-	}
+	return string(f)
 }
 
 // Returns the format named by the extension of a file name.
@@ -74,7 +63,10 @@ func DetectFormat(r io.Reader) (Format, io.Reader, error) {
 	br := bufio.NewReader(r)
 	head, err := br.Peek(len(zstdMagic))
 	if err != nil && !errors.Is(err, io.EOF) {
-		return Tar, br, crex.SystemError("cannot detect archive format", "failed to read the start of the stream").Cause(err).Err()
+		return Tar, br, crex.From(err).
+			Description("cannot detect archive format").
+			Reason("the start of the stream could not be read").
+			Err()
 	}
 	switch {
 	case bytes.HasPrefix(head, zstdMagic):

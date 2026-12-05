@@ -6,7 +6,10 @@ import (
 )
 
 func TestEnvList(t *testing.T) {
-	got := EnvList(map[string]string{"B": "2", "A": "1"})
+	got := EnvList(map[string]string{
+		"B": "2",
+		"A": "1",
+	})
 	want := []string{"A=1", "B=2"}
 	if !slices.Equal(got, want) {
 		t.Errorf("EnvList() = %v, want %v", got, want)

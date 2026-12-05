@@ -24,18 +24,30 @@ const descExtractArchive = "cannot extract archive"
 // directories are created as needed. dest gets mode [file.DefaultDirMode].
 func Extract(r io.Reader, dest string, f Format) error {
 	if _, err := os.Lstat(dest); err == nil {
-		return crex.UserErrorf(descExtractArchive, "%q exists", dest).Cause(os.ErrExist).Err()
+		return crex.Fail(os.ErrExist).
+			Description(descExtractArchive).
+			Reason("%q exists", dest).
+			Err()
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return crex.SystemError(descExtractArchive, "failed to check the destination").Cause(err).Err()
+		return crex.From(err).
+			Description(descExtractArchive).
+			Reason("the destination could not be checked").
+			Err()
 	}
 
 	parent := filepath.Dir(dest)
 	if err := os.MkdirAll(parent, os.ModePerm); err != nil {
-		return crex.SystemError(descExtractArchive, "failed to create the parent directory").Cause(err).Err()
+		return crex.From(err).
+			Description(descExtractArchive).
+			Reason("the parent directory could not be created").
+			Err()
 	}
 	tmp, err := os.MkdirTemp(parent, fmt.Sprintf("%s*", file.TempPrefix))
 	if err != nil {
-		return crex.SystemError(descExtractArchive, "failed to create a temporary directory").Cause(err).Err()
+		return crex.From(err).
+			Description(descExtractArchive).
+			Reason("a temporary directory could not be created").
+			Err()
 	}
 	defer os.RemoveAll(tmp)
 
@@ -43,10 +55,16 @@ func Extract(r io.Reader, dest string, f Format) error {
 		return err
 	}
 	if err := os.Chmod(tmp, file.DefaultDirMode); err != nil {
-		return crex.SystemError(descExtractArchive, "failed to set the directory mode").Cause(err).Err()
+		return crex.From(err).
+			Description(descExtractArchive).
+			Reason("the mode of the directory could not be set").
+			Err()
 	}
 	if err := os.Rename(tmp, dest); err != nil {
-		return crex.SystemError(descExtractArchive, "failed to move the extracted tree into place").Cause(err).Err()
+		return crex.From(err).
+			Description(descExtractArchive).
+			Reason("the extracted tree could not be moved into place").
+			Err()
 	}
 	return nil
 }
@@ -58,7 +76,10 @@ func Extract(r io.Reader, dest string, f Format) error {
 // archive.
 func ExtractInto(r io.Reader, dir string, f Format) error {
 	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
-		return crex.SystemError(descExtractArchive, "failed to create the directory").Cause(err).Err()
+		return crex.From(err).
+			Description(descExtractArchive).
+			Reason("the directory could not be created").
+			Err()
 	}
 	return extract(r, dir, f)
 }
@@ -67,11 +88,15 @@ func ExtractInto(r io.Reader, dir string, f Format) error {
 func extract(r io.Reader, dest string, f Format) error {
 	dr, err := Decompress(r, f)
 	if err != nil {
-		return crex.SystemError(descExtractArchive, "failed to decompress the archive").Ensure(crex.Wrap(ErrInvalidArchive, err))
+		return crex.From(err).
+			Description(descExtractArchive).
+			Err()
 	}
 	defer dr.Close()
 
-	return crex.SystemError(descExtractArchive, "failed to extract an entry").Ensure(readTar(tar.NewReader(dr), dest))
+	return crex.From(readTar(tar.NewReader(dr), dest)).
+		Description(descExtractArchive).
+		Err()
 }
 
 // Reads tar entries and extracts them to dest.

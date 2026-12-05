@@ -26,7 +26,10 @@ func NewJitter(strategy Strategy, fraction float64) (Jitter, error) {
 	if fraction < 0 || fraction > 1 {
 		return Jitter{}, crex.Newf(ErrInvalidStrategy, "jitter fraction %g is outside the range 0 to 1", fraction)
 	}
-	return Jitter{strategy: strategy, fraction: fraction}, nil
+	return Jitter{
+		strategy: strategy,
+		fraction: fraction,
+	}, nil
 }
 
 // Returns the wrapped strategy's wait, shortened by a random amount.

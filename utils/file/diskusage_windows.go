@@ -13,7 +13,5 @@ import (
 // Not supported on Windows; always returns an error that wraps
 // [errors.ErrUnsupported].
 func DiskUsage(_ string) (float64, error) {
-	return 0, crex.SystemError("cannot read disk usage", "disk usage is not supported on Windows").
-		Cause(errors.ErrUnsupported).
-		Err()
+	return 0, crex.Developerf(errors.ErrUnsupported, "disk usage is not supported on Windows")
 }

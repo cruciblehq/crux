@@ -42,32 +42,20 @@ func TestFormatOf(t *testing.T) {
 }
 
 func TestFormatString(t *testing.T) {
-	tests := []struct {
-		f    Format
-		want string
-	}{
-		{Tar, ".tar"},
-		{Gzip, ".tar.gz"},
-		{Zstd, ".tar.zst"},
-		{Format(99), ""},
-	}
-
-	for _, tt := range tests {
-		if got := tt.f.String(); got != tt.want {
-			t.Errorf("Format(%d).String() = %q, want %q", tt.f, got, tt.want)
-		}
-	}
-}
-
-func TestFormatZeroValue(t *testing.T) {
-	var f Format
-	if f != Tar {
-		t.Fatalf("zero Format = %v, want %v", f, Tar)
+	if got, want := Gzip.String(), "gzip"; got != want {
+		t.Errorf("String() = %q, want %q", got, want)
 	}
 }
 
 func TestDetect(t *testing.T) {
-	data := tarBytes(t, entry{&tar.Header{Name: "file.txt", Mode: 0644, Typeflag: tar.TypeReg}, "hello"})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "file.txt",
+			Mode:     0644,
+			Typeflag: tar.TypeReg,
+		},
+		"hello",
+	})
 
 	for _, f := range []Format{Tar, Gzip, Zstd} {
 		t.Run(f.String(), func(t *testing.T) {

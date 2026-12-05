@@ -50,14 +50,23 @@ func Rebase(w io.Writer, r io.Reader, from, to string) error {
 		hdr.Format = tar.FormatUnknown
 
 		if err := tw.WriteHeader(hdr); err != nil {
-			return crex.SystemError(descWriteArchive, "failed to write an entry header").Cause(err).Err()
+			return crex.From(err).
+				Description(descWriteArchive).
+				Reason("the header of an entry could not be written").
+				Err()
 		}
 		if _, err := io.Copy(tw, tr); err != nil {
-			return crex.SystemError(descWriteArchive, "failed to copy an entry").Cause(err).Err()
+			return crex.From(err).
+				Description(descWriteArchive).
+				Reason("an entry could not be copied").
+				Err()
 		}
 	}
 	if err := tw.Close(); err != nil {
-		return crex.SystemError(descWriteArchive, "failed to finish the archive").Cause(err).Err()
+		return crex.From(err).
+			Description(descWriteArchive).
+			Reason("the end of the archive could not be written").
+			Err()
 	}
 	return nil
 }

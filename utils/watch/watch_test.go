@@ -509,7 +509,11 @@ func TestCollectDirsSuccess(t *testing.T) {
 		t.Errorf("expected 3 directories, got %d: %v", len(dirs), dirs)
 	}
 
-	expected := map[string]bool{dir: false, sub1: false, sub2: false}
+	expected := map[string]bool{
+		dir:  false,
+		sub1: false,
+		sub2: false,
+	}
 	for _, d := range dirs {
 		if _, ok := expected[d]; ok {
 			expected[d] = true

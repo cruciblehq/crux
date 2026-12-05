@@ -13,7 +13,11 @@ import (
 
 func TestRun(t *testing.T) {
 	var out bytes.Buffer
-	code, err := Run(context.Background(), Command{Path: "sh", Args: []string{"-c", "echo hi; exit 3"}, Stdout: &out})
+	code, err := Run(context.Background(), Command{
+		Path:   "sh",
+		Args:   []string{"-c", "echo hi; exit 3"},
+		Stdout: &out,
+	})
 	if err != nil {
 		t.Fatalf("Run() error = %v, want nil", err)
 	}
@@ -27,7 +31,11 @@ func TestRun(t *testing.T) {
 
 func TestRunStdin(t *testing.T) {
 	var out bytes.Buffer
-	if _, err := Run(context.Background(), Command{Path: "cat", Stdin: strings.NewReader("data"), Stdout: &out}); err != nil {
+	if _, err := Run(context.Background(), Command{
+		Path:   "cat",
+		Stdin:  strings.NewReader("data"),
+		Stdout: &out,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "data" {
@@ -37,7 +45,12 @@ func TestRunStdin(t *testing.T) {
 
 func TestRunEnv(t *testing.T) {
 	var out bytes.Buffer
-	if _, err := Run(context.Background(), Command{Path: "sh", Args: []string{"-c", "echo $FOO"}, Env: []string{"FOO=bar"}, Stdout: &out}); err != nil {
+	if _, err := Run(context.Background(), Command{
+		Path:   "sh",
+		Args:   []string{"-c", "echo $FOO"},
+		Env:    []string{"FOO=bar"},
+		Stdout: &out,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "bar\n" {
@@ -59,7 +72,10 @@ func TestRunCancelled(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 
-	code, err := Run(ctx, Command{Path: "sleep", Args: []string{"5"}})
+	code, err := Run(ctx, Command{
+		Path: "sleep",
+		Args: []string{"5"},
+	})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Run() error = %v, want %v", err, context.DeadlineExceeded)
 	}
@@ -76,7 +92,11 @@ func TestCheck(t *testing.T) {
 
 func TestCheckFailure(t *testing.T) {
 	var stderr bytes.Buffer
-	err := Check(context.Background(), Command{Path: "sh", Args: []string{"-c", "echo boom >&2; exit 2"}, Stderr: &stderr})
+	err := Check(context.Background(), Command{
+		Path:   "sh",
+		Args:   []string{"-c", "echo boom >&2; exit 2"},
+		Stderr: &stderr,
+	})
 	if !errors.Is(err, ErrExit) {
 		t.Fatalf("Check() = %v, want %v", err, ErrExit)
 	}
@@ -96,7 +116,10 @@ func TestCheckFailureSilent(t *testing.T) {
 }
 
 func TestOutput(t *testing.T) {
-	out, err := Output(context.Background(), Command{Path: "sh", Args: []string{"-c", "echo '  value  '"}})
+	out, err := Output(context.Background(), Command{
+		Path: "sh",
+		Args: []string{"-c", "echo '  value  '"},
+	})
 	if err != nil {
 		t.Fatalf("Output() = %v, want nil", err)
 	}

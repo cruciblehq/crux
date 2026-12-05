@@ -6,7 +6,10 @@ import (
 )
 
 func TestEncode_JSON(t *testing.T) {
-	s := sample{Name: "foo", Version: 1}
+	s := sample{
+		Name:    "foo",
+		Version: 1,
+	}
 	data, err := Encode(s, JSON)
 	if err != nil {
 		t.Fatal(err)
@@ -18,7 +21,10 @@ func TestEncode_JSON(t *testing.T) {
 }
 
 func TestEncode_YAML(t *testing.T) {
-	s := sample{Name: "foo", Version: 1}
+	s := sample{
+		Name:    "foo",
+		Version: 1,
+	}
 	data, err := Encode(s, YAML)
 	if err != nil {
 		t.Fatal(err)
@@ -31,9 +37,9 @@ func TestEncode_YAML(t *testing.T) {
 }
 
 func TestEncode_UnsupportedFormat(t *testing.T) {
-	_, err := Encode(sample{}, Format(99))
+	_, err := Encode(sample{}, Format("toml"))
 	if !errors.Is(err, ErrUnsupportedFormat) {
-		t.Errorf("Encode(Format(99)) error = %v, want ErrUnsupportedFormat", err)
+		t.Errorf("Encode(toml) error = %v, want ErrUnsupportedFormat", err)
 	}
 }
 
@@ -49,7 +55,10 @@ func TestEncode_CustomEncodable(t *testing.T) {
 }
 
 func TestToMap(t *testing.T) {
-	s := sample{Name: "x", Version: 5}
+	s := sample{
+		Name:    "x",
+		Version: 5,
+	}
 	m, err := Default().ToMap(s)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +72,12 @@ func TestToMap(t *testing.T) {
 }
 
 func TestToMap_Nested(t *testing.T) {
-	n := nested{Inner: sample{Name: "n", Version: 1}}
+	n := nested{
+		Inner: sample{
+			Name:    "n",
+			Version: 1,
+		},
+	}
 	m, err := Default().ToMap(n)
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +92,13 @@ func TestToMap_Nested(t *testing.T) {
 }
 
 func TestToMap_Squash(t *testing.T) {
-	s := squashed{sample: sample{Name: "sq", Version: 7}, Extra: "e"}
+	s := squashed{
+		sample: sample{
+			Name:    "sq",
+			Version: 7,
+		},
+		Extra: "e",
+	}
 	m, err := Default().ToMap(s)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +109,10 @@ func TestToMap_Squash(t *testing.T) {
 }
 
 func TestRoundtrip_JSON(t *testing.T) {
-	orig := sample{Name: "rt", Version: 42}
+	orig := sample{
+		Name:    "rt",
+		Version: 42,
+	}
 	data, err := Encode(orig, JSON)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +127,10 @@ func TestRoundtrip_JSON(t *testing.T) {
 }
 
 func TestRoundtrip_YAML(t *testing.T) {
-	orig := sample{Name: "rt", Version: 42}
+	orig := sample{
+		Name:    "rt",
+		Version: 42,
+	}
 	data, err := Encode(orig, YAML)
 	if err != nil {
 		t.Fatal(err)

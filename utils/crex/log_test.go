@@ -18,76 +18,66 @@ func newBufferLogger(verbose bool) (*slog.Logger, Handler, *bytes.Buffer) {
 	return slog.New(h), h, buf
 }
 
-func TestLogError_ClassfulError(t *testing.T) {
-	logger, h, buf := newBufferLogger(true)
+func logged(t *testing.T, verbose bool, err error, attrs ...any) string {
+	t.Helper()
+	logger, h, buf := newBufferLogger(verbose)
+	LogError(logger, err, attrs...)
+	if _, ferr := h.Flush(); ferr != nil {
+		t.Fatalf("Flush() error = %v", ferr)
+	}
+	return buf.String()
+}
 
-	err := UserError("invalid type", "widget").
+func TestLogErrorWithBlame(t *testing.T) {
+	err := Fail(nil).
+		Description("invalid type").
+		Reason("widget").
 		Recovery("Use a valid type.").
+		Blame(BlameUser).
 		Err()
-
-	LogError(logger, err)
-	if _, ferr := h.Flush(); ferr != nil {
-		t.Fatalf("Flush() error = %v", ferr)
-	}
-
-	got := buf.String()
-	for _, want := range []string{"invalid type", "widget", "Use a valid type.", "class=user"} {
+	got := logged(t, true, err)
+	for _, want := range []string{"invalid type", "widget", "Use a valid type."} {
 		if !strings.Contains(got, want) {
-			t.Errorf("output %q missing %q", got, want)
+			t.Errorf("output %q misses %q", got, want)
 		}
+	}
+	if blame, _ := fieldOf(got, attrBlame); blame != BlameUser.String() {
+		t.Errorf("blame = %q, want %q", blame, BlameUser)
 	}
 }
 
-func TestLogError_ClasslessWrapped(t *testing.T) {
-	logger, h, buf := newBufferLogger(true)
-
-	sentinel := New("read failed")
-	err := Wrapf(sentinel, errors.New("disk gone"), "cannot read manifest")
-
-	LogError(logger, err)
-	if _, ferr := h.Flush(); ferr != nil {
-		t.Fatalf("Flush() error = %v", ferr)
+func TestLogErrorWrapped(t *testing.T) {
+	err := Wrapf(New("read failed"), errors.New("disk gone"), "cannot read manifest")
+	got := logged(t, true, err)
+	if !strings.HasPrefix(got, "[error]: read failed: cannot read manifest\n") {
+		t.Errorf("output = %q, want the description and the reason on the first line", got)
 	}
-
-	got := buf.String()
-	// Routed through the structured formatter: headline is the sentinel and the
-	// reason is appended, all on a single line.
-	for _, want := range []string{"read failed", "cannot read manifest", "disk gone"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("output %q missing %q", got, want)
-		}
-	}
-	if strings.Count(strings.TrimRight(got, "\n"), "\n") != 0 {
-		t.Errorf("expected single-line output, got %q", got)
+	if cause, _ := fieldOf(got, attrCause); cause != "disk gone" {
+		t.Errorf("cause = %q, want %q", cause, "disk gone")
 	}
 }
 
-func TestLogError_ForeignError(t *testing.T) {
-	logger, h, buf := newBufferLogger(true)
-
-	LogError(logger, errors.New("boom"))
-	if _, ferr := h.Flush(); ferr != nil {
-		t.Fatalf("Flush() error = %v", ferr)
-	}
-
-	got := buf.String()
-	// A foreign error is adapted to the structured form under the unknown class.
-	for _, want := range []string{"boom", "class=unknown"} {
+func TestLogErrorForeignError(t *testing.T) {
+	got := logged(t, true, errors.New("boom"))
+	for _, want := range []string{unnamedFailure, "boom"} {
 		if !strings.Contains(got, want) {
-			t.Errorf("output %q missing %q", got, want)
+			t.Errorf("output %q misses %q", got, want)
 		}
+	}
+	if _, ok := fieldOf(got, attrBlame); ok {
+		t.Errorf("output = %q, want no blame, since nobody knew it", got)
 	}
 }
 
-func TestLogError_Nil(t *testing.T) {
-	logger, h, buf := newBufferLogger(false)
-
-	LogError(logger, nil)
-	if _, ferr := h.Flush(); ferr != nil {
-		t.Fatalf("Flush() error = %v", ferr)
+func TestLogErrorAttrs(t *testing.T) {
+	got := logged(t, true, Newf(New("x"), "y"), "path", "/x")
+	if path, _ := fieldOf(got, "path"); path != "/x" {
+		t.Errorf("output %q misses the attribute", got)
 	}
+}
 
-	if got := buf.String(); got != "" {
-		t.Errorf("expected no output for nil error, got %q", got)
+func TestLogErrorNil(t *testing.T) {
+	if got := logged(t, false, nil); got != "" {
+		t.Errorf("output = %q, want none", got)
 	}
 }

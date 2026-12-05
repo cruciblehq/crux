@@ -33,7 +33,10 @@ func CreateAtomic(dir string, mode os.FileMode) (*AtomicFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &AtomicFile{f: f, mode: mode}, nil
+	return &AtomicFile{
+		f:    f,
+		mode: mode,
+	}, nil
 }
 
 // Writes p to the temporary file.

@@ -24,7 +24,11 @@ func NewExponential(initial time.Duration, factor float64, m time.Duration) (Exp
 	if initial < 0 || m < 0 || factor < 1 {
 		return Exponential{}, crex.Newf(ErrInvalidStrategy, "exponential initial %s and max %s must not be negative, and factor %g must be at least 1", initial, m, factor)
 	}
-	return Exponential{initial: initial, factor: factor, max: m}, nil
+	return Exponential{
+		initial: initial,
+		factor:  factor,
+		max:     m,
+	}, nil
 }
 
 // Returns the initial wait times the factor for each attempt after the first,

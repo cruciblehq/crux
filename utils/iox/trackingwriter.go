@@ -2,7 +2,7 @@ package iox
 
 import "io"
 
-// Writer that records whether any byte reached the writer it wraps.
+// Writer that tracks whether any byte reached the writer it wraps.
 //
 // Useful when a failure must be handled differently once output has started,
 // such as an HTTP response whose status is already sent.
@@ -11,7 +11,7 @@ type TrackingWriter struct {
 	written bool      // Whether a write passed at least one byte to w.
 }
 
-// Returns a writer that passes writes to w and records whether any byte
+// Returns a writer that passes writes to w and tracks whether any byte
 // reached it.
 func NewTrackingWriter(w io.Writer) *TrackingWriter {
 	return &TrackingWriter{w: w}

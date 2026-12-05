@@ -11,7 +11,9 @@ import (
 )
 
 func TestNewRequest(t *testing.T) {
-	req, err := NewRequest(context.Background(), http.MethodPost, "https://example.test/api", "/items", url.Values{"id": {"7"}}, strings.NewReader("x"))
+	req, err := NewRequest(context.Background(), http.MethodPost, "https://example.test/api", "/items", url.Values{
+		"id": {"7"},
+	}, strings.NewReader("x"))
 	if err != nil {
 		t.Fatalf("NewRequest() = %v, want nil", err)
 	}

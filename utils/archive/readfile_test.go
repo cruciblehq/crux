@@ -9,8 +9,22 @@ import (
 
 func TestReadFile(t *testing.T) {
 	data := tarBytes(t,
-		entry{header: &tar.Header{Name: "other.txt", Typeflag: tar.TypeReg, Mode: 0o644}, body: "other"},
-		entry{header: &tar.Header{Name: "file.txt", Typeflag: tar.TypeReg, Mode: 0o644}, body: "hello"},
+		entry{
+			header: &tar.Header{
+				Name:     "other.txt",
+				Typeflag: tar.TypeReg,
+				Mode:     0o644,
+			},
+			body: "other",
+		},
+		entry{
+			header: &tar.Header{
+				Name:     "file.txt",
+				Typeflag: tar.TypeReg,
+				Mode:     0o644,
+			},
+			body: "hello",
+		},
 	)
 
 	got, err := ReadFile(zstdBytes(t, data), Zstd, "file.txt", 1024)
@@ -23,7 +37,14 @@ func TestReadFile(t *testing.T) {
 }
 
 func TestReadFileDotPrefix(t *testing.T) {
-	data := tarBytes(t, entry{header: &tar.Header{Name: "./file.txt", Typeflag: tar.TypeReg, Mode: 0o644}, body: "hello"})
+	data := tarBytes(t, entry{
+		header: &tar.Header{
+			Name:     "./file.txt",
+			Typeflag: tar.TypeReg,
+			Mode:     0o644,
+		},
+		body: "hello",
+	})
 
 	got, err := ReadFile(bytes.NewReader(data), Tar, "file.txt", 1024)
 	if err != nil {
@@ -48,7 +69,14 @@ func TestReadFileWrittenArchive(t *testing.T) {
 }
 
 func TestReadFileNotFound(t *testing.T) {
-	data := tarBytes(t, entry{header: &tar.Header{Name: "other.txt", Typeflag: tar.TypeReg, Mode: 0o644}, body: "other"})
+	data := tarBytes(t, entry{
+		header: &tar.Header{
+			Name:     "other.txt",
+			Typeflag: tar.TypeReg,
+			Mode:     0o644,
+		},
+		body: "other",
+	})
 
 	_, err := ReadFile(bytes.NewReader(data), Tar, "file.txt", 1024)
 	if !errors.Is(err, ErrFileNotFound) {
@@ -57,7 +85,14 @@ func TestReadFileNotFound(t *testing.T) {
 }
 
 func TestReadFileNotInSubdirectory(t *testing.T) {
-	data := tarBytes(t, entry{header: &tar.Header{Name: "dir/file.txt", Typeflag: tar.TypeReg, Mode: 0o644}, body: "hello"})
+	data := tarBytes(t, entry{
+		header: &tar.Header{
+			Name:     "dir/file.txt",
+			Typeflag: tar.TypeReg,
+			Mode:     0o644,
+		},
+		body: "hello",
+	})
 
 	_, err := ReadFile(bytes.NewReader(data), Tar, "file.txt", 1024)
 	if !errors.Is(err, ErrFileNotFound) {
@@ -66,7 +101,13 @@ func TestReadFileNotInSubdirectory(t *testing.T) {
 }
 
 func TestReadFileSymlink(t *testing.T) {
-	data := tarBytes(t, entry{header: &tar.Header{Name: "file.txt", Typeflag: tar.TypeSymlink, Linkname: "other.txt"}})
+	data := tarBytes(t, entry{
+		header: &tar.Header{
+			Name:     "file.txt",
+			Typeflag: tar.TypeSymlink,
+			Linkname: "other.txt",
+		},
+	})
 
 	_, err := ReadFile(bytes.NewReader(data), Tar, "file.txt", 1024)
 	if !errors.Is(err, ErrFileNotFound) {
@@ -75,7 +116,14 @@ func TestReadFileSymlink(t *testing.T) {
 }
 
 func TestReadFileTooLarge(t *testing.T) {
-	data := tarBytes(t, entry{header: &tar.Header{Name: "file.txt", Typeflag: tar.TypeReg, Mode: 0o644}, body: "hello"})
+	data := tarBytes(t, entry{
+		header: &tar.Header{
+			Name:     "file.txt",
+			Typeflag: tar.TypeReg,
+			Mode:     0o644,
+		},
+		body: "hello",
+	})
 
 	_, err := ReadFile(bytes.NewReader(data), Tar, "file.txt", 4)
 	if !errors.Is(err, ErrFileTooLarge) {
@@ -84,7 +132,14 @@ func TestReadFileTooLarge(t *testing.T) {
 }
 
 func TestReadFileAtLimit(t *testing.T) {
-	data := tarBytes(t, entry{header: &tar.Header{Name: "file.txt", Typeflag: tar.TypeReg, Mode: 0o644}, body: "hello"})
+	data := tarBytes(t, entry{
+		header: &tar.Header{
+			Name:     "file.txt",
+			Typeflag: tar.TypeReg,
+			Mode:     0o644,
+		},
+		body: "hello",
+	})
 
 	got, err := ReadFile(bytes.NewReader(data), Tar, "file.txt", 5)
 	if err != nil {

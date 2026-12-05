@@ -37,7 +37,11 @@ type MultipartWriter struct {
 // Returns a writer to w of a multipart body whose message has media type mt
 // and is encoded in f.
 func NewMultipartWriter(w io.Writer, mt mediatype.MediaType, f codec.Format) *MultipartWriter {
-	return &MultipartWriter{w: multipart.NewWriter(w), mt: mt, f: f}
+	return &MultipartWriter{
+		w:  multipart.NewWriter(w),
+		mt: mt,
+		f:  f,
+	}
 }
 
 // Returns the Content-Type of the body, with its message type and boundary.
@@ -62,14 +66,18 @@ func (m *MultipartWriter) Write(v any, dataType mediatype.MediaType, data io.Rea
 	if _, err := br.Peek(1); err != nil && !errors.Is(err, io.EOF) {
 		return err
 	}
-	part, err := m.w.CreatePart(textproto.MIMEHeader{HeaderContentType: {m.mt.With(m.f)}})
+	part, err := m.w.CreatePart(textproto.MIMEHeader{
+		HeaderContentType: {m.mt.With(m.f)},
+	})
 	if err != nil {
 		return err
 	}
 	if _, err := part.Write(msg); err != nil {
 		return err
 	}
-	part, err = m.w.CreatePart(textproto.MIMEHeader{HeaderContentType: {dataType.String()}})
+	part, err = m.w.CreatePart(textproto.MIMEHeader{
+		HeaderContentType: {dataType.String()},
+	})
 	if err != nil {
 		return err
 	}

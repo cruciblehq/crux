@@ -220,7 +220,7 @@ func TestWriteNonExistentSource(t *testing.T) {
 }
 
 func TestWriteUnsupportedFormat(t *testing.T) {
-	err := Write(io.Discard, t.TempDir(), "", Format(99))
+	err := Write(io.Discard, t.TempDir(), "", Format("rar"))
 	if !errors.Is(err, ErrUnsupportedFormat) {
 		t.Fatalf("Write() = %v, want %v", err, ErrUnsupportedFormat)
 	}

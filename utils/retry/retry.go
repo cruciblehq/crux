@@ -10,7 +10,9 @@ import (
 // Calls fn until it returns nil, waiting between attempts as strategy says.
 //
 // Gives up when the next wait would pass timeout, returning [ErrTimeout] that
-// wraps the last error fn returned. Returns the context's error when ctx ends
+// wraps the last error fn returned. Gives up at once on an error that trying
+// again cannot fix: a request its user must change ([crex.IsUserRecoverable])
+// or a defect in the program. Returns the context's error when ctx ends
 // first. fn is always called at least once.
 func Poll(ctx context.Context, timeout time.Duration, strategy Strategy, fn func(context.Context) error) error {
 	deadline := time.Now().Add(timeout)
@@ -21,6 +23,9 @@ func Poll(ctx context.Context, timeout time.Duration, strategy Strategy, fn func
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if crex.IsUserRecoverable(err) || crex.BlameOf(err) == crex.BlameDeveloper {
+			return err
 		}
 		interval := strategy.Delay(attempt)
 		if time.Now().Add(interval).After(deadline) {

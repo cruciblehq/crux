@@ -109,7 +109,10 @@ func waitForServer(t *testing.T, client *http.Client, url string) {
 
 func TestServe(t *testing.T) {
 	addr := freeAddr(t)
-	srv := &http.Server{Addr: addr, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})}
+	srv := &http.Server{
+		Addr:    addr,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -131,9 +134,11 @@ func TestServeTLS(t *testing.T) {
 
 	addr := freeAddr(t)
 	srv := &http.Server{
-		Addr:      addr,
-		Handler:   http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
-		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}},
+		Addr:    addr,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
+		TLSConfig: &tls.Config{
+			Certificates: []tls.Certificate{cert},
+		},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

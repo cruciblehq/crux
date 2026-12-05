@@ -3,266 +3,108 @@ package crex
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"strconv"
+	"strings"
 	"testing"
 )
 
-func TestError_Description(t *testing.T) {
-	err := &Error{description: "test description"}
-	if got := err.Description(); got != "test description" {
-		t.Errorf("Description() = %q, want %q", got, "test description")
+func TestErrorRendersDescriptionAndReason(t *testing.T) {
+	err := Newf(New("invalid version"), "version %q is not valid", "1.x")
+	if got, want := err.Error(), `invalid version: version "1.x" is not valid`; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
 	}
 }
 
-func TestError_Reason(t *testing.T) {
-	err := &Error{reason: "test reason"}
-	if got := err.Reason(); got != "test reason" {
-		t.Errorf("Reason() = %q, want %q", got, "test reason")
+func TestErrorWithoutDescription(t *testing.T) {
+	err := At(From(errors.New("boom")).Err(), "stage", 1)
+	if got, want := err.Error(), "boom (at stage 1)"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
 	}
 }
 
-func TestError_Recovery(t *testing.T) {
-	err := &Error{recovery: "test recovery"}
-	if got := err.Recovery(); got != "test recovery" {
-		t.Errorf("Recovery() = %q, want %q", got, "test recovery")
+func TestErrorWithNothing(t *testing.T) {
+	if got, want := Fail(nil).Err().Error(), unnamedFailure; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
 	}
 }
 
-func TestError_Cause(t *testing.T) {
-	cause := errors.New("underlying error")
-	err := &Error{cause: cause}
-	if got := err.Cause(); got != cause {
-		t.Errorf("Cause() = %v, want %v", got, cause)
+func TestUnwrapMatchesIdentitiesAndCause(t *testing.T) {
+	identity := New("cannot read")
+	err := Wrap(identity, io.EOF)
+	if !errors.Is(err, identity) || !errors.Is(err, io.EOF) {
+		t.Errorf("error %v does not match its identity and its cause", err)
 	}
 }
 
-func TestError_Class(t *testing.T) {
-	err := &Error{class: ErrorClassUser}
-	if got := err.Class(); got != ErrorClassUser {
-		t.Errorf("Class() = %q, want %q", got, ErrorClassUser)
+func TestFormatQuoted(t *testing.T) {
+	err := Newf(New("x"), "y")
+	if got, want := fmt.Sprintf("%q", err), strconv.Quote(err.Error()); got != want {
+		t.Errorf("Sprintf(%%q) = %s, want %s", got, want)
 	}
 }
 
-func TestError_Detail(t *testing.T) {
-	err := &Error{
-		details: map[string]any{
-			"key1": "value1",
-			"key2": 42,
-		},
+func TestFormatChain(t *testing.T) {
+	inner := Userf(New("invalid version"), "version %q is not valid", "1.x")
+	outer := From(inner).
+		Description("cannot pull resource").
+		Err()
+	lines := strings.Split(fmt.Sprintf("%+v", outer), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("lines = %q, want one for each error", lines)
 	}
-
-	t.Run("existing key", func(t *testing.T) {
-		val, ok := err.Detail("key1")
-		if !ok {
-			t.Error("Detail() ok = false, want true")
-		}
-		if val != "value1" {
-			t.Errorf("Detail() = %v, want %v", val, "value1")
-		}
-	})
-
-	t.Run("non-existing key", func(t *testing.T) {
-		_, ok := err.Detail("nonexistent")
-		if ok {
-			t.Error("Detail() ok = true, want false")
-		}
-	})
-
-	t.Run("nil details", func(t *testing.T) {
-		err := &Error{}
-		_, ok := err.Detail("key")
-		if ok {
-			t.Error("Detail() ok = true, want false for nil details")
-		}
-	})
-}
-
-func TestError_Details(t *testing.T) {
-	t.Run("with details", func(t *testing.T) {
-		original := map[string]any{
-			"key1": "value1",
-			"key2": 42,
-		}
-		err := &Error{details: original}
-		details := err.Details()
-
-		if len(details) != 2 {
-			t.Errorf("Details() length = %d, want 2", len(details))
-		}
-
-		details["key3"] = "new value"
-		if _, ok := err.details["key3"]; ok {
-			t.Error("Details() returned original map, want copy")
-		}
-	})
-
-	t.Run("nil details", func(t *testing.T) {
-		err := &Error{}
-		details := err.Details()
-		if details == nil {
-			t.Error("Details() = nil, want empty map")
-		}
-		if len(details) != 0 {
-			t.Errorf("Details() length = %d, want 0", len(details))
-		}
-	})
-}
-
-func TestError_DetailKeys(t *testing.T) {
-	t.Run("with details", func(t *testing.T) {
-		err := &Error{
-			details: map[string]any{
-				"zebra": 1,
-				"alpha": 2,
-				"beta":  3,
-			},
-		}
-		keys := err.DetailKeys()
-		want := []string{"alpha", "beta", "zebra"}
-
-		if len(keys) != len(want) {
-			t.Errorf("DetailKeys() length = %d, want %d", len(keys), len(want))
-		}
-		for i, key := range keys {
-			if key != want[i] {
-				t.Errorf("DetailKeys()[%d] = %q, want %q", i, key, want[i])
-			}
-		}
-	})
-
-	t.Run("empty details", func(t *testing.T) {
-		err := &Error{}
-		keys := err.DetailKeys()
-		if len(keys) != 0 {
-			t.Errorf("DetailKeys() length = %d, want 0", len(keys))
-		}
-	})
-}
-
-func TestError_Error(t *testing.T) {
-	err := &Error{
-		description: "failed",
-		reason:      "bad input",
-	}
-	if got := err.Error(); got != "failed: bad input" {
-		t.Errorf("Error() = %q, want %q", got, "failed: bad input")
+	if !strings.HasPrefix(lines[1], `invalid version: version "1.x" is not valid (`+testPackage+".TestFormatChain") {
+		t.Errorf("line = %q, want the inner error with its origin", lines[1])
 	}
 }
 
-func TestError_Unwrap(t *testing.T) {
-	cause := errors.New("cause")
-	err := &Error{cause: cause}
-	if got := err.Unwrap(); got != cause {
-		t.Errorf("Unwrap() = %v, want %v", got, cause)
+func logValueMap(t *testing.T, err error) map[string]slog.Value {
+	t.Helper()
+	attrs, ok := asCrexError(asError(t, err).LogValue())
+	if !ok {
+		t.Fatal("LogValue() is not a crex error group")
 	}
+	return attrs
+}
 
-	if !errors.Is(err, cause) {
-		t.Error("errors.Is() = false, want true")
+func TestLogValueHoldsChain(t *testing.T) {
+	err := From(io.ErrShortWrite).
+		Description("cannot save").
+		Reason("the disk is full").
+		Recovery("Free some space.").
+		Blame(BlameSystem).
+		Transient().
+		Detail("path", "/x").
+		Err()
+	attrs := logValueMap(t, err)
+	for key, want := range map[string]string{
+		attrBlame:       "system",
+		attrDescription: "cannot save",
+		attrReason:      "the disk is full",
+		attrRecovery:    "Free some space.",
+		attrCause:       "short write",
+	} {
+		if got := attrs[key].String(); got != want {
+			t.Errorf("attribute %s = %q, want %q", key, got, want)
+		}
+	}
+	if !attrs[attrTransient].Bool() {
+		t.Error("attribute transient = false, want true")
+	}
+	if got := attrs[attrDetails].String(); !strings.Contains(got, "path=/x") {
+		t.Errorf("attribute details = %q, want the path", got)
+	}
+	if got := attrs[attrOrigin].String(); !strings.Contains(got, "TestLogValueHoldsChain (error_test.go:") {
+		t.Errorf("attribute origin = %q, want the test and its file", got)
 	}
 }
 
-func TestError_String(t *testing.T) {
-	tests := []struct {
-		name string
-		err  *Error
-		want string
-	}{
-		{
-			name: "all fields",
-			err: &Error{
-				description: "operation failed",
-				reason:      "invalid input",
-				recovery:    "Use valid input",
-			},
-			want: "operation failed: invalid input. Use valid input",
-		},
-		{
-			name: "no reason",
-			err: &Error{
-				description: "operation failed",
-				recovery:    "Try again",
-			},
-			want: "operation failed. Try again",
-		},
-		{
-			name: "no recovery",
-			err: &Error{
-				description: "operation failed",
-				reason:      "invalid input",
-			},
-			want: "operation failed: invalid input",
-		},
-		{
-			name: "only description",
-			err: &Error{
-				description: "operation failed",
-			},
-			want: "operation failed",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.err.String(); got != tt.want {
-				t.Errorf("String() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestError_Format(t *testing.T) {
-	err := &Error{
-		description: "failed",
-		reason:      "bad",
-	}
-
-	tests := []struct {
-		name   string
-		format string
-		want   string
-	}{
-		{"v verb", "%v", "failed: bad"},
-		{"s verb", "%s", "failed: bad"},
-		{"q verb", "%q", `"failed: bad"`},
-		{"unknown verb", "%x", "failed: bad"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := fmt.Sprintf(tt.format, err)
-			if got != tt.want {
-				t.Errorf("Format(%s) = %q, want %q", tt.format, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestError_LogValue(t *testing.T) {
-	err := &Error{
-		class:       ErrorClassUser,
-		description: "test failed",
-		reason:      "bad input",
-		recovery:    "fix it",
-		cause:       errors.New("underlying"),
-		details: map[string]any{
-			"key": "value",
-		},
-	}
-
-	val := err.LogValue()
-	if val.Kind() != slog.KindGroup {
-		t.Errorf("LogValue().Kind() = %v, want KindGroup", val.Kind())
-	}
-
-	attrMap := make(map[string]slog.Attr)
-	for _, attr := range val.Group() {
-		attrMap[attr.Key] = attr
-	}
-
-	if attrMap["class"].Value.String() != "user" {
-		t.Errorf("class = %q, want %q", attrMap["class"].Value.String(), "user")
-	}
-	if attrMap["description"].Value.String() != "test failed" {
-		t.Errorf("description = %q, want %q", attrMap["description"].Value.String(), "test failed")
+func TestLogValueLeavesOutCauseItStandsFor(t *testing.T) {
+	attrs := logValueMap(t, From(errors.New("boom")).
+		Description("cannot read").
+		Err())
+	if _, ok := attrs[attrCause]; ok {
+		t.Error("attribute cause is set, want it left out since the reason is its text")
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 var errNotYet = errors.New("not yet")
@@ -35,6 +37,32 @@ func TestPollTimeout(t *testing.T) {
 	}
 	if !errors.Is(err, errNotYet) {
 		t.Errorf("Poll() = %v, want it to wrap the last error", err)
+	}
+}
+
+func TestPollStopsOnDefect(t *testing.T) {
+	defect := crex.Developerf(errNotYet, "no client was given")
+	calls := 0
+	err := Poll(context.Background(), time.Second, testConstant(t, time.Millisecond), func(context.Context) error {
+		calls++
+		return defect
+	})
+	if err != defect {
+		t.Errorf("Poll() = %v, want %v", err, defect)
+	}
+	if calls != 1 {
+		t.Errorf("calls = %d, want 1", calls)
+	}
+}
+
+func TestPollStopsOnUserError(t *testing.T) {
+	calls := 0
+	_ = Poll(context.Background(), time.Second, testConstant(t, time.Millisecond), func(context.Context) error {
+		calls++
+		return crex.Userf(errNotYet, "the name is not valid")
+	})
+	if calls != 1 {
+		t.Errorf("calls = %d, want 1", calls)
 	}
 }
 

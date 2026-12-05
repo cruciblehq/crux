@@ -108,8 +108,22 @@ func TestExtractDestinationExists(t *testing.T) {
 
 func TestExtractMaliciousEntryLeavesNothing(t *testing.T) {
 	data := tarBytes(t,
-		entry{&tar.Header{Name: "good.txt", Mode: 0644, Typeflag: tar.TypeReg}, "hello"},
-		entry{&tar.Header{Name: "evil", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"}, ""},
+		entry{
+			&tar.Header{
+				Name:     "good.txt",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+			},
+			"hello",
+		},
+		entry{
+			&tar.Header{
+				Name:     "evil",
+				Typeflag: tar.TypeSymlink,
+				Linkname: "/etc/passwd",
+			},
+			"",
+		},
 	)
 	destDir := filepath.Join(t.TempDir(), "extracted")
 
@@ -166,7 +180,14 @@ func TestExtractIntoReplacesFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(destDir, "file.txt"), []byte("old content"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	data := tarBytes(t, entry{&tar.Header{Name: "file.txt", Mode: 0644, Typeflag: tar.TypeReg}, "new"})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "file.txt",
+			Mode:     0644,
+			Typeflag: tar.TypeReg,
+		},
+		"new",
+	})
 
 	if err := ExtractInto(bytes.NewReader(data), destDir, Tar); err != nil {
 		t.Fatalf("ExtractInto() = %v, want nil", err)
@@ -187,7 +208,14 @@ func TestExtractIntoDoesNotWriteThroughSymlink(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(destDir, "file.txt")); err != nil {
 		t.Fatal(err)
 	}
-	data := tarBytes(t, entry{&tar.Header{Name: "file.txt", Mode: 0644, Typeflag: tar.TypeReg}, "pwned"})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "file.txt",
+			Mode:     0644,
+			Typeflag: tar.TypeReg,
+		},
+		"pwned",
+	})
 
 	if err := ExtractInto(bytes.NewReader(data), destDir, Tar); err != nil {
 		t.Fatalf("ExtractInto() = %v, want nil", err)
@@ -216,7 +244,14 @@ func TestExtractIntoSymlinkChain(t *testing.T) {
 	if err := os.Symlink("../outside", filepath.Join(destDir, "evil")); err != nil {
 		t.Fatal(err)
 	}
-	data := tarBytes(t, entry{&tar.Header{Name: "evil/file.txt", Mode: 0644, Typeflag: tar.TypeReg}, "pwned"})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "evil/file.txt",
+			Mode:     0644,
+			Typeflag: tar.TypeReg,
+		},
+		"pwned",
+	})
 
 	err := ExtractInto(bytes.NewReader(data), destDir, Tar)
 	if !errors.Is(err, ErrInvalidPath) {
@@ -228,7 +263,14 @@ func TestExtractIntoSymlinkChain(t *testing.T) {
 }
 
 func TestExtractPathTraversal(t *testing.T) {
-	data := tarBytes(t, entry{&tar.Header{Name: "../etc/passwd", Mode: 0644, Typeflag: tar.TypeReg}, "pwned"})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "../etc/passwd",
+			Mode:     0644,
+			Typeflag: tar.TypeReg,
+		},
+		"pwned",
+	})
 
 	err := Extract(zstdBytes(t, data), filepath.Join(t.TempDir(), "extracted"), Zstd)
 	if !errors.Is(err, ErrInvalidPath) {
@@ -237,7 +279,14 @@ func TestExtractPathTraversal(t *testing.T) {
 }
 
 func TestExtractAbsolutePath(t *testing.T) {
-	data := tarBytes(t, entry{&tar.Header{Name: "/etc/passwd", Mode: 0644, Typeflag: tar.TypeReg}, "pwned"})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "/etc/passwd",
+			Mode:     0644,
+			Typeflag: tar.TypeReg,
+		},
+		"pwned",
+	})
 
 	err := Extract(zstdBytes(t, data), filepath.Join(t.TempDir(), "extracted"), Zstd)
 	if !errors.Is(err, ErrInvalidPath) {
@@ -246,7 +295,14 @@ func TestExtractAbsolutePath(t *testing.T) {
 }
 
 func TestExtractGzipPathTraversal(t *testing.T) {
-	data := tarBytes(t, entry{&tar.Header{Name: "../etc/passwd", Mode: 0644, Typeflag: tar.TypeReg}, "pwned"})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "../etc/passwd",
+			Mode:     0644,
+			Typeflag: tar.TypeReg,
+		},
+		"pwned",
+	})
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)
 	if _, err := gw.Write(data); err != nil {
@@ -289,8 +345,22 @@ func TestExtractFilePermissions(t *testing.T) {
 
 func TestExtractPreservesFileMode(t *testing.T) {
 	data := tarBytes(t,
-		entry{&tar.Header{Name: "script.sh", Mode: 0755, Typeflag: tar.TypeReg}, "#!/bin/sh\necho hello"},
-		entry{&tar.Header{Name: "data.txt", Mode: 0644, Typeflag: tar.TypeReg}, "plain data"},
+		entry{
+			&tar.Header{
+				Name:     "script.sh",
+				Mode:     0755,
+				Typeflag: tar.TypeReg,
+			},
+			"#!/bin/sh\necho hello",
+		},
+		entry{
+			&tar.Header{
+				Name:     "data.txt",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+			},
+			"plain data",
+		},
 	)
 	dest := filepath.Join(t.TempDir(), "preserved")
 
@@ -315,7 +385,7 @@ func TestExtractPreservesFileMode(t *testing.T) {
 }
 
 func TestExtractUnsupportedFormat(t *testing.T) {
-	err := Extract(bytes.NewReader(nil), filepath.Join(t.TempDir(), "extracted"), Format(99))
+	err := Extract(bytes.NewReader(nil), filepath.Join(t.TempDir(), "extracted"), Format("rar"))
 	if !errors.Is(err, ErrUnsupportedFormat) {
 		t.Fatalf("Extract() = %v, want %v", err, ErrUnsupportedFormat)
 	}
@@ -323,8 +393,28 @@ func TestExtractUnsupportedFormat(t *testing.T) {
 
 func TestExtractSkipsPAXHeaders(t *testing.T) {
 	data := tarBytes(t,
-		entry{&tar.Header{Typeflag: tar.TypeXGlobalHeader, Name: "GlobalHead.0", PAXRecords: map[string]string{"comment": "global"}}, ""},
-		entry{&tar.Header{Name: "file.txt", Mode: 0644, Typeflag: tar.TypeReg, Format: tar.FormatPAX, PAXRecords: map[string]string{"comment": "local"}}, "hello"},
+		entry{
+			&tar.Header{
+				Typeflag: tar.TypeXGlobalHeader,
+				Name:     "GlobalHead.0",
+				PAXRecords: map[string]string{
+					"comment": "global",
+				},
+			},
+			"",
+		},
+		entry{
+			&tar.Header{
+				Name:     "file.txt",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+				Format:   tar.FormatPAX,
+				PAXRecords: map[string]string{
+					"comment": "local",
+				},
+			},
+			"hello",
+		},
 	)
 	dest := filepath.Join(t.TempDir(), "extracted")
 
@@ -336,8 +426,22 @@ func TestExtractSkipsPAXHeaders(t *testing.T) {
 
 func TestExtractHardLink(t *testing.T) {
 	data := tarBytes(t,
-		entry{&tar.Header{Name: "original.txt", Mode: 0644, Typeflag: tar.TypeReg}, "linked content"},
-		entry{&tar.Header{Name: "subdir/link.txt", Typeflag: tar.TypeLink, Linkname: "original.txt"}, ""},
+		entry{
+			&tar.Header{
+				Name:     "original.txt",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+			},
+			"linked content",
+		},
+		entry{
+			&tar.Header{
+				Name:     "subdir/link.txt",
+				Typeflag: tar.TypeLink,
+				Linkname: "original.txt",
+			},
+			"",
+		},
 	)
 	dest := filepath.Join(t.TempDir(), "extracted")
 
@@ -350,8 +454,22 @@ func TestExtractHardLink(t *testing.T) {
 
 func TestExtractHardLinkWithDotSlashPrefix(t *testing.T) {
 	data := tarBytes(t,
-		entry{&tar.Header{Name: "./original.txt", Mode: 0644, Typeflag: tar.TypeReg}, "gnu-style content"},
-		entry{&tar.Header{Name: "./link.txt", Typeflag: tar.TypeLink, Linkname: "./original.txt"}, ""},
+		entry{
+			&tar.Header{
+				Name:     "./original.txt",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+			},
+			"gnu-style content",
+		},
+		entry{
+			&tar.Header{
+				Name:     "./link.txt",
+				Typeflag: tar.TypeLink,
+				Linkname: "./original.txt",
+			},
+			"",
+		},
 	)
 	dest := filepath.Join(t.TempDir(), "extracted")
 
@@ -363,7 +481,14 @@ func TestExtractHardLinkWithDotSlashPrefix(t *testing.T) {
 }
 
 func TestExtractHardLinkEscape(t *testing.T) {
-	data := tarBytes(t, entry{&tar.Header{Name: "evil.txt", Typeflag: tar.TypeLink, Linkname: "../etc/passwd"}, ""})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "evil.txt",
+			Typeflag: tar.TypeLink,
+			Linkname: "../etc/passwd",
+		},
+		"",
+	})
 
 	err := Extract(bytes.NewReader(data), filepath.Join(t.TempDir(), "extracted"), Tar)
 	if !errors.Is(err, ErrInvalidPath) {
@@ -372,7 +497,14 @@ func TestExtractHardLinkEscape(t *testing.T) {
 }
 
 func TestExtractHardLinkAbsolutePath(t *testing.T) {
-	data := tarBytes(t, entry{&tar.Header{Name: "evil.txt", Typeflag: tar.TypeLink, Linkname: "/etc/passwd"}, ""})
+	data := tarBytes(t, entry{
+		&tar.Header{
+			Name:     "evil.txt",
+			Typeflag: tar.TypeLink,
+			Linkname: "/etc/passwd",
+		},
+		"",
+	})
 
 	err := Extract(bytes.NewReader(data), filepath.Join(t.TempDir(), "extracted"), Tar)
 	if !errors.Is(err, ErrInvalidPath) {

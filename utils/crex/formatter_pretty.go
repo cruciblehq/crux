@@ -8,32 +8,43 @@ import (
 	"time"
 )
 
-// ANSI escape code to reset terminal color.
-const colorReset = "\033[0m"
+// ANSI escape codes for the terminal.
+const (
+	colorReset = "\033[0m" // Ends a color.
+	colorFaint = "\033[2m" // Fades text, for the keys of fields.
+)
 
-// Formats log records for human-readable TTY output.
+// Indent of the lines of fields below the message of a record.
+const fieldIndent = "  "
+
+// Formats log records for people reading a terminal.
 //
-// The formatter outputs log records with optional ANSI color codes for log
-// levels. Crex errors are detected automatically and formatted as "message:
-// reason. recovery" instead of key=value pairs.
+// A record takes one line, with its level and message. When the record holds
+// a crex error, the line goes on with the reason and the recovery, as in
+// "message: reason. Recovery.", and the cause goes on a line of its own below,
+// unless the user is at fault. Verbose mode adds a line below the message for
+// every other fact of the record and of its error, with the values aligned.
 //
-// When verbose mode is disabled (default), only the message and crex error
-// info are shown. When enabled, all attributes are included.
-//
-// Example output (non-verbose):
+// Example output:
 //
 //	[info]: server started
 //	[error]: cannot load config: file is missing. Run init first.
 //	[error]: cannot save config: the disk could not be written. Free some space.
 //	  cause: write /etc/app.yaml: no space left on device
 //
-// Example output (verbose):
+// Example output in verbose mode:
 //
-//	[info]: server started port=8080 host=localhost
-//	[error]: cannot load config: file is missing. Run init first. class=user
+//	[info]: server started
+//	  host: localhost
+//	  port: 8080
+//	[error]: cannot save config: the disk could not be written. Free some space.
+//	  cause:  write /etc/app.yaml: no space left on device
+//	  path:   /etc/app.yaml
+//	  blame:  system
+//	  origin: example.com/app/config.Save (save.go:42)
 type PrettyFormatter struct {
-	UseColor bool // Whether to colorize log levels using ANSI escape codes.
-	Verbose  bool // Whether to include all attributes in the output.
+	UseColor bool // Whether to color the level and fade the keys, with ANSI escape codes.
+	Verbose  bool // Whether to show every fact of the record below its message.
 }
 
 // Creates a new pretty formatter.
@@ -44,117 +55,144 @@ func NewPrettyFormatter(useColor bool) *PrettyFormatter {
 	return &PrettyFormatter{UseColor: useColor}
 }
 
-// Writes a log record as a human-readable line.
+// Writes a log record: its message on one line, then its fields one per line.
 func (f *PrettyFormatter) Write(w io.Writer, rctx *RecordContext) error {
 	var sb strings.Builder
-
-	// Groups prefix
-	if len(rctx.Groups) > 0 {
-		sb.WriteString(strings.Join(rctx.Groups, "."))
-		sb.WriteString(" ")
-	}
-
-	// Level
-	sb.WriteString("[")
-	if f.UseColor {
-		sb.WriteString(levelColor(rctx.Record.Level))
-	}
-	sb.WriteString(strings.ToLower(rctx.Record.Level.String()))
-	if f.UseColor {
-		sb.WriteString(colorReset)
-	}
-	sb.WriteString("]: ")
-
-	// Write message with interpolated attributes
-	f.writeMessage(&sb, rctx)
-
-	sb.WriteString("\n")
-	_, err := w.Write([]byte(sb.String()))
-	return err
-}
-
-// Writes the message, handling crex errors specially.
-func (f *PrettyFormatter) writeMessage(sb *strings.Builder, rctx *RecordContext) {
+	f.writeLevel(&sb, rctx)
 	sb.WriteString(rctx.Record.Message)
-
-	// Single pass through attributes
+	var errFields, attrFields []slog.Attr
 	rctx.Record.Attrs(func(attr slog.Attr) bool {
-		// Resolve LogValuer if present
-		resolvedValue := attr.Value.Resolve()
-
-		if errMap, ok := asCrexError(resolvedValue); ok {
-			f.writeCrexError(sb, errMap)
-			return true
-		}
-		if f.Verbose {
-			f.writeInlineAttr(sb, attr)
+		if errMap, ok := asCrexError(attr.Value.Resolve()); ok {
+			writeErrorText(&sb, errMap)
+			errFields = append(errFields, f.errorFields(errMap, rctx.Record.Message)...)
+		} else if f.Verbose {
+			attrFields = append(attrFields, flatten(attr)...)
 		}
 		return true
 	})
+	sb.WriteString("\n")
+	f.writeFields(&sb, append(errFields, attrFields...))
+	_, err := io.WriteString(w, sb.String())
+	return err
 }
 
-// Writes an attribute inline in the message.
-func (f *PrettyFormatter) writeInlineAttr(sb *strings.Builder, attr slog.Attr) {
-	sb.WriteString(" ")
-	sb.WriteString(attr.Key)
-	sb.WriteString("=")
-	sb.WriteString(formatValue(attr.Value))
+// Writes the groups of the record, if any, and its level, as in "[error]: ".
+func (f *PrettyFormatter) writeLevel(sb *strings.Builder, rctx *RecordContext) {
+	if len(rctx.Groups) > 0 {
+		fmt.Fprintf(sb, "%s ", strings.Join(rctx.Groups, "."))
+	}
+	level := strings.ToLower(rctx.Record.Level.String())
+	if f.UseColor {
+		level = fmt.Sprintf("%s%s%s", levelColor(rctx.Record.Level), level, colorReset)
+	}
+	fmt.Fprintf(sb, "[%s]: ", level)
 }
 
-// Formats a slog.Value for inline display.
+// Writes the reason and the recovery of a crex error after the message, as in
+// "message: reason. Recovery.".
+func writeErrorText(sb *strings.Builder, errMap map[string]slog.Value) {
+	if reason := errorText(errMap, attrReason); reason != "" {
+		fmt.Fprintf(sb, ": %s", reason)
+	}
+	if recovery := errorText(errMap, attrRecovery); recovery != "" {
+		fmt.Fprintf(sb, ". %s", recovery)
+	}
+}
+
+// Returns the fields of a crex error, shown below the message of its record.
+//
+// The cause is shown unless the user is at fault, since it explains a failure
+// the user did not cause. Verbose mode shows the cause in any case, then the
+// description when the message does not say it, the details, the blame,
+// whether trying again may succeed, and where in the code the error started.
+func (f *PrettyFormatter) errorFields(errMap map[string]slog.Value, message string) []slog.Attr {
+	if !f.Verbose {
+		if errorText(errMap, attrBlame) == BlameUser.String() {
+			return nil
+		}
+		return pick(errMap, attrCause)
+	}
+	var fields []slog.Attr
+	if description := errorText(errMap, attrDescription); description != "" && description != message {
+		fields = append(fields, slog.String(attrDescription, description))
+	}
+	fields = append(fields, pick(errMap, attrCause)...)
+	if details, ok := errMap[attrDetails]; ok {
+		fields = append(fields, details.Group()...)
+	}
+	return append(fields, pick(errMap, attrBlame, attrTransient, attrOrigin)...)
+}
+
+// Returns the attributes of a crex error under keys, in that order, leaving
+// out the ones it does not have.
+func pick(errMap map[string]slog.Value, keys ...string) []slog.Attr {
+	var out []slog.Attr
+	for _, key := range keys {
+		if value, ok := errMap[key]; ok {
+			out = append(out, slog.Any(key, value))
+		}
+	}
+	return out
+}
+
+// Returns the text of the attribute key of a crex error, or the empty string
+// when it has none.
+func errorText(errMap map[string]slog.Value, key string) string {
+	if value, ok := errMap[key]; ok {
+		return value.String()
+	}
+	return ""
+}
+
+// Returns attr as fields: itself, or the attributes of its group, under keys
+// joined with a dot, as in "request.method".
+func flatten(attr slog.Attr) []slog.Attr {
+	value := attr.Value.Resolve()
+	if value.Kind() != slog.KindGroup {
+		return []slog.Attr{slog.Any(attr.Key, value)}
+	}
+	var fields []slog.Attr
+	for _, member := range value.Group() {
+		for _, field := range flatten(member) {
+			if attr.Key != "" {
+				field.Key = fmt.Sprintf("%s.%s", attr.Key, field.Key)
+			}
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
+
+// Writes fields one per line, indented below the message, with their values
+// aligned.
+//
+// A value of more than one line keeps its alignment on the next lines.
+func (f *PrettyFormatter) writeFields(sb *strings.Builder, fields []slog.Attr) {
+	width := 0
+	for _, field := range fields {
+		width = max(width, len(field.Key))
+	}
+	continuation := fmt.Sprintf("\n%s", strings.Repeat(" ", len(fieldIndent)+width+2))
+	for _, field := range fields {
+		key := fmt.Sprintf("%s:", field.Key)
+		if f.UseColor {
+			key = fmt.Sprintf("%s%s%s", colorFaint, key, colorReset)
+		}
+		padding := strings.Repeat(" ", width-len(field.Key)+1)
+		value := strings.ReplaceAll(formatValue(field.Value), "\n", continuation)
+		fmt.Fprintf(sb, "%s%s%s%s\n", fieldIndent, key, padding, value)
+	}
+}
+
+// Returns the text of the value of a field.
 func formatValue(v slog.Value) string {
 	switch v.Kind() {
 	case slog.KindDuration:
 		return v.Duration().String()
 	case slog.KindTime:
 		return v.Time().Format(time.TimeOnly)
-	case slog.KindGroup:
-		var parts []string
-		for _, attr := range v.Group() {
-			parts = append(parts, fmt.Sprintf("%s=%s", attr.Key, formatValue(attr.Value)))
-		}
-		return fmt.Sprintf("{%s}", strings.Join(parts, " "))
 	default:
 		return v.String()
-	}
-}
-
-// Writes the reason and recovery of a crex error after the message, in
-// "message: reason. recovery" format.
-//
-// The cause of an error that is not a user error goes on its own line, since
-// the reason never holds the text of another error and the cause is what
-// explains such a failure. Verbose mode shows it with the other attributes.
-func (f *PrettyFormatter) writeCrexError(sb *strings.Builder, errMap map[string]slog.Value) {
-	if reason, ok := errMap[attrReason]; ok && reason.String() != "" {
-		sb.WriteString(": ")
-		sb.WriteString(reason.String())
-	}
-
-	if recovery, ok := errMap[attrRecovery]; ok && recovery.String() != "" {
-		sb.WriteString(". ")
-		sb.WriteString(recovery.String())
-	}
-
-	if !f.Verbose {
-		class, hasClass := errMap[attrClass]
-		if cause, ok := errMap[attrCause]; ok && hasClass && class.String() != string(ErrorClassUser) {
-			sb.WriteString("\n  cause: ")
-			sb.WriteString(cause.String())
-		}
-	}
-
-	// In verbose mode, include additional error details
-	if f.Verbose {
-		for key, val := range errMap {
-			if key == attrReason || key == attrRecovery || key == attrDescription || key == crexErrorMarker {
-				continue
-			}
-			sb.WriteString(" ")
-			sb.WriteString(key)
-			sb.WriteString("=")
-			sb.WriteString(formatValue(val))
-		}
 	}
 }
 

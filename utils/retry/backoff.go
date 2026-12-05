@@ -31,7 +31,10 @@ func NewBackoff(strategy Strategy, reset time.Duration) (*Backoff, error) {
 	if reset < 0 {
 		return nil, crex.Newf(ErrInvalidStrategy, "backoff reset %s is negative", reset)
 	}
-	return &Backoff{strategy: strategy, reset: reset}, nil
+	return &Backoff{
+		strategy: strategy,
+		reset:    reset,
+	}, nil
 }
 
 // Returns the wait before the next attempt, given how long the last one ran.

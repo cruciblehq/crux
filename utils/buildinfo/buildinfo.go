@@ -16,13 +16,13 @@ const localBuild = "(local)"
 // Stage that is left out of version strings.
 const mainStage = "main"
 
-// Module version the Go toolchain records for a build outside a module download.
+// Module version the Go toolchain embeds for a build outside a module download.
 const develVersion = "(devel)"
 
 // Build setting that holds the version control revision.
 const vcsRevision = "vcs.revision"
 
-// Length a revision recorded by the Go toolchain is shortened to.
+// Length that a revision embedded by the Go toolchain is shortened to.
 const shortRevisionLength = 12
 
 // Build identity of a binary.
@@ -35,7 +35,7 @@ type Info struct {
 // Returns the build identity for the given link time values.
 //
 // A version or commit that was not set at link time is taken from what the Go
-// toolchain recorded in the binary, when it recorded one: the module version
+// toolchain embedded in the binary, when it embedded one: the module version
 // for a binary installed with "go install module@version", and the revision of
 // the version control checkout the binary was built from.
 func New(version, stage, commit string) Info {

@@ -5,67 +5,51 @@ import (
 	"testing"
 )
 
-func TestAssert_True(t *testing.T) {
-	defer func() {
-		if r := recover(); r != nil {
-			t.Errorf("Assert() panicked with true condition: %v", r)
-		}
-	}()
-
-	Assert(true, "should not panic")
-}
-
-func TestAssertf_True(t *testing.T) {
-	defer func() {
-		if r := recover(); r != nil {
-			t.Errorf("Assertf() panicked with true condition: %v", r)
-		}
-	}()
-
-	Assertf(true, "should not panic: %s", "test")
-}
-
-// Note: The following tests only work when compiled with -tags=debug
-// In release builds, assertions are no-ops and will not panic
-
-func checkAssertPanic(t *testing.T, r any, want ...string) {
+func turnOnAssertions(t *testing.T) {
 	t.Helper()
-	msg, ok := r.(string)
-	if !ok {
-		t.Errorf("panic value is not a string: %v", r)
-		return
+	on := assertionsOn
+	assertionsOn = true
+	t.Cleanup(func() {
+		assertionsOn = on
+	})
+}
+
+func panicOf(f func()) (r any) {
+	defer func() {
+		r = recover()
+	}()
+	f()
+	return nil
+}
+
+func TestAssertTrueDoesNotPanic(t *testing.T) {
+	turnOnAssertions(t)
+	if r := panicOf(func() { Assert(true, "fine") }); r != nil {
+		t.Errorf("Assert(true) panicked with %v, want no panic", r)
 	}
-	for _, sub := range want {
-		if !strings.Contains(msg, sub) {
-			t.Errorf("panic message does not contain %q: %s", sub, msg)
+}
+
+func TestAssertFalseWhenOffDoesNotPanic(t *testing.T) {
+	if r := panicOf(func() { Assert(false, "ignored") }); r != nil {
+		t.Errorf("Assert(false) panicked with %v, want no panic while assertions are off", r)
+	}
+}
+
+func TestAssertFalseWhenOnPanics(t *testing.T) {
+	turnOnAssertions(t)
+	r := panicOf(func() { Assert(false, "test message") })
+	msg, _ := r.(string)
+	for _, want := range []string{"assertion failed: test message", "assert_test.go"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("panic = %v, want it to contain %q", r, want)
 		}
 	}
 }
 
-func TestAssert_False_Debug(t *testing.T) {
-	defer func() {
-		r := recover()
-		if r != nil {
-			checkAssertPanic(t, r, "assertion failed", "test message", "at ", "assert_test.go")
-		} else {
-			// In release builds, this is expected (no-op)
-			t.Skip("Assert is no-op in release builds (compiled without -tags=debug)")
-		}
-	}()
-
-	Assert(false, "test message")
-}
-
-func TestAssertf_False_Debug(t *testing.T) {
-	defer func() {
-		r := recover()
-		if r != nil {
-			checkAssertPanic(t, r, "assertion failed", "test value: 42", "at ")
-		} else {
-			// In release builds, this is expected (no-op)
-			t.Skip("Assertf is no-op in release builds (compiled without -tags=debug)")
-		}
-	}()
-
-	Assertf(false, "test value: %d", 42)
+func TestAssertfFalseWhenOnPanics(t *testing.T) {
+	turnOnAssertions(t)
+	r := panicOf(func() { Assertf(false, "test value: %d", 42) })
+	if msg, _ := r.(string); !strings.Contains(msg, "assertion failed: test value: 42") {
+		t.Errorf("panic = %v, want the formatted message", r)
+	}
 }

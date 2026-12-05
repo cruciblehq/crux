@@ -183,7 +183,10 @@ func TestResolveValue(t *testing.T) {
 		{
 			name:  "group",
 			value: slog.GroupValue(slog.String("a", "1"), slog.Int("b", 2)),
-			want:  map[string]any{"a": "1", "b": int64(2)},
+			want: map[string]any{
+				"a": "1",
+				"b": int64(2),
+			},
 		},
 		{
 			name: "nested group",
@@ -199,7 +202,9 @@ func TestResolveValue(t *testing.T) {
 		{
 			name:  "log valuer",
 			value: slog.AnyValue(testValuer{}),
-			want:  map[string]any{"a": "1"},
+			want: map[string]any{
+				"a": "1",
+			},
 		},
 	}
 
