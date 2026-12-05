@@ -51,39 +51,36 @@ func ensureOutputDir(outputPath string) error {
 // output extension, and the archive appears at outputPath only once it is
 // complete.
 func createArchive(outputPath, buildDir string) error {
-	const (
-		description = "failed to create package archive"
-		reason      = "could not write the archive to disk"
-		recovery    = "Check that you have write permissions for the output path."
-	)
+	const description = "cannot create package archive"
 
 	format, err := archive.FormatOfName(outputPath)
 	if err != nil {
-		return crex.UserError(description, "the output path does not name a supported archive format").
+		return crex.From(err).
+			Description(description).
 			Recovery("Use an output path that ends in .tar.zst.").
-			Cause(err).
 			Err()
 	}
 
 	af, err := file.CreateAtomic(filepath.Dir(outputPath), file.DefaultFileMode)
 	if err != nil {
-		return crex.SystemError(description, reason).
-			Recovery(recovery).
-			Cause(crex.Wrap(ErrFileSystemOperation, err)).
+		return crex.From(crex.Explain(err)).
+			Is(ErrFileSystemOperation).
+			Description(description).
+			Reason("the archive could not be written to %s", outputPath).
 			Err()
 	}
 	defer af.Abort()
 
 	if err := archive.Write(af, buildDir, "", format); err != nil {
-		return crex.SystemError(description, reason).
-			Recovery(recovery).
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description(description).
 			Err()
 	}
 	if err := af.Commit(outputPath); err != nil {
-		return crex.SystemError(description, reason).
-			Recovery(recovery).
-			Cause(crex.Wrap(ErrFileSystemOperation, err)).
+		return crex.From(crex.Explain(err)).
+			Is(ErrFileSystemOperation).
+			Description(description).
+			Reason("the archive could not be written to %s", outputPath).
 			Err()
 	}
 

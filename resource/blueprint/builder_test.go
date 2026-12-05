@@ -29,7 +29,11 @@ stages:
 `
 
 func testResource() manifest.Resource {
-	return manifest.Resource{Type: manifest.TypeBlueprint, Name: "ns/shop", Version: "1.0.0"}
+	return manifest.Resource{
+		Type:    manifest.TypeBlueprint,
+		Name:    "ns/shop",
+		Version: "1.0.0",
+	}
 }
 
 func writeServiceManifest(t *testing.T, dir string) {
@@ -90,7 +94,11 @@ func TestResolvePlanLocalService(t *testing.T) {
 	writeServiceManifest(t, src)
 	path := filepath.Join(t.TempDir(), "api.tar.zst")
 	frozen := writePackage(t, src, path)
-	cfg := &manifest.Blueprint{Services: []manifest.Ref{{ID: "api", Ref: fmt.Sprintf("file://%s", path), Args: manifest.Args{"size": "small"}}}}
+	cfg := &manifest.Blueprint{
+		Services: []manifest.Ref{
+			{ID: "api", Ref: fmt.Sprintf("file://%s", path), Args: manifest.Args{"size": "small"}},
+		},
+	}
 
 	p, err := resolvePlan(context.Background(), cfg, "dev", testResource(), unreachableSource(t), "/elsewhere", defaultCompute())
 	if err != nil {
@@ -122,7 +130,11 @@ func TestResolvePlanRelativeLocalService(t *testing.T) {
 	writeServiceManifest(t, src)
 	base := t.TempDir()
 	frozen := writePackage(t, src, filepath.Join(base, "services", "api.tar.zst"))
-	cfg := &manifest.Blueprint{Services: []manifest.Ref{{ID: "api", Ref: "file:services/api.tar.zst"}}}
+	cfg := &manifest.Blueprint{
+		Services: []manifest.Ref{
+			{ID: "api", Ref: "file:services/api.tar.zst"},
+		},
+	}
 
 	p, err := resolvePlan(context.Background(), cfg, "dev", testResource(), unreachableSource(t), base, defaultCompute())
 	if err != nil {
@@ -136,7 +148,11 @@ func TestResolvePlanRelativeLocalService(t *testing.T) {
 func TestResolvePlanLocalServiceWithoutManifest(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "api.tar.zst")
 	writePackage(t, t.TempDir(), path)
-	cfg := &manifest.Blueprint{Services: []manifest.Ref{{ID: "api", Ref: fmt.Sprintf("file://%s", path)}}}
+	cfg := &manifest.Blueprint{
+		Services: []manifest.Ref{
+			{ID: "api", Ref: fmt.Sprintf("file://%s", path)},
+		},
+	}
 
 	_, err := resolvePlan(context.Background(), cfg, "dev", testResource(), unreachableSource(t), "/elsewhere", defaultCompute())
 	if !errors.Is(err, ErrBuildPlan) {
@@ -203,7 +219,12 @@ func TestNewBuilder(t *testing.T) {
 		t.Errorf("compute host = %q, want %q", localCfg.Host, localComputeHost)
 	}
 
-	custom := NewBuilder(src, "/work", "prod", testResource(), manifest.Compute{Type: manifest.ComputeTypeLocal, Config: &manifest.ComputeLocal{Host: "example.com"}})
+	custom := NewBuilder(src, "/work", "prod", testResource(), manifest.Compute{
+		Type: manifest.ComputeTypeLocal,
+		Config: &manifest.ComputeLocal{
+			Host: "example.com",
+		},
+	})
 	customCfg, ok := custom.compute.Config.(*manifest.ComputeLocal)
 	if !ok {
 		t.Fatalf("custom compute.Config = %T, want *manifest.ComputeLocal", custom.compute.Config)
@@ -263,7 +284,11 @@ func TestValidateEnvironment(t *testing.T) {
 	}
 
 	// Required variable present, optional omitted: valid.
-	env := &manifest.Environment{Variables: map[string]string{"REQUIRED": "v"}}
+	env := &manifest.Environment{
+		Variables: map[string]string{
+			"REQUIRED": "v",
+		},
+	}
 	if err := validateEnvironment(schema, env); err != nil {
 		t.Fatalf("required present: %v", err)
 	}
@@ -274,7 +299,9 @@ func TestBinPack(t *testing.T) {
 		{service: manifest.Ref{ID: "a"}},
 		{service: manifest.Ref{ID: "b"}},
 	}
-	compute := map[string]manifest.Compute{"only": {}}
+	compute := map[string]manifest.Compute{
+		"only": {},
+	}
 
 	got := binPack(results, compute)
 	if got["a"] != "only" || got["b"] != "only" {
@@ -293,7 +320,13 @@ func TestReplicaID(t *testing.T) {
 	if len(id) != len("api-")+replicaSuffixLength || id[:4] != "api-" {
 		t.Errorf("replicaID(api) = %q, want api- and a suffix of %d characters", id, replicaSuffixLength)
 	}
-	r := manifest.Replica{ID: id, Service: "api", Workers: []manifest.Worker{{Name: "main"}}}
+	r := manifest.Replica{
+		ID:      id,
+		Service: "api",
+		Workers: []manifest.Worker{
+			{Name: "main"},
+		},
+	}
 	if err := r.Validate(); err != nil {
 		t.Errorf("Replica{ID: %q}.Validate() = %v, want nil", id, err)
 	}
@@ -302,7 +335,13 @@ func TestReplicaID(t *testing.T) {
 func TestReplicaID_LongService(t *testing.T) {
 	service := fmt.Sprintf("a%s", strings.Repeat("-b", 31))
 	id := replicaID(service)
-	r := manifest.Replica{ID: id, Service: service, Workers: []manifest.Worker{{Name: "main"}}}
+	r := manifest.Replica{
+		ID:      id,
+		Service: service,
+		Workers: []manifest.Worker{
+			{Name: "main"},
+		},
+	}
 	if err := r.Validate(); err != nil {
 		t.Errorf("Replica{ID: %q}.Validate() = %v, want nil", id, err)
 	}

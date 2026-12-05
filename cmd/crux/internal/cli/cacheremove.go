@@ -12,6 +12,8 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
+const descRemoveCacheEntries = "cannot remove cache entries"
+
 // Represents the 'crux cache remove' command.
 //
 // Removes the entries of the given references.
@@ -24,7 +26,9 @@ type CacheRemoveCmd struct {
 func (c *CacheRemoveCmd) Run(_ context.Context) error {
 	localCache, err := cache.Open(dirs.Registry())
 	if err != nil {
-		return err
+		return crex.From(err).
+			Description(descRemoveCacheEntries).
+			Err()
 	}
 	defer localCache.Close()
 
@@ -32,14 +36,18 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 
 	resType, err := manifest.ParseResourceType(c.Type)
 	if err != nil {
-		return crex.UserError("invalid resource type", c.Type).
-			Recovery("Use a valid resource type such as 'widget' or 'service'.").
+		return crex.From(err).
+			Description(descRemoveCacheEntries).
+			Recovery("Use a resource type such as 'widget' or 'service'.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 
 	for _, refStr := range c.References {
 		if err := removeReference(localCache, resType, refStr); err != nil {
-			return err
+			return crex.From(err).
+				Description(descRemoveCacheEntries).
+				Err()
 		}
 	}
 
@@ -53,9 +61,9 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 func removeReference(c *cache.Cache, resType manifest.ResourceType, refStr string) error {
 	ref, err := reference.Parse(refStr, string(resType))
 	if err != nil {
-		return crex.UserErrorf("invalid reference", "%q is not a valid reference", refStr).
-			Recovery("Use the format 'namespace/resource version'.").
-			Cause(err).
+		return crex.From(err).
+			Recovery("Write the reference as 'namespace/resource version'.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 	entries, err := registry.Cached(c, ref)

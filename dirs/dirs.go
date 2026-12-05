@@ -22,6 +22,7 @@ const (
 	trustName     = "trust"     // Certificate authority certificates and revocation list.
 	instancesName = "instances" // Instance identifiers and enrollment tokens.
 	secretsName   = "secrets"   // Private keys and credentials.
+	reportsName   = "reports"   // Reports of failures.
 )
 
 // Returns the directory for settings the user configures.
@@ -71,6 +72,12 @@ func Instances() string {
 // The directory and its files are readable only by the user.
 func Secrets() string {
 	return filepath.Join(data(), secretsName)
+}
+
+// Returns the directory for reports of failures, kept so the user can read
+// them before they are sent.
+func Reports() string {
+	return filepath.Join(data(), reportsName)
 }
 
 // Returns the directory for temporary files.

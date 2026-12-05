@@ -16,7 +16,7 @@ func (c *LocalStopCmd) Run(ctx context.Context) error {
 
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
-		return err
+		return localStopError(err)
 	}
 	name := compute.DefaultLocalInstanceID()
 
@@ -39,8 +39,7 @@ func (c *LocalStopCmd) Run(ctx context.Context) error {
 	return nil
 }
 
-// Returns a user error for a failed 'stop' when the cause is a known local
-// instance state.
+// Classifies an error of 'stop' ([localError]).
 func localStopError(err error) error {
 	return localError(err, "cannot stop local instance", "Run 'crux local start' to start the local instance.")
 }

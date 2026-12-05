@@ -15,13 +15,21 @@ func TestProcessResult(t *testing.T) {
 	}
 
 	// Warnings only: still success.
-	warnOnly := es.BuildResult{Warnings: []es.Message{{Text: "careful"}}}
+	warnOnly := es.BuildResult{
+		Warnings: []es.Message{
+			{Text: "careful"},
+		},
+	}
 	if err := processResult(warnOnly); err != nil {
 		t.Fatalf("warnings only: %v", err)
 	}
 
 	// Any error fails with ErrBuild.
-	withErr := es.BuildResult{Errors: []es.Message{{Text: "boom"}}}
+	withErr := es.BuildResult{
+		Errors: []es.Message{
+			{Text: "boom"},
+		},
+	}
 	if err := processResult(withErr); !errors.Is(err, ErrBuild) {
 		t.Fatalf("error result = %v, want ErrBuild", err)
 	}
@@ -59,10 +67,14 @@ func TestNormalizeMessage(t *testing.T) {
 		t.Errorf("got %+v, want lowercased error message", d)
 	}
 
-	// With a location, the message is prefixed and line/column are recorded.
+	// With a location, the message is prefixed and line/column are kept.
 	d = normalizeMessage(es.Message{
-		Text:     "Unexpected token",
-		Location: &es.Location{File: "a.js", Line: 3, Column: 7},
+		Text: "Unexpected token",
+		Location: &es.Location{
+			File:   "a.js",
+			Line:   3,
+			Column: 7,
+		},
 	}, severityWarning)
 	if d.message != "a.js:3:7: unexpected token" {
 		t.Errorf("message = %q", d.message)
@@ -73,7 +85,11 @@ func TestNormalizeMessage(t *testing.T) {
 }
 
 func TestFormatLocation(t *testing.T) {
-	loc := es.Location{File: "main.js", Line: 12, Column: 4}
+	loc := es.Location{
+		File:   "main.js",
+		Line:   12,
+		Column: 4,
+	}
 	if got := formatLocation(loc); got != "main.js:12:4" {
 		t.Errorf("formatLocation = %q, want main.js:12:4", got)
 	}

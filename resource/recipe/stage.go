@@ -49,9 +49,11 @@ func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, st
 			b.agent.RemoveContainer(ctx, ctr)
 			err = crex.At(crex.At(crex.Wrap(ErrBuild, err), "step", j+1), "stage", num)
 			if errors.Is(err, ErrStepFailed) {
-				return "", crex.UserErrorf("build step failed", "step %d of stage %d failed", j+1, num).
+				return "", crex.From(err).
+					Description("build step failed").
+					Reason("step %d of stage %d failed", crex.Safe(j+1), crex.Safe(num)).
 					Recovery("Check the output above, fix the step in crucible.yaml, then build again.").
-					Cause(err).
+					Blame(crex.BlameUser).
 					Err()
 			}
 			return "", err

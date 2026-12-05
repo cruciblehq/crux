@@ -13,9 +13,7 @@ var providers = map[ProviderName]Provider{
 func ProviderFor(name ProviderName) (Provider, error) {
 	p, ok := providers[name]
 	if !ok {
-		return nil, crex.ProgrammingErrorf("unknown compute provider", "no provider is registered as %q", name).
-			Cause(ErrUnsupportedProvider).
-			Err()
+		return nil, crex.Newf(ErrUnsupportedProvider, "no compute provider is registered as %q", name)
 	}
 	return p, nil
 }

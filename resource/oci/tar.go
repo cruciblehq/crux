@@ -74,7 +74,9 @@ func writeScratchConfig(tw *tar.Writer, arch string) (godigest.Digest, int64, er
 // byte length.
 func writeScratchManifest(tw *tar.Writer, configDigest godigest.Digest, configSize int64) (godigest.Digest, int64, error) {
 	mfst, err := json.Marshal(ocispecv1.Manifest{
-		Versioned: ocispec.Versioned{SchemaVersion: ociSchemaVersion},
+		Versioned: ocispec.Versioned{
+			SchemaVersion: ociSchemaVersion,
+		},
 		MediaType: ocispecv1.MediaTypeImageManifest,
 		Config: ocispecv1.Descriptor{
 			MediaType: ocispecv1.MediaTypeImageConfig,
@@ -97,7 +99,9 @@ func writeScratchManifest(tw *tar.Writer, configDigest godigest.Digest, configSi
 // the unnamed manifest and reports no images.
 func writeScratchIndex(tw *tar.Writer, mfstDigest godigest.Digest, mfstSize int64) error {
 	index, err := json.Marshal(ocispecv1.Index{
-		Versioned: ocispec.Versioned{SchemaVersion: ociSchemaVersion},
+		Versioned: ocispec.Versioned{
+			SchemaVersion: ociSchemaVersion,
+		},
 		MediaType: ocispecv1.MediaTypeImageIndex,
 		Manifests: []ocispecv1.Descriptor{
 			{

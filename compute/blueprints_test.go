@@ -11,7 +11,10 @@ import (
 	"github.com/cruciblehq/utils-go/httpx"
 )
 
-var shop = manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+var shop = manifest.BlueprintID{
+	Name:    "acme/shop",
+	Version: "1.0.0",
+}
 
 func checkBlueprintPath(t *testing.T, r *http.Request) {
 	t.Helper()
@@ -50,7 +53,11 @@ func TestCreateBlueprint(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	info := agent.BlueprintInfo{Compute: "c1", Token: "token", TokenRegistry: "https://hub.example.com"}
+	info := agent.BlueprintInfo{
+		Compute:       "c1",
+		Token:         "token",
+		TokenRegistry: "https://hub.example.com",
+	}
 	if err := c.CreateBlueprint(context.Background(), shop, info); err != nil {
 		t.Errorf("CreateBlueprint() = %v, want nil", err)
 	}
@@ -100,7 +107,10 @@ func TestReadBlueprint(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodGet, agent.PatternBlueprint), func(w http.ResponseWriter, r *http.Request) {
 		checkBlueprintPath(t, r)
-		writeBody(t, w, http.StatusOK, agent.MediaTypeBlueprint, agent.Blueprint{ID: shop, Started: true})
+		writeBody(t, w, http.StatusOK, agent.MediaTypeBlueprint, agent.Blueprint{
+			ID:      shop,
+			Started: true,
+		})
 	})
 	c := serveClient(t, mux)
 
@@ -128,7 +138,12 @@ func TestReadBlueprintNotFound(t *testing.T) {
 func TestListBlueprints(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodGet, agent.PatternBlueprintList), func(w http.ResponseWriter, r *http.Request) {
-		list := agent.BlueprintList{Blueprints: []manifest.BlueprintID{shop, {Name: "acme/shop", Version: "2.0.0"}}}
+		list := agent.BlueprintList{
+			Blueprints: []manifest.BlueprintID{
+				shop,
+				{Name: "acme/shop", Version: "2.0.0"},
+			},
+		}
 		writeBody(t, w, http.StatusOK, agent.MediaTypeBlueprintList, list)
 	})
 	c := serveClient(t, mux)

@@ -9,7 +9,10 @@ import (
 )
 
 func TestResolveEntryPoint(t *testing.T) {
-	res, err := resolveModule(es.BuildOptions{}, es.OnResolveArgs{Path: "index.js", Kind: es.ResolveEntryPoint})
+	res, err := resolveModule(es.BuildOptions{}, es.OnResolveArgs{
+		Path: "index.js",
+		Kind: es.ResolveEntryPoint,
+	})
 	if err != nil {
 		t.Fatalf("resolveModule entry point: %v", err)
 	}
@@ -19,7 +22,9 @@ func TestResolveEntryPoint(t *testing.T) {
 }
 
 func TestResolveImportExternal(t *testing.T) {
-	opts := es.BuildOptions{External: []string{"react", "@cruciblehq/ui"}}
+	opts := es.BuildOptions{
+		External: []string{"react", "@cruciblehq/ui"},
+	}
 
 	// Exact match is marked external.
 	res, err := resolveImport(opts, es.OnResolveArgs{Path: "react"})
@@ -46,7 +51,10 @@ func TestResolveImportRelative(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res, err := resolveImport(es.BuildOptions{}, es.OnResolveArgs{Path: "./foo", ResolveDir: dir})
+	res, err := resolveImport(es.BuildOptions{}, es.OnResolveArgs{
+		Path:       "./foo",
+		ResolveDir: dir,
+	})
 	if err != nil {
 		t.Fatalf("resolveImport relative: %v", err)
 	}

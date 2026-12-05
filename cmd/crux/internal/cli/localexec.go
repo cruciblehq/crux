@@ -18,7 +18,7 @@ type LocalExecCmd struct {
 func (c *LocalExecCmd) Run(ctx context.Context) error {
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
-		return err
+		return localExecError(err)
 	}
 	name := compute.DefaultLocalInstanceID()
 
@@ -26,11 +26,16 @@ func (c *LocalExecCmd) Run(ctx context.Context) error {
 
 	exitCode, err := p.ExecInstance(ctx, name, os.Stdout, os.Stderr, cmd[0], cmd[1:]...)
 	if err != nil {
-		return localError(err, "cannot run command in local instance", "Run 'crux local start' to start the local instance first.")
+		return localExecError(err)
 	}
 
 	if exitCode != 0 {
 		os.Exit(exitCode)
 	}
 	return nil
+}
+
+// Classifies an error of 'exec' ([localError]).
+func localExecError(err error) error {
+	return localError(err, "cannot run command in local instance", "Run 'crux local start' to start the local instance first.")
 }

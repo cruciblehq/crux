@@ -63,7 +63,10 @@ func Open(dir, keyDir string) (*Authority, error) {
 	if err := os.MkdirAll(dir, file.OwnerDirMode); err != nil {
 		return nil, err
 	}
-	a := &Authority{dir: dir, keyDir: keyDir}
+	a := &Authority{
+		dir:    dir,
+		keyDir: keyDir,
+	}
 
 	root, err := readCertificate(filepath.Join(dir, rootFile))
 	if errors.Is(err, fs.ErrNotExist) {

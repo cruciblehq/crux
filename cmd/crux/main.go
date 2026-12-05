@@ -15,7 +15,7 @@ import (
 // The entry point for the Crux CLI application.
 //
 // It initializes logging, displays startup information, and executes the root
-// command. If any error occurs during execution, it exits with a non-zero code.
+// command, then exits with the code the command ends with.
 func main() {
 	slog.SetDefault(logger())
 
@@ -30,12 +30,9 @@ func main() {
 	)
 
 	ctx, stop := setUpSignalHandler()
-	defer stop()
-
-	if err := cli.Execute(ctx); err != nil {
-		crex.LogError(slog.Default(), err)
-		os.Exit(1)
-	}
+	code := cli.Execute(ctx)
+	stop()
+	os.Exit(code)
 }
 
 // Creates a buffered logger for CLI operation.

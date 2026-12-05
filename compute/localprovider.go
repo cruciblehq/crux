@@ -37,7 +37,6 @@ type localProvider struct{}
 // reads it.
 func (p localProvider) ImportMachineImage(ctx context.Context, r io.Reader) (string, error) {
 	const description = "cannot import machine image"
-	const recoveryDiskSpace = "Free up disk space, then try again."
 
 	// The Lima driver reads the image path during a later call to
 	// CreateInstance, so this path must remain valid after this returns.
@@ -47,23 +46,23 @@ func (p localProvider) ImportMachineImage(ctx context.Context, r io.Reader) (str
 
 	f, err := createTemp("import-*.img")
 	if err != nil {
-		return "", crex.SystemError(description, "failed to create a temporary file for the image").
-			Recovery(recoveryDiskSpace).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason("a temporary file for the image could not be created").
 			Err()
 	}
 	name := f.Name()
 	if _, err := io.Copy(f, r); err != nil {
 		f.Close()
-		return "", crex.SystemError(description, "failed to write the image to a temporary file").
-			Recovery(recoveryDiskSpace).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason("the image could not be written to a temporary file").
 			Err()
 	}
 	if err := f.Close(); err != nil {
-		return "", crex.SystemError(description, "failed to finalize the temporary image file").
-			Recovery(recoveryDiskSpace).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason("the image could not be written to a temporary file").
 			Err()
 	}
 	return lima.ImportMachineImage(ctx, name)
@@ -152,7 +151,7 @@ func (p localProvider) StopInstance(ctx context.Context, id string) error {
 func (p localProvider) ReadInstanceState(ctx context.Context, id string) (InstanceState, error) {
 	state, err := lima.ReadInstanceState(ctx)
 	if err != nil {
-		return 0, err
+		return "", err
 	}
 	if state != lima.StateStarted {
 		return limaStateToState(state), nil
@@ -191,19 +190,29 @@ func removeRecord(id string) error {
 	return nil
 }
 
-// Tags Lima lifecycle errors with the matching compute error.
+// Adds to an error of Lima the compute sentinel of its failure.
 func limaError(err error) error {
 	switch {
 	case errors.Is(err, lima.ErrInstanceNotFound):
-		return crex.Tag(err, ErrInstanceNotFound)
+		return crex.From(err).
+			Is(ErrInstanceNotFound).
+			Err()
 	case errors.Is(err, lima.ErrInstanceExists):
-		return crex.Tag(err, ErrInstanceExists)
+		return crex.From(err).
+			Is(ErrInstanceExists).
+			Err()
 	case errors.Is(err, lima.ErrInstanceStarted):
-		return crex.Tag(err, ErrInstanceStarted)
+		return crex.From(err).
+			Is(ErrInstanceStarted).
+			Err()
 	case errors.Is(err, lima.ErrInstanceNotStarted):
-		return crex.Tag(err, ErrInstanceNotStarted)
+		return crex.From(err).
+			Is(ErrInstanceNotStarted).
+			Err()
 	case errors.Is(err, lima.ErrMachineImageNotFound):
-		return crex.Tag(err, ErrMachineImageNotFound)
+		return crex.From(err).
+			Is(ErrMachineImageNotFound).
+			Err()
 	default:
 		return err
 	}

@@ -16,6 +16,12 @@ import (
 // Interface on this computer that Lima forwards cruxd's port to.
 const cruxdHost = "127.0.0.1"
 
+// Messages shared by failures of the VM.
+const (
+	descStartLocalEnvironment = "cannot start local environment"
+	recoveryRecreateVM        = "Recreate the local virtual machine, then try again."
+)
+
 // Creates and starts the instance from the given machine disk image.
 //
 // imageID is the local filesystem path to a QCOW2 disk image, as returned by
@@ -44,9 +50,10 @@ func StartInstance(ctx context.Context) error {
 	}
 
 	if err := limactlExecNoTTY(ctx, "start", limaInstanceName); err != nil {
-		return crex.SystemError("cannot start local environment", "the local virtual machine failed to start").
-			Recovery("Recreate the local virtual machine and retry.").
-			Cause(err).
+		return crex.From(err).
+			Description(descStartLocalEnvironment).
+			Reason("the local virtual machine did not start").
+			Recovery(recoveryRecreateVM).
 			Err()
 	}
 	return nil
@@ -67,9 +74,10 @@ func StopInstance(ctx context.Context) error {
 	}
 
 	if err := limactlExec(ctx, "stop", limaInstanceName); err != nil {
-		return crex.SystemError("cannot stop local environment", "the local virtual machine failed to stop").
-			Recovery("Retry after recreating the local environment.").
-			Cause(err).
+		return crex.From(err).
+			Description("cannot stop local environment").
+			Reason("the local virtual machine did not stop").
+			Recovery(recoveryRecreateVM).
 			Err()
 	}
 	return nil
@@ -86,9 +94,10 @@ func RemoveInstance(ctx context.Context) error {
 	}
 
 	if err := limactlExec(ctx, "delete", "--force", limaInstanceName); err != nil {
-		return crex.SystemError("cannot remove local environment", "the local virtual machine could not be removed").
-			Recovery("Try again, or stop the local environment first.").
-			Cause(err).
+		return crex.From(err).
+			Description("cannot remove local environment").
+			Reason("the local virtual machine could not be removed").
+			Recovery("Stop the local virtual machine, then try again.").
 			Err()
 	}
 	return nil
@@ -138,16 +147,17 @@ func createAndStartInstance(ctx context.Context, imagePath string, enrollment []
 	}
 
 	if err := limactlExecNoTTY(ctx, "create", fmt.Sprintf("--name=%s", limaInstanceName), configPath); err != nil {
-		return crex.SystemError(description, "the local virtual machine could not be created").
-			Recovery("Retry after recreating the local virtual machine.").
-			Cause(err).
+		return crex.From(err).
+			Description(description).
+			Reason("the local virtual machine could not be created").
 			Err()
 	}
 
 	if err := limactlExecNoTTY(ctx, "start", limaInstanceName); err != nil {
-		return crex.SystemError("cannot start local environment", "the local virtual machine failed to start").
-			Recovery("Retry after recreating the local environment.").
-			Cause(err).
+		return crex.From(err).
+			Description(descStartLocalEnvironment).
+			Reason("the local virtual machine did not start").
+			Recovery(recoveryRecreateVM).
 			Err()
 	}
 

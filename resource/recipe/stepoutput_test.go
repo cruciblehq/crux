@@ -33,7 +33,10 @@ func captureLogs(t *testing.T, level slog.Level) *[]slog.Record {
 	t.Helper()
 	var records []slog.Record
 	prev := slog.Default()
-	slog.SetDefault(slog.New(captureHandler{level: level, records: &records}))
+	slog.SetDefault(slog.New(captureHandler{
+		level:   level,
+		records: &records,
+	}))
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	return &records
 }

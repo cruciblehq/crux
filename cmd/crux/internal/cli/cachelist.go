@@ -6,6 +6,7 @@ import (
 
 	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/spec/registry/cache"
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 // Represents the 'crux cache list' command.
@@ -16,15 +17,21 @@ type CacheListCmd struct{}
 // Prints the digest of each cached archive, followed by the reference it was
 // stored for when known.
 func (c *CacheListCmd) Run(_ context.Context) error {
+	const description = "cannot list cache entries"
+
 	localCache, err := cache.Open(dirs.Registry())
 	if err != nil {
-		return err
+		return crex.From(err).
+			Description(description).
+			Err()
 	}
 	defer localCache.Close()
 
 	entries, err := localCache.List()
 	if err != nil {
-		return err
+		return crex.From(err).
+			Description(description).
+			Err()
 	}
 
 	for _, entry := range entries {

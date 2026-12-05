@@ -19,14 +19,12 @@ import (
 // Make sure the HTTP client satisfies the agent contract.
 var _ agent.Agent = (*client)(nil)
 
-const descCruxdRequest = "cruxd request failed"
-
 // What each error code in an [agent.Error] means to crux.
 //
 // Codes not listed are failures of cruxd, with [reasonCruxdFailed] as reason.
 var errorCodes = map[agent.ErrorCode]struct {
-	sentinel error  // Sentinel the error is tagged with, or nil.
-	reason   string // Why the request failed, shown to the user.
+	sentinel error  // Sentinel the error matches, or nil.
+	reason   string // Why the request failed, when cruxd gave no message.
 }{
 	agent.ErrorCodeBadRequest:          {nil, "cruxd could not accept the request"},
 	agent.ErrorCodeLeaseNotFound:       {agent.ErrLeaseNotFound, "the lease does not exist on the instance"},
@@ -75,8 +73,17 @@ type message struct {
 func Dial(ctx context.Context, addr string, cfg *tls.Config, revocations []byte) (agent.Agent, error) {
 	c := newClient(addr, cfg)
 	var resp agent.HandshakeResponse
-	req := agent.HandshakeRequest{Version: agent.Version, Revocations: revocations}
-	if err := c.call(ctx, http.MethodPost, agent.HandshakePath(), message{agent.MediaTypeHandshakeRequest, req}, http.StatusOK, message{agent.MediaTypeHandshakeResponse, &resp}); err != nil {
+	req := agent.HandshakeRequest{
+		Version:     agent.Version,
+		Revocations: revocations,
+	}
+	if err := c.call(ctx, http.MethodPost, agent.HandshakePath(), message{
+		agent.MediaTypeHandshakeRequest,
+		req,
+	}, http.StatusOK, message{
+		agent.MediaTypeHandshakeResponse,
+		&resp,
+	}); err != nil {
 		return nil, err
 	}
 	if resp.Version != agent.Version {
@@ -88,7 +95,10 @@ func Dial(ctx context.Context, addr string, cfg *tls.Config, revocations []byte)
 // Returns a client for cruxd at addr over TLS with cfg, without a handshake.
 func newClient(addr string, cfg *tls.Config) *client {
 	return &client{
-		base: (&url.URL{Scheme: "https", Host: addr}).String(),
+		base: (&url.URL{
+			Scheme: "https",
+			Host:   addr,
+		}).String(),
 		client: &http.Client{Transport: &http.Transport{
 			TLSClientConfig:   cfg,
 			ForceAttemptHTTP2: true,
@@ -138,7 +148,11 @@ func (c *client) send(ctx context.Context, method, path string, in message) (*ht
 	}
 	body, err := codec.Encode(in.value, agent.BodyFormat)
 	if err != nil {
-		return nil, crex.Wrap(ErrCruxd, err)
+		return nil, crex.From(err).
+			Is(ErrCruxd).
+			Description("cannot encode the request").
+			Blame(crex.BlameDeveloper).
+			Err()
 	}
 	return c.do(ctx, method, path, nil, in.mediaType.With(agent.BodyFormat), bytes.NewReader(body))
 }
@@ -161,9 +175,11 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, crex.SystemErrorf("cannot reach cruxd", "cruxd at %s did not answer", c.base).
+		return nil, crex.From(crex.Explain(err)).
+			Is(ErrCruxd).
+			Description("cannot reach cruxd").
 			Recovery("Check that the instance is running, then try again.").
-			Cause(crex.Wrap(ErrCruxd, err)).
+			Detail("address", c.base).
 			Err()
 	}
 	return resp, nil
@@ -193,50 +209,77 @@ func checkResponse(resp *http.Response, status int, contentType string) error {
 		return operationError(&e)
 	}
 	if resp.StatusCode != status {
-		return crex.Newf(ErrCruxd, "cruxd answered with status %d where %d is expected: %q", resp.StatusCode, status, httpx.ErrorBody(resp))
+		return crex.Fail(ErrCruxd).
+			Reason("cruxd answered with status %d where %d is expected", crex.Safe(resp.StatusCode), crex.Safe(status)).
+			Detail("body", httpx.ErrorBody(resp)).
+			Blame(crex.BlameSystem).
+			Err()
 	}
 	if contentType != "" && !mediatype.Matches(ct, contentType) {
-		return crex.Newf(ErrCruxd, "cruxd answered with media type %q where %q is expected", ct, contentType)
+		return crex.Fail(ErrCruxd).
+			Reason("cruxd answered with media type %q where %q is expected", crex.Safe(ct), crex.Safe(contentType)).
+			Blame(crex.BlameSystem).
+			Err()
 	}
 	return nil
 }
 
-// Returns e as a classified error that wraps [ErrCruxd] and keeps e in its
-// chain, tagged with the sentinel of its code when it has one, so callers can
-// match it with errors.Is.
+// Wraps e, the error cruxd answered with.
 //
-// The reason comes from the code ([errorCodes]), and the message of e is kept
-// as a detail. A code with a 4xx status means cruxd refused the request, which
-// is a user error. Any other code is a failure of cruxd or the instance, a
-// system error.
+// The returned error matches [ErrCruxd] and the sentinel of the code of e
+// ([errorCodes]), and keeps e in the chain. The message of e becomes the
+// reason, or the meaning of the code when there is no message, and the
+// returned error is public, since cruxd wrote the message for its client. A
+// failure inside cruxd blames the system, since the instance is the
+// environment of crux, and a service that is unavailable may come back. The
+// returned error keeps the identifier of the request, which finds the failure
+// in the logs of cruxd.
 func operationError(e *agent.Error) error {
-	err := crex.Wrap(ErrCruxd, e)
 	code, known := errorCodes[e.Code]
+	b := crex.From(e).
+		Is(ErrCruxd).
+		Public()
 	if code.sentinel != nil {
-		err = crex.Tag(err, code.sentinel)
+		b.Is(code.sentinel)
 	}
-	if status := e.Code.HTTPStatus(); known && status >= 400 && status < 500 {
-		return crex.UserError(descCruxdRequest, code.reason).Detail("message", e.Message).Cause(err).Err()
+	switch {
+	case e.Message != "":
+		b.Reason("%s", e.Message)
+	case known:
+		b.Reason(code.reason)
+	default:
+		b.Reason(reasonCruxdFailed)
 	}
-	reason := reasonCruxdFailed
-	if known {
-		reason = code.reason
+	switch e.Code {
+	case agent.ErrorCodeInternalError:
+		b.Blame(crex.BlameSystem)
+	case agent.ErrorCodeUnavailable:
+		b.Blame(crex.BlameSystem).
+			Transient()
 	}
-	return crex.SystemError(descCruxdRequest, reason).
-		Recovery("Check the state of the instance, then try again.").
-		Detail("message", e.Message).
-		Cause(err).
-		Err()
+	if e.RequestID != "" {
+		b.Detail(httpx.RequestIDKey, crex.Safe(e.RequestID))
+	}
+	return b.Err()
 }
 
 // Reads r to the end and decodes it into out.
+//
+// A body that does not decode is the fault of cruxd.
 func decodeBody(r io.Reader, out any) error {
 	data, err := io.ReadAll(r)
 	if err != nil {
-		return crex.Wrap(ErrCruxd, err)
+		return crex.From(crex.Explain(err)).
+			Is(ErrCruxd).
+			Description("cannot read the answer of cruxd").
+			Err()
 	}
 	if err := codec.Decode(data, out, agent.BodyFormat); err != nil {
-		return crex.Wrap(ErrCruxd, err)
+		return crex.From(err).
+			Is(ErrCruxd).
+			Reason("the answer of cruxd does not decode").
+			Blame(crex.BlameSystem).
+			Err()
 	}
 	return nil
 }

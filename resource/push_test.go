@@ -15,7 +15,13 @@ func TestPush_BlueprintWithLocalResource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := manifest.Manifest{Config: &manifest.Blueprint{Services: []manifest.Ref{{ID: "api", Ref: "file:dist/api.tar.zst"}}}}
+	m := manifest.Manifest{
+		Config: &manifest.Blueprint{
+			Services: []manifest.Ref{
+				{ID: "api", Ref: "file:dist/api.tar.zst"},
+			},
+		},
+	}
 	if err := Push(t.Context(), src, m, bytes.NewReader(nil)); !errors.Is(err, manifest.ErrNotPortable) {
 		t.Errorf("Push() = %v, want %v", err, manifest.ErrNotPortable)
 	}

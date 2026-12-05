@@ -17,9 +17,10 @@ import (
 // [ErrMachineImageNotFound] if the file cannot be accessed.
 func ImportMachineImage(_ context.Context, path string) (string, error) {
 	if _, err := os.Stat(path); err != nil {
-		return "", crex.SystemError("cannot access machine image", "the machine image file is missing or unreadable").
-			Recovery("Download the machine image again and retry.").
-			Cause(crex.Wrap(ErrMachineImageNotFound, err)).
+		return "", crex.From(crex.Explain(err)).
+			Is(ErrMachineImageNotFound).
+			Description("cannot access machine image").
+			Reason("the machine image file %s is missing or unreadable", path).
 			Err()
 	}
 	return path, nil

@@ -44,7 +44,10 @@ func (o *stepOutput) writer(stream string) io.Writer {
 		slog.Debug(text, logStreamKey, stream)
 		o.mu.Lock()
 		defer o.mu.Unlock()
-		o.lines = append(o.lines, outputLine{stream: stream, text: text})
+		o.lines = append(o.lines, outputLine{
+			stream: stream,
+			text:   text,
+		})
 		if len(o.lines) > keptOutputLines {
 			o.lines = slices.Delete(o.lines, 0, 1)
 		}

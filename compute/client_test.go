@@ -29,7 +29,10 @@ func writeBody(t *testing.T, w http.ResponseWriter, status int, mt mediatype.Med
 
 func writeError(t *testing.T, w http.ResponseWriter, code agent.ErrorCode, message string) {
 	t.Helper()
-	writeBody(t, w, code.HTTPStatus(), agent.MediaTypeError, agent.Error{Code: code, Message: message})
+	writeBody(t, w, code.HTTPStatus(), agent.MediaTypeError, agent.Error{
+		Code:    code,
+		Message: message,
+	})
 }
 
 func readBody(t *testing.T, r *http.Request, mt mediatype.MediaType, v any) {
@@ -174,26 +177,33 @@ func TestHealthUnavailable(t *testing.T) {
 	if !errors.Is(err, ErrCruxd) || !errors.As(err, &e) || e.Code != agent.ErrorCodeUnavailable {
 		t.Errorf("Health() = %v, want an unavailable agent error", err)
 	}
-	var cerr *crex.Error
-	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassSystem || cerr.Reason() != "a service cruxd depends on is unavailable" {
-		t.Errorf("Health() = %v, want a system error saying a service is unavailable", err)
+	if got := crex.BlameOf(err); got != crex.BlameSystem {
+		t.Errorf("BlameOf() = %q, want %q", got, crex.BlameSystem)
 	}
-	if msg, _ := cerr.Detail("message"); msg != "containerd is not serving" {
-		t.Errorf("message detail = %v, want %q", msg, "containerd is not serving")
+	if !crex.IsTransient(err) {
+		t.Error("IsTransient() = false, want true")
+	}
+	if got, want := crex.Reason(err), "containerd is not serving"; got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
-func TestRefusedRequestIsUserError(t *testing.T) {
+func TestRefusedRequestHasNoBlame(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
-		writeError(t, w, agent.ErrorCodeContainerNotFound, "container not found")
+		writeError(t, w, agent.ErrorCodeContainerNotFound, "container c1 does not exist")
 	})
 	c := serveClient(t, mux)
 
 	err := c.RemoveContainer(context.Background(), "c1")
-	var cerr *crex.Error
-	if !errors.Is(err, agent.ErrContainerNotFound) || !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser || cerr.Reason() != "the container does not exist on the instance" {
-		t.Errorf("RemoveContainer() = %v, want a user error matching ErrContainerNotFound", err)
+	if !errors.Is(err, agent.ErrContainerNotFound) {
+		t.Errorf("RemoveContainer() = %v, want it to match ErrContainerNotFound", err)
+	}
+	if got := crex.BlameOf(err); got != crex.BlameUnknown {
+		t.Errorf("BlameOf() = %q, want %q, since only the caller knows where the request came from", got, crex.BlameUnknown)
+	}
+	if got, ok := crex.PublicReason(err); !ok || got != "container c1 does not exist" {
+		t.Errorf("PublicReason() = %q, %t, want the message of cruxd", got, ok)
 	}
 }
 
@@ -248,7 +258,10 @@ func TestErrorCodeWithoutSentinel(t *testing.T) {
 func TestErrorAtStatusOK(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
-		writeBody(t, w, http.StatusOK, agent.MediaTypeError, agent.Error{Code: agent.ErrorCodeContainerNotFound, Message: "container not found"})
+		writeBody(t, w, http.StatusOK, agent.MediaTypeError, agent.Error{
+			Code:    agent.ErrorCodeContainerNotFound,
+			Message: "container not found",
+		})
 	})
 	c := serveClient(t, mux)
 

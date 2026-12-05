@@ -16,7 +16,7 @@ func (c *LocalRemoveCmd) Run(ctx context.Context) error {
 
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
-		return err
+		return localRemoveError(err)
 	}
 	name := compute.DefaultLocalInstanceID()
 
@@ -36,8 +36,7 @@ func (c *LocalRemoveCmd) Run(ctx context.Context) error {
 	return nil
 }
 
-// Returns a user error for a failed 'remove' when the cause is a known
-// local instance state.
+// Classifies an error of 'remove' ([localError]).
 func localRemoveError(err error) error {
 	return localError(err, "cannot remove local instance", "Run 'crux local start' to start the local instance first.")
 }

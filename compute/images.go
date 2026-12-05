@@ -46,7 +46,9 @@ func (c *client) ExportImage(ctx context.Context, image agent.ImageID, w io.Writ
 // The returned [io.ReadCloser] streams the response body and must be closed
 // by the caller.
 func (c *client) ExportImageFiles(ctx context.Context, image agent.ImageID, path string) (io.ReadCloser, error) {
-	query := url.Values{agent.QueryPath: {path}}
+	query := url.Values{
+		agent.QueryPath: {path},
+	}
 	resp, err := c.do(ctx, http.MethodGet, agent.ImageFilesPath(image), query, "", nil)
 	if err != nil {
 		return nil, err
@@ -61,7 +63,10 @@ func (c *client) ExportImageFiles(ctx context.Context, image agent.ImageID, path
 // Returns the config of the image.
 func (c *client) ReadImageConfig(ctx context.Context, image agent.ImageID) (agent.ImageConfig, error) {
 	var cfg agent.ImageConfig
-	if err := c.call(ctx, http.MethodGet, agent.ImageConfigPath(image), message{}, http.StatusOK, message{agent.MediaTypeImageConfig, &cfg}); err != nil {
+	if err := c.call(ctx, http.MethodGet, agent.ImageConfigPath(image), message{}, http.StatusOK, message{
+		agent.MediaTypeImageConfig,
+		&cfg,
+	}); err != nil {
 		return agent.ImageConfig{}, err
 	}
 	return cfg, nil

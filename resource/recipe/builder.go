@@ -11,7 +11,7 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Text recorded as created_by in the history of the final exported image.
+// Text written as created_by in the history of the final exported image.
 const createdByExport = "crux: export"
 
 // Orchestrates a recipe build pipeline against an instance.
@@ -54,8 +54,9 @@ func (b *Builder) Build(ctx context.Context, recipe *manifest.Recipe, entrypoint
 		return crex.Wrap(ErrBuild, err)
 	}
 	defer func() {
+		// cruxd removes what the lease holds once it goes unused, so a failure here is handled.
 		if err := b.agent.RemoveLease(context.WithoutCancel(ctx), lease); err != nil {
-			slog.Warn("the images and containers of the build were not removed, so cruxd removes them once they go unused", "error", err.Error())
+			slog.Debug("lease of the build was not removed", "error", err)
 		}
 	}()
 

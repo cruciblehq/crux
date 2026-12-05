@@ -7,8 +7,7 @@ import (
 	"github.com/cruciblehq/crux/compute"
 )
 
-// Returns a user error for a failed 'restart' when the cause is a known
-// local instance state.
+// Classifies an error of 'restart' ([localError]).
 func localRestartError(err error) error {
 	return localError(err, "cannot restart local instance", "Run 'crux local start' instead of 'crux local restart'.")
 }
@@ -22,7 +21,7 @@ func (c *LocalRestartCmd) Run(ctx context.Context) error {
 
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
-		return err
+		return localRestartError(err)
 	}
 	name := compute.DefaultLocalInstanceID()
 

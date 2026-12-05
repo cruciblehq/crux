@@ -107,7 +107,11 @@ func TestRegistryCredentials_ReadOnRequest(t *testing.T) {
 }
 
 func TestRegistryCredentials_InvalidURL(t *testing.T) {
-	c := &registryConfig{Registries: []registryEntry{{Name: "bad", URL: "bad.example.com"}}}
+	c := &registryConfig{
+		Registries: []registryEntry{
+			{Name: "bad", URL: "bad.example.com"},
+		},
+	}
 	if _, err := c.credentials("bad"); err == nil {
 		t.Error("credentials() = nil, want error")
 	}

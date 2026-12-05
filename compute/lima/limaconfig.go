@@ -108,50 +108,51 @@ func buildLimaConfig(imagePath string, enrollment []byte) limaConfig {
 // be overwritten. Returns the path to the file that was generated.
 func generateLimaConfig(imagePath string, enrollment []byte) (string, error) {
 	const description = "cannot configure local environment"
+	const reasonWriteFile = "the configuration file %s could not be written"
 
 	data := buildLimaConfig(imagePath, enrollment)
 
 	configPath := limaConfigPath()
 	home := filepath.Dir(configPath)
 	if err := os.MkdirAll(home, file.OwnerDirMode); err != nil {
-		return "", crex.SystemError(description, "failed to create the configuration directory").
-			Recoveryf("Make sure you have write access to %s, then try again.", home).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason("the configuration directory %s could not be created", home).
 			Err()
 	}
 	if err := os.Chmod(home, file.OwnerDirMode); err != nil {
-		return "", crex.SystemError(description, "failed to restrict access to the configuration directory").
-			Recoveryf("Make sure you own %s, then try again.", home).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason("access to the configuration directory %s could not be restricted", home).
 			Err()
 	}
 
 	f, err := os.OpenFile(configPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, file.OwnerFileMode)
 	if err != nil {
-		return "", crex.SystemError(description, "failed to write the configuration file").
-			Recoveryf("Make sure you have write access to %s, then try again.", configPath).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason(reasonWriteFile, configPath).
 			Err()
 	}
 	if err := f.Chmod(file.OwnerFileMode); err != nil {
 		f.Close()
-		return "", crex.SystemError(description, "failed to restrict access to the configuration file").
-			Recoveryf("Make sure you own %s, then try again.", configPath).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason("access to the configuration file %s could not be restricted", configPath).
 			Err()
 	}
 
 	if err := limaConfigTemplate.Execute(f, data); err != nil {
 		f.Close()
-		return "", crex.SystemError(description, "failed to render the configuration file").
-			Recovery("If the problem persists, report it to the Crucible team.").
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason(reasonWriteFile, configPath).
 			Err()
 	}
 	if err := f.Close(); err != nil {
-		return "", crex.SystemError(description, "failed to write the configuration file").
-			Recoveryf("Make sure there is free space for %s, then try again.", configPath).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(description).
+			Reason(reasonWriteFile, configPath).
 			Err()
 	}
 

@@ -13,7 +13,11 @@ import (
 
 func TestBuildUnsupportedType(t *testing.T) {
 	var src registry.Source
-	m := manifest.Manifest{Resource: manifest.Resource{Type: manifest.ResourceType("bogus")}}
+	m := manifest.Manifest{
+		Resource: manifest.Resource{
+			Type: manifest.ResourceType("bogus"),
+		},
+	}
 	if _, err := Build(context.Background(), m, src, "", "", ""); !errors.Is(err, ErrUnsupportedType) {
 		t.Fatalf("Build(bogus) = %v, want ErrUnsupportedType", err)
 	}
@@ -21,13 +25,19 @@ func TestBuildUnsupportedType(t *testing.T) {
 
 func machineManifest() manifest.Manifest {
 	return manifest.Manifest{
-		Version:  1,
-		Resource: manifest.Resource{Type: manifest.TypeMachine, Name: "crucible/machine", Version: "1.0.0"},
-		Config:   &manifest.Machine{},
+		Version: 1,
+		Resource: manifest.Resource{
+			Type:    manifest.TypeMachine,
+			Name:    "crucible/machine",
+			Version: "1.0.0",
+		},
+		Config: &manifest.Machine{
+			Agent: "4a57508c0e1f2d3b4a5c6d7e8f9a0b1c2d3e4f50",
+		},
 	}
 }
 
-func TestBuildMachine(t *testing.T) {
+func TestBuildMachineUnstampedAgent(t *testing.T) {
 	var src registry.Source
 	output := t.TempDir()
 	for _, arch := range manifest.MachineArchs() {
@@ -38,16 +48,27 @@ func TestBuildMachine(t *testing.T) {
 		}
 	}
 
-	result, err := Build(context.Background(), machineManifest(), src, "", "", output)
-	if err != nil {
-		t.Fatalf("Build(machine) = %v, want nil", err)
+	_, err := Build(context.Background(), machineManifest(), src, "", "", output)
+
+	if !errors.Is(err, ErrInvalidAgentBinary) {
+		t.Fatalf("Build(machine) = %v, want %v", err, ErrInvalidAgentBinary)
 	}
-	if result.Output != output {
-		t.Errorf("Output = %q, want %q", result.Output, output)
+}
+
+func TestVerifyMachine(t *testing.T) {
+	output := t.TempDir()
+	for _, arch := range manifest.MachineArchs() {
+		for _, name := range []string{manifest.MachineDiskFile(arch), manifest.MachineAgentFile(arch)} {
+			if err := os.WriteFile(filepath.Join(output, name), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	if _, err := os.Stat(filepath.Join(output, manifest.ManifestFile)); err != nil {
-		t.Errorf("manifest not written: %v", err)
+	m := machineManifest()
+	if err := WriteManifest(output, &m); err != nil {
+		t.Fatal(err)
 	}
+
 	if err := Verify(output, manifest.TypeMachine); err != nil {
 		t.Errorf("Verify(machine) = %v, want nil", err)
 	}
@@ -57,9 +78,13 @@ func TestBuildInterface(t *testing.T) {
 	var src registry.Source
 	output := t.TempDir()
 	m := manifest.Manifest{
-		Version:  1,
-		Resource: manifest.Resource{Type: manifest.TypeInterface, Name: "crucible/postgres-interface", Version: "1.0.0"},
-		Config:   &manifest.Interface{},
+		Version: 1,
+		Resource: manifest.Resource{
+			Type:    manifest.TypeInterface,
+			Name:    "crucible/postgres-interface",
+			Version: "1.0.0",
+		},
+		Config: &manifest.Interface{},
 	}
 	if _, err := Build(context.Background(), m, src, "", "", output); err != nil {
 		t.Fatalf("Build(interface) = %v, want nil", err)

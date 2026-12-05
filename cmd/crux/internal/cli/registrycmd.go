@@ -96,7 +96,10 @@ func (c *registryConfig) save() error {
 // Returns the registry called name, including [builtinRegistry].
 func (c *registryConfig) find(name string) (registryEntry, bool) {
 	if name == builtinRegistry {
-		return registryEntry{Name: builtinRegistry, URL: internal.DefaultRegistryURL}, true
+		return registryEntry{
+			Name: builtinRegistry,
+			URL:  internal.DefaultRegistryURL,
+		}, true
 	}
 	for _, e := range c.Registries {
 		if e.Name == name {
@@ -158,9 +161,9 @@ func registryCredential(name string) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", crex.SystemError(descRegistrySettings, "the registry credential could not be read").
-			Recoveryf("Check the permissions of %s, then try again.", dirs.Secrets()).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(descRegistrySettings).
+			Reason("the credential of registry %q could not be read", name).
 			Err()
 	}
 	return string(credential), nil
@@ -239,39 +242,52 @@ func (rc registryCredentials) Credential(_ context.Context, r reference.Registry
 }
 
 // Checks that name can name a registry, as [registryNameRule] describes.
+//
+// The name is an argument of the user, so one that breaks the rule is the
+// user's fault.
 func validateRegistryName(name string) error {
 	if len(name) <= maxRegistryNameLength && registryNamePattern.MatchString(name) {
 		return nil
 	}
-	return crex.UserErrorf("invalid registry name", "registry name %q must be %s", name, registryNameRule).
+	return crex.Fail(nil).
+		Description("invalid registry name").
+		Reason("registry name %q must be %s", name, crex.Safe(registryNameRule)).
 		Recovery("Choose a name such as 'staging', then try again.").
+		Blame(crex.BlameUser).
 		Err()
 }
 
-// Parses raw as a registry URL.
+// Parses raw, a URL the user gave, as a registry URL.
 func parseRegistryURL(raw string) (reference.Registry, error) {
 	reg, err := reference.ParseRegistry(raw)
 	if err != nil {
-		return reference.Registry{}, crex.UserErrorf("invalid registry URL", "registry URL %q is not an http or https URL with a host", raw).
+		return reference.Registry{}, crex.From(err).
+			Description("invalid registry URL").
+			Reason("registry URL %q is not an http or https URL with a host", raw).
 			Recovery("Use a URL such as 'https://registry.example.com', then try again.").
-			Cause(err).
+			Blame(crex.BlameUser).
 			Err()
 	}
 	return reg, nil
 }
 
 // Returns the error for a registry name that is not configured.
+//
+// The name is an argument of the user, so it is the user's fault.
 func unknownRegistryError(name string) error {
-	return crex.UserErrorf("unknown registry", "no registry named %q is configured", name).
+	return crex.Fail(nil).
+		Description("unknown registry").
+		Reason("no registry named %q is configured", name).
 		Recovery("Run 'crux registry list' to see the registries, or 'crux registry add' to add one.").
+		Blame(crex.BlameUser).
 		Err()
 }
 
 // Returns the error for a registry settings file that cannot be read or written.
 func registryConfigError(err error) error {
-	return crex.SystemError(descRegistrySettings, "the registry settings file could not be read or written").
-		Recoveryf("Check %s, then try again.", registryConfigPath()).
-		Cause(err).
+	return crex.From(crex.Explain(err)).
+		Description(descRegistrySettings).
+		Reason("the registry settings file %s could not be read or written", registryConfigPath()).
 		Err()
 }
 

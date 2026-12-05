@@ -29,9 +29,11 @@ func checkPortable(m manifest.Manifest) error {
 		return nil
 	}
 	if err := bp.ValidatePortable(); err != nil {
-		return crex.UserError("cannot push blueprint", "the blueprint has a local resource, which exists only on this machine").
+		return crex.From(err).
+			Description("cannot push blueprint").
+			Reason("the blueprint has a local resource, which exists only on this machine").
 			Recovery("Push the service and name it by its registry reference, then try again.").
-			Cause(err).
+			Blame(crex.BlameUser).
 			Err()
 	}
 	return nil

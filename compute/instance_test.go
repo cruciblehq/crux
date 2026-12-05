@@ -53,7 +53,15 @@ func startInstance(t *testing.T, enrollment, token []byte) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := &fakeInstance{key: key, cert: &tls.Certificate{Certificate: [][]byte{self.Raw}, PrivateKey: key}, token: token, id: e.Instance}
+	m := &fakeInstance{
+		key: key,
+		cert: &tls.Certificate{
+			Certificate: [][]byte{self.Raw},
+			PrivateKey:  key,
+		},
+		token: token,
+		id:    e.Instance,
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodPost, agent.PatternEnroll), m.enroll)
@@ -90,12 +98,17 @@ func (m *fakeInstance) enroll(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	request, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{m.id.Name()}}, m.key)
+	request, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		DNSNames: []string{m.id.Name()},
+	}, m.key)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	data, _ := codec.Encode(agent.EnrollResponse{Request: request, Proof: trust.TokenProof(m.token, ekm)}, agent.BodyFormat)
+	data, _ := codec.Encode(agent.EnrollResponse{
+		Request: request,
+		Proof:   trust.TokenProof(m.token, ekm),
+	}, agent.BodyFormat)
 	w.Header().Set(httpx.HeaderContentType, agent.MediaTypeEnrollResponse.With(agent.BodyFormat))
 	w.Write(data)
 }
@@ -107,7 +120,10 @@ func (m *fakeInstance) certify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.mu.Lock()
-	m.cert = &tls.Certificate{Certificate: [][]byte{req.Certificate}, PrivateKey: m.key}
+	m.cert = &tls.Certificate{
+		Certificate: [][]byte{req.Certificate},
+		PrivateKey:  m.key,
+	}
 	m.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }

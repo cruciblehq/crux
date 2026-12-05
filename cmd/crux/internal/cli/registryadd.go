@@ -36,13 +36,17 @@ func (c *RegistryAddCmd) Run(_ context.Context) error {
 
 	credential, err := readCredential(fmt.Sprintf("Credential for %s: ", c.Name))
 	if err != nil {
-		return crex.SystemError("cannot read credential", "the credential could not be read from standard input").
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description("cannot read credential").
+			Reason("the credential could not be read from standard input").
 			Err()
 	}
 	if credential == "" {
-		return crex.UserError("missing credential", "no credential was entered").
+		return crex.Fail(nil).
+			Description("missing credential").
+			Reason("no credential was entered").
 			Recovery("Run 'crux registry add' again and enter the credential for the registry.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 	err = os.MkdirAll(dirs.Secrets(), file.OwnerDirMode)
@@ -50,14 +54,17 @@ func (c *RegistryAddCmd) Run(_ context.Context) error {
 		err = file.WriteFile(registryCredentialPath(c.Name), []byte(credential), file.OwnerFileMode)
 	}
 	if err != nil {
-		return crex.SystemError("cannot store credential", "the registry credential could not be stored").
-			Recoveryf("Check the permissions of %s, then try again.", dirs.Secrets()).
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description("cannot store credential").
+			Reason("the credential could not be written to %s", dirs.Secrets()).
 			Err()
 	}
 
 	if c.Name != builtinRegistry {
-		cfg.set(registryEntry{Name: c.Name, URL: c.URL})
+		cfg.set(registryEntry{
+			Name: c.Name,
+			URL:  c.URL,
+		})
 		if err := cfg.save(); err != nil {
 			return err
 		}
@@ -73,15 +80,21 @@ func (c *RegistryAddCmd) Run(_ context.Context) error {
 func (c *RegistryAddCmd) validateURL() error {
 	if c.Name == builtinRegistry {
 		if c.URL != "" {
-			return crex.UserErrorf("unexpected registry URL", "the %q registry is built in and has a fixed URL", builtinRegistry).
-				Recoveryf("Run 'crux registry add %s' without a URL.", builtinRegistry).
+			return crex.Fail(nil).
+				Description("unexpected registry URL").
+				Reason("the %q registry is built in and has a fixed URL", crex.Safe(builtinRegistry)).
+				Recovery("Run 'crux registry add %s' without a URL.", crex.Safe(builtinRegistry)).
+				Blame(crex.BlameUser).
 				Err()
 		}
 		return nil
 	}
 	if c.URL == "" {
-		return crex.UserErrorf("missing registry URL", "registry %q needs a URL", c.Name).
-			Recoveryf("Run 'crux registry add %s <url>'.", c.Name).
+		return crex.Fail(nil).
+			Description("missing registry URL").
+			Reason("registry %q needs a URL", c.Name).
+			Recovery("Run 'crux registry add %s <url>'.", c.Name).
+			Blame(crex.BlameUser).
 			Err()
 	}
 	reg, err := parseRegistryURL(c.URL)

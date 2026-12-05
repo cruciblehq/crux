@@ -13,8 +13,17 @@ import (
 // Creates a container from the image, held by the lease.
 func (c *client) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (agent.ContainerID, error) {
 	var ctr agent.Container
-	info := agent.ContainerInfo{Image: image, Options: opts}
-	if err := c.call(ctx, http.MethodPost, agent.LeaseContainerListPath(lease), message{agent.MediaTypeContainerInfo, info}, http.StatusCreated, message{agent.MediaTypeContainer, &ctr}); err != nil {
+	info := agent.ContainerInfo{
+		Image:   image,
+		Options: opts,
+	}
+	if err := c.call(ctx, http.MethodPost, agent.LeaseContainerListPath(lease), message{
+		agent.MediaTypeContainerInfo,
+		info,
+	}, http.StatusCreated, message{
+		agent.MediaTypeContainer,
+		&ctr,
+	}); err != nil {
 		return "", err
 	}
 	return ctr.ID, nil
@@ -36,8 +45,14 @@ func (c *client) StopContainer(ctx context.Context, id agent.ContainerID) error 
 // must end with an exit or error message. A stream that ends without one is
 // an error.
 func (c *client) ExecContainer(ctx context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (int, error) {
-	req := agent.ExecRequest{Command: command, Options: opts}
-	resp, err := c.send(ctx, http.MethodPost, agent.ContainerExecPath(id), message{agent.MediaTypeExecRequest, req})
+	req := agent.ExecRequest{
+		Command: command,
+		Options: opts,
+	}
+	resp, err := c.send(ctx, http.MethodPost, agent.ContainerExecPath(id), message{
+		agent.MediaTypeExecRequest,
+		req,
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -87,7 +102,10 @@ func (c *client) ImportContainerFiles(ctx context.Context, id agent.ContainerID,
 // Returns the config of the image the container will commit.
 func (c *client) ReadContainerImageConfig(ctx context.Context, id agent.ContainerID) (agent.ImageConfig, error) {
 	var cfg agent.ImageConfig
-	if err := c.call(ctx, http.MethodGet, agent.ContainerImageConfigPath(id), message{}, http.StatusOK, message{agent.MediaTypeImageConfig, &cfg}); err != nil {
+	if err := c.call(ctx, http.MethodGet, agent.ContainerImageConfigPath(id), message{}, http.StatusOK, message{
+		agent.MediaTypeImageConfig,
+		&cfg,
+	}); err != nil {
 		return agent.ImageConfig{}, err
 	}
 	return cfg, nil
@@ -95,13 +113,24 @@ func (c *client) ReadContainerImageConfig(ctx context.Context, id agent.Containe
 
 // Sets the config of the image the container will commit.
 func (c *client) UpdateContainerImageConfig(ctx context.Context, id agent.ContainerID, cfg agent.ImageConfig) error {
-	return c.call(ctx, http.MethodPatch, agent.ContainerImageConfigPath(id), message{agent.MediaTypeImageConfig, cfg}, http.StatusNoContent, message{})
+	return c.call(ctx, http.MethodPatch, agent.ContainerImageConfigPath(id), message{
+		agent.MediaTypeImageConfig,
+		cfg,
+	}, http.StatusNoContent, message{})
 }
 
 // Creates an image from the current state of the container.
 func (c *client) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (agent.ImageID, error) {
 	var img agent.Image
-	if err := c.call(ctx, http.MethodPost, agent.ContainerCommitPath(id), message{agent.MediaTypeCommitRequest, agent.CommitRequest{CreatedBy: createdBy}}, http.StatusCreated, message{agent.MediaTypeImage, &img}); err != nil {
+	if err := c.call(ctx, http.MethodPost, agent.ContainerCommitPath(id), message{
+		agent.MediaTypeCommitRequest,
+		agent.CommitRequest{
+			CreatedBy: createdBy,
+		},
+	}, http.StatusCreated, message{
+		agent.MediaTypeImage,
+		&img,
+	}); err != nil {
 		return "", err
 	}
 	return img.ID, nil

@@ -10,11 +10,10 @@ import (
 
 func localErrorReason(t *testing.T, err error) string {
 	t.Helper()
-	var cerr *crex.Error
-	if !errors.As(err, &cerr) {
-		t.Fatalf("error %v is not a crex error", err)
+	if got := crex.BlameOf(err); got != crex.BlameUser {
+		t.Errorf("BlameOf() = %q, want %q", got, crex.BlameUser)
 	}
-	return cerr.Reason()
+	return crex.Reason(err)
 }
 
 func TestLocalErrorNotFound(t *testing.T) {
@@ -29,14 +28,10 @@ func TestLocalErrorNotFound(t *testing.T) {
 
 func TestLocalErrorNotStarted(t *testing.T) {
 	err := localError(compute.ErrInstanceNotStarted, "cannot stop local instance", "Start it.")
-	var cerr *crex.Error
-	if !errors.As(err, &cerr) {
-		t.Fatalf("error %v is not a crex error", err)
-	}
-	if got, want := cerr.Reason(), "the local instance is not started"; got != want {
+	if got, want := localErrorReason(t, err), "the local instance is not started"; got != want {
 		t.Errorf("reason = %q, want %q", got, want)
 	}
-	if got, want := cerr.Recovery(), "Start it."; got != want {
+	if got, want := crex.Recovery(err), "Start it."; got != want {
 		t.Errorf("recovery = %q, want %q", got, want)
 	}
 }
@@ -56,8 +51,14 @@ func TestLocalErrorExists(t *testing.T) {
 }
 
 func TestLocalErrorOther(t *testing.T) {
-	other := compute.ErrCruxd
-	if got := localError(other, "cannot start local instance", ""); got != other {
-		t.Errorf("localError(other) = %v, want %v", got, other)
+	err := localError(crex.Systemf(compute.ErrCruxd, "cruxd is down"), "cannot start local instance", "")
+	if got := crex.BlameOf(err); got != crex.BlameSystem {
+		t.Errorf("BlameOf() = %q, want %q, the blame set below", got, crex.BlameSystem)
+	}
+	if got, want := crex.Description(err), "cannot start local instance"; got != want {
+		t.Errorf("Description() = %q, want %q", got, want)
+	}
+	if !errors.Is(err, compute.ErrCruxd) {
+		t.Errorf("errors.Is(err, ErrCruxd) = false, want true")
 	}
 }

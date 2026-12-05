@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -39,6 +40,14 @@ type DeployCmd struct {
 // removed first, then the packages of local resources are imported, and the
 // blueprint is created and started.
 func (c *DeployCmd) Run(ctx context.Context) error {
+	return crex.From(blameUserForRefusal(c.deploy(ctx))).
+		Description(descDeploy).
+		Err()
+}
+
+// Performs the deployment for [DeployCmd.Run], which describes any error it
+// returns.
+func (c *DeployCmd) deploy(ctx context.Context) error {
 	man, err := readProjectManifest()
 	if err != nil {
 		return err
@@ -70,7 +79,10 @@ func (c *DeployCmd) Run(ctx context.Context) error {
 	defer a.Close()
 
 	id, info := agent.BlueprintInfoFor(p, computeID)
-	slog.Info("deploying...", "blueprint", id, "provider", c.Provider)
+	slog.Info("deploying...",
+		"blueprint", id,
+		"provider", c.Provider,
+	)
 	if err := replaceBlueprint(ctx, a, id.Name); err != nil {
 		return err
 	}
@@ -95,8 +107,10 @@ func (c *DeployCmd) plan(ctx context.Context, src registry.Source, man *manifest
 	case manifest.TypeService:
 		return c.servicePlan(ctx, src, man)
 	default:
-		return nil, crex.UserErrorf(descDeploy, "a %s cannot be deployed", man.Resource.Type).
+		return nil, crex.Fail(nil).
+			Reason("a %s cannot be deployed", man.Resource.Type).
 			Recovery("Deploy a blueprint or a service.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 }
@@ -108,29 +122,30 @@ func (c *DeployCmd) plan(ctx context.Context, src registry.Source, man *manifest
 func builtPlan() (*manifest.Plan, error) {
 	path := filepath.Join(resource.BuildDir(RootCmd.Context), manifest.PlanFile)
 	f, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, crex.UserError(descDeploy, "the blueprint has not been built").
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, crex.From(err).
+			Reason("the blueprint has not been built").
 			Recovery("Run 'crux build' first.").
-			Cause(err).
+			Blame(crex.BlameUser).
 			Err()
 	}
 	if err != nil {
-		return nil, crex.SystemErrorf(descDeploy, "the plan at %s could not be read", path).
-			Cause(err).
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the plan at %s could not be read", path).
 			Err()
 	}
 	defer f.Close()
 	p, err := manifest.DecodePlan(f)
 	if err != nil {
-		return nil, crex.UserErrorf(descDeploy, "the plan at %s is not valid", path).
+		return nil, crex.From(err).
+			Reason("the plan at %s is not valid", path).
 			Recovery("Run 'crux build' again.").
-			Cause(err).
 			Err()
 	}
 	if err := p.BlueprintID().Validate(); err != nil {
-		return nil, crex.UserErrorf(descDeploy, "the plan at %s does not name a valid blueprint version", path).
+		return nil, crex.From(err).
+			Reason("the plan at %s does not name a valid blueprint version", path).
 			Recovery("Run 'crux build' again.").
-			Cause(err).
 			Err()
 	}
 	return p, nil
@@ -142,10 +157,15 @@ func builtPlan() (*manifest.Plan, error) {
 // from the package 'crux build' made, at the service version.
 func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *manifest.Manifest) (*manifest.Plan, error) {
 	pkg := resource.PackagePath(RootCmd.Context)
-	if _, err := os.Stat(pkg); err != nil {
-		return nil, crex.UserError(descDeploy, "the service has not been built").
+	if _, err := os.Stat(pkg); errors.Is(err, fs.ErrNotExist) {
+		return nil, crex.From(err).
+			Reason("the service has not been built").
 			Recovery("Run 'crux build' first.").
-			Cause(err).
+			Blame(crex.BlameUser).
+			Err()
+	} else if err != nil {
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the package at %s could not be read", pkg).
 			Err()
 	}
 	id, err := reference.NewLocalIdentifier(string(manifest.TypeService), pkg)
@@ -158,7 +178,9 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 	}
 
 	cfg := &manifest.Blueprint{
-		Services: []manifest.Ref{{ID: resourceID(man.Resource.Name), Ref: ref.String()}},
+		Services: []manifest.Ref{
+			{ID: resourceID(man.Resource.Name), Ref: ref.String()},
+		},
 	}
 	res := manifest.Resource{
 		Type:        manifest.TypeBlueprint,
@@ -171,9 +193,10 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 		return nil, err
 	}
 	if err := p.BlueprintID().Validate(); err != nil {
-		return nil, crex.UserErrorf(descDeploy, "service %q at version %q cannot be deployed as a blueprint", man.Resource.Name, man.Resource.Version).
-			Recovery("Name the service as namespace/name.").
-			Cause(err).
+		return nil, crex.From(err).
+			Reason("service %q at version %q cannot be deployed as a blueprint", man.Resource.Name, man.Resource.Version).
+			Recovery("Write resource.name in crucible.yaml as namespace/name.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 	return p, nil
@@ -186,8 +209,10 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 // the one local compute of the plan.
 func (c *DeployCmd) target(p *manifest.Plan) (string, string, error) {
 	if compute.ProviderName(c.Provider) != compute.Local {
-		return "", "", crex.UserErrorf(descDeploy, "provider %q cannot be deployed to", c.Provider).
-			Recoveryf("Use the %q provider.", compute.Local).
+		return "", "", crex.Fail(nil).
+			Reason("provider %q cannot be deployed to", c.Provider).
+			Recovery("Use the %q provider.", compute.Local).
+			Blame(crex.BlameUser).
 			Err()
 	}
 	var found []string
@@ -197,8 +222,10 @@ func (c *DeployCmd) target(p *manifest.Plan) (string, string, error) {
 		}
 	}
 	if len(found) != 1 {
-		return "", "", crex.UserErrorf(descDeploy, "the plan has %d local compute where exactly one is expected", len(found)).
+		return "", "", crex.Fail(nil).
+			Reason("the plan has %d local compute where exactly one is expected", crex.Safe(len(found))).
 			Recovery("Build the blueprint for a single local compute.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 	return found[0], compute.DefaultLocalInstanceID(), nil
@@ -243,7 +270,7 @@ func importLocalResources(ctx context.Context, a agent.Agent, services []manifes
 			continue
 		}
 		if err := importPackage(ctx, a, ref.LocalPath()); err != nil {
-			return crex.Wrapf(blueprint.ErrBuildPlan, err, "service %q", s.ID)
+			return crex.AtName(err, "service", s.ID)
 		}
 	}
 	return nil
@@ -256,7 +283,9 @@ func importLocalResources(ctx context.Context, a agent.Agent, services []manifes
 func importPackage(ctx context.Context, a agent.Agent, path string) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the package at %s could not be read", path).
+			Err()
 	}
 	defer f.Close()
 	_, err = a.ImportPackage(ctx, f)
@@ -271,9 +300,10 @@ func admitServices(src registry.Source, services []manifest.Ref) error {
 			return err
 		}
 		if err := src.Admit(ref); err != nil {
-			return crex.UserErrorf(descDeploy, "service %q is a local resource, which is refused", s.ID).
+			return crex.From(err).
+				Reason("service %q is a local resource, which is refused", s.ID).
 				Recovery("Use a registry reference, or run without --no-local-resources.").
-				Cause(err).
+				Blame(crex.BlameUser).
 				Err()
 		}
 	}

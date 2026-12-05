@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 
@@ -23,7 +24,9 @@ type PushCmd struct {
 func (c *PushCmd) Run(ctx context.Context) error {
 	src, err := openRegistrySource(c.Registry)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Description(descPushPackage).
+			Err()
 	}
 
 	slog.Info("pushing package...", "registry", src.Registry())
@@ -35,10 +38,17 @@ func (c *PushCmd) Run(ctx context.Context) error {
 
 	pkg := resource.PackagePath(RootCmd.Context)
 	archive, err := os.Open(pkg)
+	if errors.Is(err, fs.ErrNotExist) {
+		return crex.From(err).
+			Description(descPushPackage).
+			Reason("there is no package at %s", pkg).
+			Recovery("Run 'crux build' first.").
+			Blame(crex.BlameUser).
+			Err()
+	}
 	if err != nil {
-		return crex.SystemError(descPushPackage, "the package archive could not be read from disk").
-			Recoveryf("Run 'crux build' to create %s, then try again.", pkg).
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description(descPushPackage).
 			Err()
 	}
 	defer archive.Close()
@@ -52,26 +62,26 @@ func (c *PushCmd) Run(ctx context.Context) error {
 	return nil
 }
 
-// Maps a push failure to a user error.
+// Wraps err, a failure to push the package, with a description.
+//
+// Everything the push sends comes from the project, so a refusal of the
+// registry, and a name or version the push rejects, are the user's fault.
+// Refusals that the manifest can fix get a recovery that says how.
 func pushError(err error) error {
+	b := crex.From(blameUserForRefusal(err)).Description(descPushPackage)
 	switch {
 	case errors.Is(err, registry.ErrReleaseExists):
-		return crex.UserError(descPushPackage, "the resource already has a release with this version on the registry").
-			Recovery("Bump resource.version in crucible.yaml, then run 'crux build' and 'crux push' again.").
-			Reclassify(err)
+		b.Recovery("Raise resource.version in crucible.yaml, then run 'crux build' and 'crux push' again.")
 	case errors.Is(err, registry.ErrReleaseSuperseded):
-		return crex.UserError(descPushPackage, "a public release with the same major and minor has a higher version").
-			Recovery("Set resource.version in crucible.yaml above that version, then run 'crux build' and 'crux push' again.").
-			Reclassify(err)
+		b.Recovery("Set resource.version in crucible.yaml above the highest public release with the same major and minor, then run 'crux build' and 'crux push' again.")
 	case errors.Is(err, registry.ErrNamespaceNotFound):
-		return crex.UserError(descPushPackage, "the target namespace does not exist on the registry").
-			Recovery("Create the namespace on the registry, then try again.").
-			Reclassify(err)
+		b.Recovery("Create the namespace on the registry, then try again.")
 	case errors.Is(err, registry.ErrInvalidIdentifier):
-		return crex.UserError(descPushPackage, "the resource name in crucible.yaml is invalid").
-			Recovery("Use the format 'namespace/resource' in resource.name, then try again.").
-			Reclassify(err)
-	default:
-		return err
+		b.Recovery("Write resource.name in crucible.yaml as namespace/resource, then try again.").
+			Blame(crex.BlameUser)
+	case errors.Is(err, registry.ErrInvalidVersion):
+		b.Recovery("Fix resource.version in crucible.yaml, then try again.").
+			Blame(crex.BlameUser)
 	}
+	return b.Err()
 }

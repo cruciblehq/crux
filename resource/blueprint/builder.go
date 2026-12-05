@@ -34,15 +34,21 @@ type Builder struct {
 // Returns a new Builder.
 //
 // src provides registry access for resolving service references. dir is the
-// directory that services named by a relative directory are resolved against. env selects the
-// blueprint environment to resolve. resource is the blueprint resource, which
-// the plan records. compute is the plan's default compute.
+// directory that services named by a relative directory are resolved against.
+// env selects the blueprint environment to resolve. resource is the blueprint
+// resource, which goes into the plan. compute is the plan's default compute.
 // When its type is empty, it defaults to the local provider on localhost.
 func NewBuilder(src registry.Source, dir, env string, resource manifest.Resource, compute manifest.Compute) *Builder {
 	if compute.Type == "" {
 		compute = defaultCompute()
 	}
-	return &Builder{src: src, dir: dir, env: env, resource: resource, compute: compute}
+	return &Builder{
+		src:      src,
+		dir:      dir,
+		env:      env,
+		resource: resource,
+		compute:  compute,
+	}
 }
 
 // Builds the blueprint described by cfg and writes its plan to w.
@@ -65,13 +71,12 @@ func (b *Builder) Plan(ctx context.Context, cfg *manifest.Blueprint) (*manifest.
 
 // Produces the plan for a blueprint without writing it to disk.
 //
-// The plan records the blueprint resource, with its version in canonical form
+// The plan holds the blueprint resource, with its version in canonical form
 // ([reference.Version.String]), since the plan's blueprint identity uses it.
-// The selected environment is located by envID, then every service is
-// resolved. Its manifest is pulled from src, or read from its directory
-// resolved against dir.
-// Its environment variables are validated. compute becomes the plan's default
-// compute, and every service gets one replica in a slice of its own, on
+// The selected environment is located by envID, then every service is resolved.
+// Its manifest is pulled from src, or read from its directory resolved against
+// dir. Its environment variables are validated. compute becomes the plan's
+// default compute, and every service gets one replica in a slice of its own, on
 // compute chosen by [binPack]. Network entries of the infrastructure are
 // derived from the network specs of the containers. Returns the assembled
 // plan, or an error from environment lookup or any service resolution.
@@ -110,7 +115,9 @@ func newPlan(cfg *manifest.Blueprint, resource manifest.Resource, compute manife
 		Version:  manifest.PlanVersion,
 		Resource: resource,
 		Infrastructure: manifest.Infrastructure{
-			Compute: map[string]manifest.Compute{defaultComputeID: compute},
+			Compute: map[string]manifest.Compute{
+				defaultComputeID: compute,
+			},
 		},
 		Environments: make(map[string]manifest.Environment),
 		Slices:       make(map[string]manifest.Slice),
@@ -155,7 +162,9 @@ func addSlices(p *manifest.Plan, envID string, results []serviceResult, placemen
 				ID:          replicaID(r.service.ID),
 				Service:     r.service.ID,
 				Environment: envID,
-				Workers:     []manifest.Worker{{Name: mainWorker, Spec: r.spec}},
+				Workers: []manifest.Worker{
+					{Name: mainWorker, Spec: r.spec},
+				},
 			}},
 		}
 	}
@@ -197,8 +206,12 @@ func planService(ctx context.Context, service manifest.Ref, env *manifest.Enviro
 	}
 
 	return serviceResult{
-		service: manifest.Ref{ID: service.ID, Ref: source, Args: service.Args},
-		spec:    manifest.ContainerSpec{},
+		service: manifest.Ref{
+			ID:   service.ID,
+			Ref:  source,
+			Args: service.Args,
+		},
+		spec: manifest.ContainerSpec{},
 	}, nil
 }
 

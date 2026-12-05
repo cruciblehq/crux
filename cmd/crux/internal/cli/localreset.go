@@ -7,8 +7,7 @@ import (
 	"github.com/cruciblehq/crux/compute"
 )
 
-// Returns a user error for a failed 'reset' when the cause is a known
-// local instance state.
+// Classifies an error of 'reset' ([localError]).
 func localResetError(err error) error {
 	return localError(err, "cannot reset local instance", "Run 'crux local start' to start the local instance first.")
 }
@@ -24,7 +23,7 @@ func (c *LocalResetCmd) Run(ctx context.Context) error {
 
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
-		return err
+		return localResetError(err)
 	}
 
 	name := compute.DefaultLocalInstanceID()

@@ -8,4 +8,5 @@ var (
 	ErrManifestNotFound     = crex.New("manifest not found")
 	ErrResourceTypeMismatch = crex.New("resource type mismatch")
 	ErrFileSystemOperation  = crex.New("file system operation failed")
+	ErrInvalidAgentBinary   = crex.New("invalid agent binary")
 )

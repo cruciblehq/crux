@@ -26,7 +26,10 @@ type Builder struct {
 // directory containing the manifest and is the root for resolving copy step
 // sources.
 func NewBuilder(src registry.Source, workdir string) *Builder {
-	return &Builder{src: src, workdir: workdir}
+	return &Builder{
+		src:     src,
+		workdir: workdir,
+	}
 }
 
 // Builds the runtime described by cfg and writes its image to w.

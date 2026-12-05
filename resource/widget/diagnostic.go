@@ -11,11 +11,11 @@ import (
 )
 
 // Severity levels for esbuild messages from a widget build.
-type severity int
+type severity string
 
 const (
-	severityWarning severity = iota // Warning severity.
-	severityError                   // Error severity.
+	severityWarning severity = "warning" // Warning severity.
+	severityError   severity = "error"   // Error severity.
 )
 
 // A normalized esbuild diagnostic from a widget build.
@@ -53,9 +53,11 @@ func processResult(result es.BuildResult) error {
 		return nil
 	}
 
-	return crex.UserErrorf("cannot build widget", "the build found %d error(s)", len(result.Errors)).
+	return crex.Fail(ErrBuild).
+		Description("cannot build widget").
+		Reason("the build found %d errors", crex.Safe(len(result.Errors))).
 		Recovery("Fix the errors above, then build again.").
-		Cause(ErrBuild).
+		Blame(crex.BlameUser).
 		Err()
 }
 

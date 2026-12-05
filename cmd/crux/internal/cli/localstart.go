@@ -8,8 +8,7 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Returns a user error for a failed 'start' when the cause is a known
-// local instance state.
+// Classifies an error of 'start' ([localError]).
 func localStartError(err error) error {
 	return localError(err, "cannot start local instance", "Run 'crux local reset' to create the local instance again.")
 }
@@ -23,7 +22,7 @@ func (c *LocalStartCmd) Run(ctx context.Context) error {
 
 	p, err := compute.ProviderFor(compute.Local)
 	if err != nil {
-		return err
+		return localStartError(err)
 	}
 
 	name := compute.DefaultLocalInstanceID()
@@ -44,7 +43,11 @@ func (c *LocalStartCmd) Run(ctx context.Context) error {
 	case compute.StateStarted:
 		return localStartError(compute.ErrInstanceStarted)
 	default:
-		return crex.Newf(ErrUnexpectedState, "cannot start, local instance is %s", state)
+		return crex.Fail(nil).
+			Description("cannot start local instance").
+			Reason("the local instance is in state %s, which crux does not handle", crex.Safe(state)).
+			Blame(crex.BlameDeveloper).
+			Err()
 	}
 
 	slog.Info("local instance started")

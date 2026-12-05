@@ -130,7 +130,10 @@ func TestExecContainerExitCode(t *testing.T) {
 		if req.Options.Shell != "/bin/bash" {
 			t.Errorf("Shell = %q, want %q", req.Options.Shell, "/bin/bash")
 		}
-		writeExecStream(t, w, agent.ExecResponse{Type: agent.ExecExit, Code: 3})
+		writeExecStream(t, w, agent.ExecResponse{
+			Type: agent.ExecExit,
+			Code: 3,
+		})
 	})
 	c := serveClient(t, mux)
 
@@ -147,8 +150,16 @@ func TestExecContainerOutput(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerExec), func(w http.ResponseWriter, r *http.Request) {
 		writeExecStream(t, w,
-			agent.ExecResponse{Type: agent.ExecOutput, Channel: agent.ChannelStdout, Data: []byte("out\xff")},
-			agent.ExecResponse{Type: agent.ExecOutput, Channel: agent.ChannelStderr, Data: []byte("err")},
+			agent.ExecResponse{
+				Type:    agent.ExecOutput,
+				Channel: agent.ChannelStdout,
+				Data:    []byte("out\xff"),
+			},
+			agent.ExecResponse{
+				Type:    agent.ExecOutput,
+				Channel: agent.ChannelStderr,
+				Data:    []byte("err"),
+			},
 			agent.ExecResponse{Type: agent.ExecExit},
 		)
 	})
@@ -174,8 +185,11 @@ func TestExecContainerError(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerExec), func(w http.ResponseWriter, r *http.Request) {
 		writeExecStream(t, w, agent.ExecResponse{
-			Type:  agent.ExecError,
-			Error: &agent.Error{Code: agent.ErrorCodeContainerNotStarted, Message: "container not started"},
+			Type: agent.ExecError,
+			Error: &agent.Error{
+				Code:    agent.ErrorCodeContainerNotStarted,
+				Message: "container not started",
+			},
 		})
 	})
 	c := serveClient(t, mux)
@@ -202,7 +216,10 @@ func TestExecContainerWithoutResult(t *testing.T) {
 func TestExecContainerUnknownChannel(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerExec), func(w http.ResponseWriter, r *http.Request) {
-		writeExecStream(t, w, agent.ExecResponse{Type: agent.ExecOutput, Channel: "<bogus>"})
+		writeExecStream(t, w, agent.ExecResponse{
+			Type:    agent.ExecOutput,
+			Channel: "<bogus>",
+		})
 	})
 	c := serveClient(t, mux)
 

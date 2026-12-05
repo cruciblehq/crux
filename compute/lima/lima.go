@@ -144,24 +144,27 @@ func ensureLima(ctx context.Context) error {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, limaURL(), nil)
 	if err != nil {
-		return crex.SystemError(description, "failed to build the download request").
-			Recovery("If the problem persists, report it to the Crucible team.").
-			Cause(err).
+		return crex.From(err).
+			Description(description).
+			Reason("the download address of Lima is not valid").
+			Blame(crex.BlameDeveloper).
 			Err()
 	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return crex.SystemError(description, "the download request failed").
-			Recovery("Check your network connection and try again.").
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description(description).
+			Recovery("Check your network connection, then try again.").
 			Err()
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return crex.SystemErrorf(description, "the download server answered %s with HTTP status %d", limaURL(), resp.StatusCode).
-			Recovery("Check your network connection and try again.").
+		return crex.Fail(nil).
+			Description(description).
+			Reason("the download server answered %s with HTTP status %d", limaURL(), crex.Safe(resp.StatusCode)).
+			Blame(crex.BlameSystem).
 			Err()
 	}
 
@@ -182,21 +185,21 @@ func ensureLima(ctx context.Context) error {
 func extractLima(r io.Reader, dest string) error {
 	const description = "cannot install Lima"
 	if err := os.RemoveAll(dest); err != nil {
-		return crex.SystemError(description, "failed to remove the previous Lima install").
-			Recovery("Check the permissions of the crux data directory, then try again.").
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description(description).
+			Reason("the previous Lima install could not be removed").
 			Err()
 	}
 	if err := archive.Extract(r, dest, archive.Gzip); err != nil {
-		return crex.SystemError(description, "failed to extract the Lima archive").
-			Recovery("Free up disk space, then try again.").
-			Cause(err).
+		return crex.From(err).
+			Description(description).
 			Err()
 	}
 
 	if _, err := os.Stat(filepath.Join(dest, limaBinDir, limactlName)); err != nil {
-		return crex.SystemError(description, "the Lima archive did not contain limactl").
-			Recovery("If the problem persists, report it to the Crucible team.").
+		return crex.From(crex.Explain(err)).
+			Description(description).
+			Reason("the Lima archive holds no limactl").
 			Err()
 	}
 	return nil
@@ -211,9 +214,10 @@ func extractLima(r io.Reader, dest string) error {
 func limaGuestExec(ctx context.Context, stdout, stderr io.Writer, command string, args ...string) (int, error) {
 	code, err := process.Run(ctx, limactl(append([]string{"shell", "--workdir", guestWorkdir, limaInstanceName, command}, args...), nil, stdout, stderr))
 	if err != nil {
-		return code, crex.SystemError("cannot execute command in local environment", "the command could not be started in the virtual machine").
+		return code, crex.From(err).
+			Description("cannot execute command in local environment").
+			Reason("the command could not be started in the virtual machine").
 			Recovery(recoveryRestartLocalEnvironment).
-			Cause(err).
 			Err()
 	}
 	return code, nil
@@ -227,9 +231,10 @@ func limaGuestExec(ctx context.Context, stdout, stderr io.Writer, command string
 func limaList(ctx context.Context) ([]string, error) {
 	out, err := process.Output(ctx, limactl([]string{"list", "--format={{.Name}}"}, nil, nil, nil))
 	if err != nil {
-		return nil, crex.SystemError("cannot list local machines", "limactl failed to list its virtual machines").
+		return nil, crex.From(err).
+			Description("cannot list local machines").
+			Reason("limactl could not list its virtual machines").
 			Recovery(recoveryRestartLocalEnvironment).
-			Cause(err).
 			Err()
 	}
 	names := strings.Fields(out)

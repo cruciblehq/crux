@@ -1,24 +1,15 @@
 package compute
 
 // Lifecycle state of an instance.
-type InstanceState int
+type InstanceState string
 
 const (
-	StateNotCreated InstanceState = iota // Instance has not been created.
-	StateStarted                         // Instance is started and cruxd answers.
-	StateStopped                         // Instance exists but is not started.
+	StateNotCreated InstanceState = "not created" // Instance has not been created.
+	StateStarted    InstanceState = "started"     // Instance is started and cruxd answers.
+	StateStopped    InstanceState = "stopped"     // Instance exists but is not started.
 )
 
-// Canonical string representation of the state.
+// Returns the state as plain text, such as "started".
 func (s InstanceState) String() string {
-	switch s {
-	case StateNotCreated:
-		return "not created"
-	case StateStarted:
-		return "started"
-	case StateStopped:
-		return "stopped"
-	default:
-		return "unknown"
-	}
+	return string(s)
 }

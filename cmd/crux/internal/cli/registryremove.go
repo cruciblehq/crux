@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/utils-go/crex"
 )
 
@@ -29,9 +28,9 @@ func (c *RegistryRemoveCmd) Run(_ context.Context) error {
 	}
 
 	if err := os.Remove(registryCredentialPath(c.Name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return crex.SystemError("cannot remove credential", "the registry credential could not be removed").
-			Recoveryf("Check the permissions of %s, then try again.", dirs.Secrets()).
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description("cannot remove credential").
+			Reason("the credential of registry %q could not be removed", c.Name).
 			Err()
 	}
 

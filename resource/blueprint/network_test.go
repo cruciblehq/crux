@@ -8,8 +8,12 @@ import (
 
 func TestDeriveNetworks(t *testing.T) {
 	spec := manifest.ContainerSpec{Network: manifest.Network{
-		Ingress: []manifest.IngressRule{{Protocol: "tcp", Port: 8080}},
-		Egress:  []manifest.EgressRule{{Protocol: "tcp", Port: 443, Destination: "api.example.com"}},
+		Ingress: []manifest.IngressRule{
+			{Protocol: "tcp", Port: 8080},
+		},
+		Egress: []manifest.EgressRule{
+			{Protocol: "tcp", Port: 443, Destination: "api.example.com"},
+		},
 	}}
 	p := &manifest.Plan{
 		Infrastructure: manifest.Infrastructure{
@@ -47,7 +51,11 @@ func TestDeriveNetworks(t *testing.T) {
 
 func TestMergeIngress(t *testing.T) {
 	var n manifest.Network
-	rule := manifest.IngressRule{Protocol: "tcp", Port: 443, Source: "*"}
+	rule := manifest.IngressRule{
+		Protocol: "tcp",
+		Port:     443,
+		Source:   "*",
+	}
 
 	mergeIngress(&n, rule)
 	mergeIngress(&n, rule) // duplicate, must be ignored
@@ -55,7 +63,11 @@ func TestMergeIngress(t *testing.T) {
 		t.Fatalf("after duplicate merge, len = %d, want 1", len(n.Ingress))
 	}
 
-	mergeIngress(&n, manifest.IngressRule{Protocol: "tcp", Port: 80, Source: "*"})
+	mergeIngress(&n, manifest.IngressRule{
+		Protocol: "tcp",
+		Port:     80,
+		Source:   "*",
+	})
 	if len(n.Ingress) != 2 {
 		t.Fatalf("after distinct merge, len = %d, want 2", len(n.Ingress))
 	}
@@ -63,7 +75,11 @@ func TestMergeIngress(t *testing.T) {
 
 func TestMergeEgress(t *testing.T) {
 	var n manifest.Network
-	rule := manifest.EgressRule{Protocol: "tcp", Port: 443, Destination: "api.example.com"}
+	rule := manifest.EgressRule{
+		Protocol:    "tcp",
+		Port:        443,
+		Destination: "api.example.com",
+	}
 
 	mergeEgress(&n, rule)
 	mergeEgress(&n, rule) // duplicate, must be ignored
@@ -71,7 +87,11 @@ func TestMergeEgress(t *testing.T) {
 		t.Fatalf("after duplicate merge, len = %d, want 1", len(n.Egress))
 	}
 
-	mergeEgress(&n, manifest.EgressRule{Protocol: "tcp", Port: 443, Destination: "db.example.com"})
+	mergeEgress(&n, manifest.EgressRule{
+		Protocol:    "tcp",
+		Port:        443,
+		Destination: "db.example.com",
+	})
 	if len(n.Egress) != 2 {
 		t.Fatalf("after distinct merge, len = %d, want 2", len(n.Egress))
 	}

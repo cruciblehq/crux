@@ -29,7 +29,7 @@ func StopInstance(_ context.Context) error {
 
 // Fails because the local provider does not support this platform.
 func ReadInstanceState(_ context.Context) (InstanceState, error) {
-	return 0, ErrUnsupportedPlatform
+	return "", ErrUnsupportedPlatform
 }
 
 // Fails because the local provider does not support this platform.

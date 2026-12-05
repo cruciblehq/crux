@@ -11,6 +11,8 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
+const descPullResource = "cannot pull resource"
+
 // Represents the 'crux pull' command.
 type PullCmd struct {
 	Registry  string   `help:"Registry to pull from (default: Crucible's official Hub or the one set with 'crux registry use')."`
@@ -19,17 +21,25 @@ type PullCmd struct {
 }
 
 // Executes the pull command.
+//
+// The type and the reference are arguments of the user, so a type or a
+// reference that does not parse, and a refusal of the registry, are the
+// user's fault.
 func (c *PullCmd) Run(ctx context.Context) error {
 	resType, err := manifest.ParseResourceType(c.Type)
 	if err != nil {
-		return crex.UserError("invalid resource type", c.Type).
-			Recovery("Use a valid resource type such as 'widget' or 'service'.").
+		return crex.From(err).
+			Description(descPullResource).
+			Recovery("Use a resource type such as 'widget' or 'service'.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 
 	src, err := openRegistrySource(c.Registry)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Description(descPullResource).
+			Err()
 	}
 
 	raw := strings.Join(c.Reference, " ")
@@ -41,15 +51,25 @@ func (c *PullCmd) Run(ctx context.Context) error {
 
 	ref, err := src.Parse(string(resType), raw)
 	if err != nil {
-		return crex.UserError("invalid resource reference", raw).
-			Recovery("Use a valid reference.").
-			Cause(err).
+		return crex.From(err).
+			Description(descPullResource).
+			Recovery("Write the reference as 'namespace/resource version'.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 
 	result, err := src.Pull(ctx, ref)
+	if errors.Is(err, registry.ErrReleaseNotFound) {
+		return crex.From(err).
+			Description(descPullResource).
+			Recovery("Check the reference and its version, then try again.").
+			Blame(crex.BlameUser).
+			Err()
+	}
 	if err != nil {
-		return pullError(err, raw)
+		return crex.From(blameUserForRefusal(err)).
+			Description(descPullResource).
+			Err()
 	}
 
 	slog.Info("resource pulled",
@@ -58,17 +78,4 @@ func (c *PullCmd) Run(ctx context.Context) error {
 	)
 
 	return nil
-}
-
-// Maps a failure to pull the resource referenced by raw to a user error.
-//
-// Failures of the registry, the network, or the cache arrive already
-// classified and are returned as they are.
-func pullError(err error, raw string) error {
-	if errors.Is(err, registry.ErrReleaseNotFound) || errors.Is(err, registry.ErrInvalidResourceType) {
-		return crex.UserError("resource not found", raw).
-			Recovery("Check the resource reference and version, then try again.").
-			Reclassify(err)
-	}
-	return err
 }

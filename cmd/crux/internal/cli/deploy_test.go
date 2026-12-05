@@ -10,12 +10,18 @@ import (
 )
 
 func localPlan(compute map[string]manifest.Compute) *manifest.Plan {
-	return &manifest.Plan{Infrastructure: manifest.Infrastructure{Compute: compute}}
+	return &manifest.Plan{
+		Infrastructure: manifest.Infrastructure{
+			Compute: compute,
+		},
+	}
 }
 
 func TestDeployTarget(t *testing.T) {
 	c := &DeployCmd{Provider: "local"}
-	p := localPlan(map[string]manifest.Compute{"default": {Type: manifest.ComputeTypeLocal}})
+	p := localPlan(map[string]manifest.Compute{
+		"default": {Type: manifest.ComputeTypeLocal},
+	})
 	computeID, instance, err := c.target(p)
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +33,9 @@ func TestDeployTarget(t *testing.T) {
 
 func TestDeployTarget_OtherProvider(t *testing.T) {
 	c := &DeployCmd{Provider: "aws"}
-	p := localPlan(map[string]manifest.Compute{"default": {Type: manifest.ComputeTypeLocal}})
+	p := localPlan(map[string]manifest.Compute{
+		"default": {Type: manifest.ComputeTypeLocal},
+	})
 	if _, _, err := c.target(p); err == nil {
 		t.Error("target() = nil, want error")
 	}
@@ -35,7 +43,9 @@ func TestDeployTarget_OtherProvider(t *testing.T) {
 
 func TestDeployTarget_NoLocalCompute(t *testing.T) {
 	c := &DeployCmd{Provider: "local"}
-	p := localPlan(map[string]manifest.Compute{"web": {Type: manifest.ComputeTypeAWS}})
+	p := localPlan(map[string]manifest.Compute{
+		"web": {Type: manifest.ComputeTypeAWS},
+	})
 	if _, _, err := c.target(p); err == nil {
 		t.Error("target() = nil, want error")
 	}
@@ -52,20 +62,27 @@ func testSource(t *testing.T) registry.Source {
 
 func TestAdmitServices_LocalResourceRefused(t *testing.T) {
 	src := testSource(t).WithoutLocalResources()
-	err := admitServices(src, []manifest.Ref{{ID: "api", Ref: "acme/api 1.0.0"}, {ID: "web", Ref: "file:///srv/web.tar.zst"}})
+	err := admitServices(src, []manifest.Ref{
+		{ID: "api", Ref: "acme/api 1.0.0"},
+		{ID: "web", Ref: "file:///srv/web.tar.zst"},
+	})
 	if !errors.Is(err, registry.ErrUnsupportedLocalResource) {
 		t.Errorf("admitServices() = %v, want %v", err, registry.ErrUnsupportedLocalResource)
 	}
 }
 
 func TestAdmitServices_LocalResourceAllowed(t *testing.T) {
-	if err := admitServices(testSource(t), []manifest.Ref{{ID: "web", Ref: "file:///srv/web.tar.zst"}}); err != nil {
+	if err := admitServices(testSource(t), []manifest.Ref{
+		{ID: "web", Ref: "file:///srv/web.tar.zst"},
+	}); err != nil {
 		t.Errorf("admitServices() = %v, want nil", err)
 	}
 }
 
 func TestAdmitServices_RegistryOnly(t *testing.T) {
-	if err := admitServices(testSource(t).WithoutLocalResources(), []manifest.Ref{{ID: "api", Ref: "acme/api 1.0.0"}}); err != nil {
+	if err := admitServices(testSource(t).WithoutLocalResources(), []manifest.Ref{
+		{ID: "api", Ref: "acme/api 1.0.0"},
+	}); err != nil {
 		t.Errorf("admitServices() = %v, want nil", err)
 	}
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"os"
 
@@ -21,6 +22,11 @@ type BuildCmd struct {
 	Environment string `short:"e" help:"Blueprint environment to build against." default:""`
 }
 
+const descBuildResource = "cannot build resource"
+
+// Recovery from a manifest that breaks a rule.
+const recoveryManifest = "Fix crucible.yaml, then try again."
+
 // Performs an initial build, and if the Watch flag is set, enters watch mode.
 func (c *BuildCmd) Run(ctx context.Context) error {
 
@@ -28,13 +34,17 @@ func (c *BuildCmd) Run(ctx context.Context) error {
 
 	src, err := openRegistrySource(c.Registry)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Description(descBuildResource).
+			Err()
 	}
 
 	// Build first (don't wait for changes)
 	result, err := c.build(ctx, src)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Description(descBuildResource).
+			Err()
 	}
 
 	slog.Info("build completed successfully", "output", result.Output)
@@ -51,8 +61,10 @@ func (c *BuildCmd) Run(ctx context.Context) error {
 // Watches for file changes and triggers rebuilds.
 //
 // Sets up a recursive file watcher on the current directory, listening for any
-// changes. When a file change is detected, it triggers a rebuild. The function
-// continues to watch for changes until the provided context is canceled.
+// changes. When a file change is detected, it triggers a rebuild, and logs the
+// error of a rebuild that fails. The function continues to watch for changes
+// until the provided context is canceled, which is how watch mode ends, so it
+// then returns nil.
 func (c *BuildCmd) watchAndRebuild(ctx context.Context, src registry.Source) error {
 	callback := func(we *watch.Event) error {
 
@@ -64,7 +76,9 @@ func (c *BuildCmd) watchAndRebuild(ctx context.Context, src registry.Source) err
 		slog.Info("change detected, rebuilding...", "file", we.Path)
 
 		if _, err := c.build(ctx, src); err != nil {
-			crex.LogError(slog.Default(), err)
+			crex.LogError(slog.Default(), crex.From(err).
+				Description(descBuildResource).
+				Err())
 			return nil
 		}
 
@@ -74,15 +88,15 @@ func (c *BuildCmd) watchAndRebuild(ctx context.Context, src registry.Source) err
 	}
 
 	if _, err := watch.WatchRecursive(RootCmd.Context, callback); err != nil {
-		return crex.SystemError("cannot watch for changes", "the file watcher could not be started").
-			Recovery("Try running the command again without watch mode.").
-			Cause(err).
+		return crex.From(err).
+			Description("cannot watch for changes").
+			Recovery("Run the command again without watch mode.").
 			Err()
 	}
 
 	// Wait for cancellation
 	<-ctx.Done()
-	return ctx.Err()
+	return nil
 }
 
 // Reads the manifest, builds the resource into the build directory, and
@@ -95,31 +109,26 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 
 	output := resource.BuildDir(RootCmd.Context)
 	if err := os.MkdirAll(output, file.DefaultDirMode); err != nil {
-		return nil, crex.SystemError("cannot prepare build output", "failed to create the build output directory").
-			Recoveryf("Make sure you have write access to %s, then try again.", output).
-			Cause(crex.Wrap(resource.ErrFileSystemOperation, err)).
+		return nil, crex.From(crex.Explain(err)).
+			Is(resource.ErrFileSystemOperation).
+			Description("cannot prepare build output").
+			Reason("the build directory %s could not be created", output).
 			Err()
 	}
 
 	result, err := resource.Build(ctx, *man, src, RootCmd.Context, c.Environment, output)
+	if errors.Is(err, resource.ErrUnsupportedType) {
+		return nil, crex.From(err).
+			Recovery("Set resource.type in crucible.yaml to a type crux can build.").
+			Blame(crex.BlameUser).
+			Err()
+	}
 	if err != nil {
-		switch {
-		case errors.Is(err, resource.ErrUnsupportedType):
-			return nil, crex.UserError("cannot build resource", "the resource type is not supported by the build command").
-				Recovery("Use a buildable type.").
-				Reclassify(err)
-		default:
-			return nil, err
-		}
+		return nil, blameUserForRefusal(err)
 	}
 
 	pkg := resource.PackagePath(RootCmd.Context)
 	if _, err := resource.Pack(ctx, output, pkg); err != nil {
-		if errors.Is(err, resource.ErrFileSystemOperation) {
-			return nil, crex.SystemError("cannot package resource", "the package output directory could not be created").
-				Recoveryf("Make sure you have write access to %s, then try again.", pkg).
-				Reclassify(err)
-		}
 		return nil, err
 	}
 	slog.Info("package created", "path", pkg)
@@ -127,22 +136,32 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 	return result, nil
 }
 
-// Reads the manifest of the project in the directory set by -C.
+// Reads and validates the manifest of the project in the directory set by -C.
 //
-// Returns a user error when the manifest is missing or cannot be parsed.
+// The manifest is the user's, so a missing manifest, and one that does not
+// decode or breaks a rule, are the user's fault. The reason is the rule it
+// breaks.
 func readProjectManifest() (*manifest.Manifest, error) {
 	man, err := resource.ReadManifest(RootCmd.Context)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, crex.UserError("no manifest found", "no crucible.yaml was found in the current directory").
-			Recovery("Run this command from a directory containing a crucible.yaml.").
-			Cause(err).
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, crex.From(err).
+			Description("no manifest found").
+			Recovery("Run this command from a directory that holds a crucible.yaml.").
+			Blame(crex.BlameUser).
+			Err()
+	}
+	if err == nil {
+		err = man.Validate()
+	}
+	if errors.Is(err, manifest.ErrInvalidManifest) {
+		return nil, crex.From(err).
+			Description("invalid manifest").
+			Recovery(recoveryManifest).
+			Blame(crex.BlameUser).
 			Err()
 	}
 	if err != nil {
-		return nil, crex.UserError("invalid manifest", "the crucible.yaml could not be read or parsed").
-			Recovery("Check that crucible.yaml is present and valid.").
-			Cause(err).
-			Err()
+		return nil, err
 	}
 	return man, nil
 }

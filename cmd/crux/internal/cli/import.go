@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"runtime"
@@ -11,7 +12,10 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 )
+
+const descImportImage = "cannot import image"
 
 // Represents the 'crux import' command.
 type ImportCmd struct {
@@ -29,31 +33,60 @@ func (c *ImportCmd) Run(ctx context.Context) error {
 
 	p, err := v1.ParsePlatform(platform)
 	if err != nil {
-		return crex.UserError("invalid platform", platform).
-			Recovery("Use a valid platform such as 'linux/amd64' or 'linux/arm64'.").
-			Cause(err).
+		return crex.From(err).
+			Description(descImportImage).
+			Reason("%q is not a valid platform", platform).
+			Recovery("Use a platform such as 'linux/amd64' or 'linux/arm64'.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 
 	parsed, err := name.ParseReference(c.Image)
 	if err != nil {
-		return crex.UserError("invalid image reference", c.Image).
-			Recovery("Use a valid OCI image reference such as 'alpine:3.21' or 'ghcr.io/user/image:tag'.").
-			Cause(err).
+		return crex.From(err).
+			Description(descImportImage).
+			Reason("%q is not a valid image reference", c.Image).
+			Recovery("Use an OCI image reference such as 'alpine:3.21' or 'ghcr.io/user/image:tag'.").
+			Blame(crex.BlameUser).
 			Err()
 	}
 
-	slog.Info("pulling image...", "image", parsed.String(), "platform", platform)
+	slog.Info("pulling image...",
+		"image", parsed.String(),
+		"platform", platform,
+	)
 
 	img, err := remote.Image(parsed, remote.WithContext(ctx), remote.WithPlatform(*p))
 	if err != nil {
-		return crex.Wrap(ErrImport, err)
+		return importError(err)
 	}
 
 	if err := crane.Save(img, parsed.String(), c.Output); err != nil {
-		return crex.Wrap(ErrImport, err)
+		return importError(err)
 	}
 
-	slog.Info("image imported", "image", parsed.String(), "output", c.Output)
+	slog.Info("image imported",
+		"image", parsed.String(),
+		"output", c.Output,
+	)
 	return nil
+}
+
+// Wraps err, a failure to import the image, with a description.
+//
+// The image reference is an argument of the user, so an image registry that
+// refuses the request with a 4xx status is the user's fault.
+func importError(err error) error {
+	var tErr *transport.Error
+	if errors.As(err, &tErr) && tErr.StatusCode >= 400 && tErr.StatusCode < 500 {
+		return crex.From(err).
+			Description(descImportImage).
+			Reason("the image registry refused the request with status %d", crex.Safe(tErr.StatusCode)).
+			Recovery("Check the image reference and your access to the image, then try again.").
+			Blame(crex.BlameUser).
+			Err()
+	}
+	return crex.From(crex.Explain(err)).
+		Description(descImportImage).
+		Err()
 }

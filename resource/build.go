@@ -2,7 +2,10 @@ package resource
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -16,6 +19,8 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
 )
+
+const descBuildMachine = "cannot build machine"
 
 // Holds the output of a successful [Build] call.
 type BuildResult struct {
@@ -120,22 +125,67 @@ func buildBlueprint(ctx context.Context, m *manifest.Manifest, src registry.Sour
 //
 // Machines have no builder: their disk images and agents are staged into the
 // build directory before the build. The build checks that every architecture
-// has both ([manifest.MachineArchs]).
+// has both ([manifest.MachineArchs]), and that every agent was built from the
+// clean cruxd revision the manifest names.
 func buildMachine(m *manifest.Manifest, output string) (*BuildResult, error) {
-	if _, err := manifest.As[*manifest.Machine](m); err != nil {
+	cfg, err := manifest.As[*manifest.Machine](m)
+	if err != nil {
 		return nil, err
 	}
 	for _, arch := range manifest.MachineArchs() {
 		for _, name := range []string{manifest.MachineDiskFile(arch), manifest.MachineAgentFile(arch)} {
-			if _, err := os.Stat(filepath.Join(output, name)); err != nil {
-				return nil, crex.UserErrorf("cannot build machine", "the build directory has no %s", name).
+			if _, err := os.Stat(filepath.Join(output, name)); errors.Is(err, fs.ErrNotExist) {
+				return nil, crex.From(err).
+					Is(ErrBuildOutputNotFound).
+					Description(descBuildMachine).
+					Reason("the build directory has no %s", name).
 					Recovery("Stage the disk images and agents into the build directory, then build again.").
-					Cause(crex.Wrap(ErrBuildOutputNotFound, err)).
+					Blame(crex.BlameUser).
+					Err()
+			} else if err != nil {
+				return nil, crex.From(crex.Explain(err)).
+					Description(descBuildMachine).
+					Reason("%s in the build directory could not be read", name).
 					Err()
 			}
 		}
+		if err := checkAgent(filepath.Join(output, manifest.MachineAgentFile(arch)), cfg.Agent); err != nil {
+			return nil, err
+		}
 	}
 	return writeResult(m, output)
+}
+
+// Checks that the agent binary at path was built from a clean checkout of
+// cruxd at revision expected.
+func checkAgent(path, expected string) error {
+	recovery := fmt.Sprintf("Build cruxd from revision %s for every architecture, without uncommitted changes, then build again.", expected)
+	revision, modified, err := binaryRevision(path)
+	if err != nil {
+		return crex.From(err).
+			Description(descBuildMachine).
+			Reason("%s holds no cruxd revision", filepath.Base(path)).
+			Recovery(recovery).
+			Blame(crex.BlameUser).
+			Err()
+	}
+	if revision != expected {
+		return crex.Fail(ErrInvalidAgentBinary).
+			Description(descBuildMachine).
+			Reason("%s was built from revision %s where %s is expected", filepath.Base(path), revision, expected).
+			Recovery(recovery).
+			Blame(crex.BlameUser).
+			Err()
+	}
+	if modified {
+		return crex.Fail(ErrInvalidAgentBinary).
+			Description(descBuildMachine).
+			Reason("%s was built from a checkout with uncommitted changes", filepath.Base(path)).
+			Recovery(recovery).
+			Blame(crex.BlameUser).
+			Err()
+	}
+	return nil
 }
 
 // Builds an interface resource. Interfaces have no artifacts, so only the
@@ -209,13 +259,17 @@ func writeResult(m *manifest.Manifest, dir string) (*BuildResult, error) {
 	if err := WriteManifest(dir, m); err != nil {
 		return nil, outputError(dir, err)
 	}
-	return &BuildResult{Output: dir, Manifest: m}, nil
+	return &BuildResult{
+		Output:   dir,
+		Manifest: m,
+	}, nil
 }
 
 // Returns the error for a failed write of build output to dir.
 func outputError(dir string, err error) error {
-	return crex.SystemError("cannot write build output", "failed to write to the build directory").
-		Recoveryf("Make sure you have write access to %s, then try again.", dir).
-		Cause(crex.Wrap(ErrFileSystemOperation, err)).
+	return crex.From(crex.Explain(err)).
+		Is(ErrFileSystemOperation).
+		Description("cannot write build output").
+		Reason("the build directory %s could not be written", dir).
 		Err()
 }

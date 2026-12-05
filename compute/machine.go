@@ -60,36 +60,40 @@ func EnsureMachineImage(ctx context.Context, reg reference.Registry) (string, er
 func fetchMachineImage(ctx context.Context, reg reference.Registry) error {
 	const description = "cannot download machine image"
 	if reg.IsZero() {
-		return crex.ProgrammingError(description, "the machine image registry is required").
+		return crex.Fail(nil).
+			Description(description).
+			Reason("no registry was given").
+			Blame(crex.BlameDeveloper).
 			Err()
 	}
 
 	src, err := registry.NewSource(reg, machineNamespace, dirs.Registry(), nil)
 	if err != nil {
-		return crex.SystemError(description, "the registry source could not be initialized").
-			Recovery("Check your network connection and try again.").
-			Cause(err).
+		return crex.From(err).
+			Description(description).
 			Err()
 	}
 
 	id, err := reference.NewIdentifier(machineType, reg, machineNamespace, machineName)
 	if err != nil {
-		return crex.ProgrammingError(description, "the machine image identifier is invalid").
-			Cause(err).
+		return crex.From(err).
+			Description(description).
+			Reason("the identifier of the machine image is not valid").
+			Blame(crex.BlameDeveloper).
 			Err()
 	}
 	ref, err := reference.New(id, machineVersion, nil)
 	if err != nil {
-		return crex.SystemError(description, "the machine image reference is invalid").
-			Recovery("If the problem persists, report it to the Crucible team.").
-			Cause(err).
+		return crex.From(err).
+			Description(description).
+			Reason("the reference of the machine image is not valid").
+			Blame(crex.BlameDeveloper).
 			Err()
 	}
 
 	if _, err := src.Pull(ctx, ref); err != nil {
-		return crex.SystemError(description, "the machine image could not be retrieved from the registry").
-			Recovery("Check your network connection and try again.").
-			Cause(err).
+		return crex.From(err).
+			Description(description).
 			Err()
 	}
 	return nil

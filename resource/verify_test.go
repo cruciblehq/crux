@@ -12,8 +12,14 @@ import (
 func writeWidgetManifest(t *testing.T, dir string) {
 	t.Helper()
 	m := &manifest.Manifest{
-		Resource: manifest.Resource{Type: manifest.TypeWidget, Name: "ns/w", Version: "1.0.0"},
-		Config:   &manifest.Widget{Main: "index.js"},
+		Resource: manifest.Resource{
+			Type:    manifest.TypeWidget,
+			Name:    "ns/w",
+			Version: "1.0.0",
+		},
+		Config: &manifest.Widget{
+			Main: "index.js",
+		},
 	}
 	if err := WriteManifest(dir, m); err != nil {
 		t.Fatalf("write manifest: %v", err)

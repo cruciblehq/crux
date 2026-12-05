@@ -1,11 +1,20 @@
 package resource
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
 	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
+)
+
+// Descriptions of failures of the manifest of a project.
+const (
+	descReadManifest  = "cannot read manifest"
+	descWriteManifest = "cannot write manifest"
 )
 
 // Locations in a resource project.
@@ -31,11 +40,19 @@ func PackagePath(dir string) string {
 // Reads the manifest in dir.
 //
 // Returns an error that wraps [os.ErrNotExist] when dir has no manifest, and
-// [manifest.ErrDecodeFailed] when the manifest is malformed.
+// [manifest.ErrInvalidManifest] when the manifest is malformed.
 func ReadManifest(dir string) (*manifest.Manifest, error) {
 	f, err := os.Open(filepath.Join(dir, manifest.ManifestFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, crex.From(err).
+			Description(descReadManifest).
+			Reason("%s has no %s", dir, manifest.ManifestFile).
+			Err()
+	}
 	if err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Description(descReadManifest).
+			Err()
 	}
 	defer f.Close()
 	return manifest.Decode(f)
@@ -47,11 +64,20 @@ func ReadManifest(dir string) (*manifest.Manifest, error) {
 func WriteManifest(dir string, m *manifest.Manifest) error {
 	a, err := file.CreateAtomic(dir, file.DefaultFileMode)
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Description(descWriteManifest).
+			Err()
 	}
 	defer a.Abort()
 	if err := manifest.Encode(a, m); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Description(descWriteManifest).
+			Err()
 	}
-	return a.Commit(filepath.Join(dir, manifest.ManifestFile))
+	if err := a.Commit(filepath.Join(dir, manifest.ManifestFile)); err != nil {
+		return crex.From(crex.Explain(err)).
+			Description(descWriteManifest).
+			Err()
+	}
+	return nil
 }

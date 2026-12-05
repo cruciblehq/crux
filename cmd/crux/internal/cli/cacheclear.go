@@ -6,6 +6,7 @@ import (
 
 	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/spec/registry/cache"
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 // Represents the 'crux cache clear' command.
@@ -14,16 +15,22 @@ type CacheClearCmd struct {
 
 // Executes the cache clear command.
 func (c *CacheClearCmd) Run(_ context.Context) error {
+	const description = "cannot clear cache"
+
 	slog.Info("clearing cache...")
 
 	localCache, err := cache.Open(dirs.Registry())
 	if err != nil {
-		return err
+		return crex.From(err).
+			Description(description).
+			Err()
 	}
 	defer localCache.Close()
 
 	if err := localCache.Clear(); err != nil {
-		return err
+		return crex.From(err).
+			Description(description).
+			Err()
 	}
 
 	slog.Info("cache cleared")

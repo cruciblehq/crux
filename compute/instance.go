@@ -149,7 +149,10 @@ func certifyInstance(ctx context.Context, r *client, auth *authority.Authority, 
 		return err
 	}
 	req := agent.CertifyRequest{Certificate: der}
-	return r.call(ctx, http.MethodPost, agent.CertifyPath(), message{agent.MediaTypeCertifyRequest, req}, http.StatusNoContent, message{})
+	return r.call(ctx, http.MethodPost, agent.CertifyPath(), message{
+		agent.MediaTypeCertifyRequest,
+		req,
+	}, http.StatusNoContent, message{})
 }
 
 // Blocks until the instance name at addr is enrolled and healthy.
@@ -165,9 +168,10 @@ func waitForInstance(ctx context.Context, name, addr string) error {
 		return instanceReady(ctx, name, addr)
 	})
 	if errors.Is(err, retry.ErrTimeout) {
-		return crex.SystemErrorf("instance not ready", "cruxd did not become healthy within %s", instanceReadyTimeout).
-			Recovery("Recreate the instance and retry.").
-			Cause(err).
+		return crex.From(err).
+			Description("cannot reach the instance").
+			Reason("cruxd did not become healthy within %s", crex.Safe(instanceReadyTimeout)).
+			Recovery("Recreate the instance, then try again.").
 			Err()
 	}
 	return err
