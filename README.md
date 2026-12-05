@@ -9,7 +9,7 @@ and deploying Crucible resources.
 # A Heartfelt Welcoming
 
 If you're here, you've probably been invited to our **Alpha Developer Program**.
-We welcome thee! You’re helping shape the foundations of Crucible.
+We welcome thee! You're helping shape the foundations of Crucible.
 
 ## The Crucible Concept
 
@@ -17,14 +17,14 @@ Crucible reimagines how software is built by separating app development into
 two layers:
 
 * Developers contribute the **operational logic** that makes systems function.
-These contributions - called _resources_ — define services and how frontends
-interact with them. This is the engine that powers Crucible’s ecosystem.
+These contributions - called _resources_ - define services and how frontends
+interact with them. This is the engine that powers Crucible's ecosystem.
 
 * Product professionals handle the **composition stage**. They choose which
 backend services to integrate. Each service includes a set of frontend widgets
 that become available once the product professional selects that service. They
-can then drag and drop these widgets onto a canvas to compose user experiences
-— the logic is already built-in.
+can then drag and drop these widgets onto a canvas to compose user experiences -
+the logic is already built-in.
 
 When a product professional pays to use a service, **Crucible shares part of
 that revenue** with the developer whose logic enables it. Developers build.
@@ -37,13 +37,13 @@ developers contribute, they earn **points** that raise their tier and unlock
 new rewards.
 
 Each tier increases their **revenue share**, up to **75%** at the highest tier.
-The more a developer contributes to Crucible’s ecosystem, the more they earn
+The more a developer contributes to Crucible's ecosystem, the more they earn
 from the services that depend on their work.
 
 # The Alpha Developer Program
 
-Our **Alpha Developer Program** was designed to test Crucible’s early developer
-experience. We’re focusing on feedback — not full functionality — to refine
+Our **Alpha Developer Program** was designed to test Crucible's early developer
+experience. We're focusing on feedback - not full functionality - to refine
 Crucible's foundations.
 
 ## What We Expect From You
@@ -83,7 +83,7 @@ opportunity** to reach up to **80% total revenue share**.
 The program benefits will be granted as an **exclusive NFT** created for this
 purpose. The holder of the NFT will be entitled to any uncollected benefits.
 
-Your participation helps shape Crucible’s early experience — and you’ll share
+Your participation helps shape Crucible's early experience - and you'll share
 in the success that follows.
 
 ## How to Participate
@@ -132,7 +132,7 @@ services more expressive?
 change this experience?
 7. What aspects of the developer experience felt confusing, slow, or broken?
 
-We expect honest feedback — please send us a bit of tough love!
+We expect honest feedback - please send us a bit of tough love!
 
 # Reporting Issues
 
