@@ -1,14 +1,15 @@
 package file
 
-import "os"
+import (
+	"os"
+
+	"golang.org/x/term"
+)
 
 // Whether f is an interactive terminal.
 //
-// A file that cannot be inspected is not a terminal.
+// The terminal driver decides, since other character devices, such as
+// /dev/null, are not terminals.
 func IsTerminal(f *os.File) bool {
-	info, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
+	return term.IsTerminal(int(f.Fd()))
 }
