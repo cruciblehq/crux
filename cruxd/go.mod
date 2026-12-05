@@ -7,8 +7,8 @@ require (
 	github.com/containerd/containerd/v2 v2.0.2
 	github.com/containerd/errdefs v1.0.0
 	github.com/containerd/platforms v1.0.0-rc.1
-	github.com/cruciblehq/spec v0.0.0-20261204221439-28571d56000a
-	github.com/cruciblehq/utils-go v0.0.0-20261204220032-b0020058cf23
+	github.com/cruciblehq/spec v0.0.0-20261205225523-928f8c766d18
+	github.com/cruciblehq/utils-go v0.0.0-20261205224914-a13e1c960a44
 	github.com/opencontainers/go-digest v1.0.0
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/opencontainers/runtime-spec v1.2.0
@@ -62,6 +62,7 @@ require (
 	golang.org/x/net v0.51.0 // indirect
 	golang.org/x/sync v0.20.0 // indirect
 	golang.org/x/sys v0.42.0 // indirect
+	golang.org/x/term v0.40.0 // indirect
 	golang.org/x/text v0.34.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260226221140-a57be14db171 // indirect
 	google.golang.org/grpc v1.81.1 // indirect
