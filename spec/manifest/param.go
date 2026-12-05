@@ -34,7 +34,7 @@ type Param struct {
 // must be a scalar (string, int, float64, or bool).
 func (p *Param) Validate() error {
 	if p.Name == "" {
-		return crex.Wrap(ErrInvalidParam, ErrMissingParamName)
+		return crex.Newf(ErrInvalidParam, "the param has no name")
 	}
 	if err := validateParamName(p.Name); err != nil {
 		return crex.Wrap(ErrInvalidParam, err)
@@ -44,7 +44,7 @@ func (p *Param) Validate() error {
 		case string, int, float64, bool:
 			// valid scalar types
 		default:
-			return crex.Tag(crex.Newf(ErrInvalidParam, "param %q has an invalid default", p.Name), ErrInvalidParamDefault)
+			return crex.Newf(ErrInvalidParam, "param %q has a default that is not a string, number, or boolean", p.Name)
 		}
 	}
 	return nil

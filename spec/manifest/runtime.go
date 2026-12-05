@@ -29,7 +29,7 @@ func (r *Runtime) Encode(c *codec.Codec) (any, error) {
 	m := make(map[string]any)
 	stages, err := r.Recipe.encodeStages(c)
 	if err != nil {
-		return nil, err
+		return nil, crex.Wrap(ErrInvalidRuntime, err)
 	}
 	if stages != nil {
 		m["stages"] = stages
@@ -37,7 +37,7 @@ func (r *Runtime) Encode(c *codec.Codec) (any, error) {
 	if r.Schema != nil {
 		sm, err := c.ToMap(r.Schema)
 		if err != nil {
-			return nil, err
+			return nil, crex.Wrap(ErrInvalidRuntime, err)
 		}
 		if len(sm) > 0 {
 			m["schema"] = sm
@@ -50,9 +50,12 @@ func (r *Runtime) Encode(c *codec.Codec) (any, error) {
 func (r *Runtime) Validate() error {
 	if r.Schema != nil {
 		if err := r.Schema.Validate(); err != nil {
-			return crex.Wrap(ErrInvalidRecipe, err)
+			return crex.Wrap(ErrInvalidRuntime, err)
 		}
 	}
 
-	return r.Recipe.Validate()
+	if err := r.Recipe.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidRuntime, err)
+	}
+	return nil
 }

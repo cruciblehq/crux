@@ -56,7 +56,7 @@ func (b *Blueprint) Service(id string) *Ref {
 // if a service with the same ID is already registered.
 func (b *Blueprint) AddService(ref Ref) error {
 	if b.Service(ref.ID) != nil {
-		return crex.Newf(ErrServiceExists, "id %q", ref.ID)
+		return crex.Newf(ErrServiceExists, "service %q is already in the blueprint", ref.ID)
 	}
 	b.Services = append(b.Services, ref)
 	return nil
@@ -77,7 +77,7 @@ func (b *Blueprint) RemoveService(id string) error {
 			return nil
 		}
 	}
-	return crex.Newf(ErrServiceNotFound, "id %q", id)
+	return crex.Newf(ErrServiceNotFound, "service %q is not in the blueprint", id)
 }
 
 // Returns the environment with the given ID.
@@ -102,7 +102,7 @@ func (b *Blueprint) Environment(id string) *Environment {
 // is already declared.
 func (b *Blueprint) AddEnvironment(env Environment) error {
 	if b.Environment(env.ID) != nil {
-		return crex.Newf(ErrEnvironmentExists, "id %q", env.ID)
+		return crex.Newf(ErrEnvironmentExists, "environment %q is already in the blueprint", env.ID)
 	}
 	b.Environments = append(b.Environments, env)
 	return nil
@@ -120,7 +120,7 @@ func (b *Blueprint) RemoveEnvironment(id string) error {
 			return nil
 		}
 	}
-	return crex.Newf(ErrEnvironmentNotFound, "id %q", id)
+	return crex.Newf(ErrEnvironmentNotFound, "environment %q is not in the blueprint", id)
 }
 
 // Validates the blueprint configuration.
@@ -149,7 +149,7 @@ func (b *Blueprint) ValidatePortable() error {
 	for _, s := range b.Services {
 		ref, err := reference.Parse(s.Ref, string(TypeService))
 		if err != nil {
-			return crex.Wrapf(ErrInvalidBlueprint, err, "service %q", s.ID)
+			return crex.AtName(crex.Wrap(ErrInvalidBlueprint, err), "service", s.ID)
 		}
 		if ref.IsLocal() {
 			return crex.Newf(ErrNotPortable, "service %q is named by local file %q, which exists only on this machine", s.ID, ref.LocalPath())
@@ -180,7 +180,7 @@ func (b *Blueprint) validateRoutes(ids map[string]struct{}) error {
 	}
 	for _, route := range b.Gateway.Routes {
 		if _, exists := ids[route.Service]; !exists {
-			return crex.Wrap(ErrInvalidBlueprint, ErrRouteServiceNotFound)
+			return crex.Newf(ErrInvalidBlueprint, "route %q names service %q, which the blueprint does not have", route.Pattern, route.Service)
 		}
 	}
 	return nil
@@ -197,7 +197,7 @@ func (b *Blueprint) validateEnvironments() error {
 			return crex.Wrap(ErrInvalidBlueprint, err)
 		}
 		if _, exists := envIDs[b.Environments[i].ID]; exists {
-			return crex.Wrap(ErrInvalidBlueprint, ErrDuplicateEnvironmentID)
+			return crex.Newf(ErrInvalidBlueprint, "environment ID %q appears more than once", b.Environments[i].ID)
 		}
 		envIDs[b.Environments[i].ID] = struct{}{}
 	}

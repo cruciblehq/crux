@@ -20,21 +20,30 @@ func TestParamEnvName(t *testing.T) {
 }
 
 func TestParamValidate_StringDefault(t *testing.T) {
-	p := Param{Name: "shell", Default: "/bin/sh"}
+	p := Param{
+		Name:    "shell",
+		Default: "/bin/sh",
+	}
 	if err := p.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
 }
 
 func TestParamValidate_IntDefault(t *testing.T) {
-	p := Param{Name: "n", Default: 3}
+	p := Param{
+		Name:    "n",
+		Default: 3,
+	}
 	if err := p.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
 }
 
 func TestParamValidate_BoolDefault(t *testing.T) {
-	p := Param{Name: "flag", Default: true}
+	p := Param{
+		Name:    "flag",
+		Default: true,
+	}
 	if err := p.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
@@ -42,8 +51,8 @@ func TestParamValidate_BoolDefault(t *testing.T) {
 
 func TestParamValidate_MissingName(t *testing.T) {
 	p := Param{Name: ""}
-	if err := p.Validate(); !errors.Is(err, ErrMissingParamName) {
-		t.Errorf("Validate() = %v, want %v", err, ErrMissingParamName)
+	if err := p.Validate(); !errors.Is(err, ErrInvalidParam) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidParam)
 	}
 }
 
@@ -55,8 +64,11 @@ func TestParamValidate_BadName(t *testing.T) {
 }
 
 func TestParamValidate_BadDefaultType(t *testing.T) {
-	p := Param{Name: "x", Default: []string{"a"}}
-	if err := p.Validate(); !errors.Is(err, ErrInvalidParamDefault) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidParamDefault)
+	p := Param{
+		Name:    "x",
+		Default: []string{"a"},
+	}
+	if err := p.Validate(); !errors.Is(err, ErrInvalidParam) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidParam)
 	}
 }

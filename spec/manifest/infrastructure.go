@@ -1,5 +1,7 @@
 package manifest
 
+import "github.com/cruciblehq/utils-go/crex"
+
 // Compute and network resources allocated by the blueprint builder.
 //
 // The blueprint builder populates the pool based on the compute and network
@@ -20,14 +22,14 @@ type Infrastructure struct {
 
 // Validates all compute and network entries in the pool.
 func (i *Infrastructure) Validate() error {
-	for _, c := range i.Compute {
+	for id, c := range i.Compute {
 		if err := c.Validate(); err != nil {
-			return err
+			return crex.AtName(crex.Wrap(ErrInvalidInfrastructure, err), "compute", id)
 		}
 	}
-	for _, n := range i.Networks {
+	for id, n := range i.Networks {
 		if err := n.Validate(); err != nil {
-			return err
+			return crex.AtName(crex.Wrap(ErrInvalidInfrastructure, err), "network", id)
 		}
 	}
 	return nil

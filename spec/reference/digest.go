@@ -42,7 +42,7 @@ func ParseDigest(s string) (*Digest, error) {
 
 	colonIdx := strings.Index(s, ":")
 	if colonIdx == -1 {
-		return nil, crex.Wrap(ErrInvalidDigest, ErrMissingDigestColon)
+		return nil, crex.Newf(ErrInvalidDigest, "digest %q has no colon between its algorithm and hash", s)
 	}
 
 	d := &Digest{
@@ -63,17 +63,20 @@ func ComputeDigest(r io.Reader) (*Digest, error) {
 	if _, err := io.Copy(h, r); err != nil {
 		return nil, err
 	}
-	return &Digest{Algorithm: digestSHA256, Hash: hex.EncodeToString(h.Sum(nil))}, nil
+	return &Digest{
+		Algorithm: digestSHA256,
+		Hash:      hex.EncodeToString(h.Sum(nil)),
+	}, nil
 }
 
 // Validates that the algorithm is lowercase letters and digits, and the hash
 // lowercase hex.
 func (d *Digest) Validate() error {
 	if d.Algorithm == "" {
-		return crex.Wrap(ErrInvalidDigest, ErrEmptyDigestAlgorithm)
+		return crex.Newf(ErrInvalidDigest, "digest %q has no algorithm", d.String())
 	}
 	if d.Hash == "" {
-		return crex.Wrap(ErrInvalidDigest, ErrEmptyDigestHash)
+		return crex.Newf(ErrInvalidDigest, "digest %q has no hash", d.String())
 	}
 	if !digestAlgorithmPattern.MatchString(d.Algorithm) {
 		return crex.Newf(ErrInvalidDigest, "digest algorithm %q must be lowercase letters and digits", d.Algorithm)

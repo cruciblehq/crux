@@ -15,7 +15,10 @@ func TestStageValidate(t *testing.T) {
 }
 
 func TestStageValidate_ValidNamedStage(t *testing.T) {
-	s := Stage{Name: "builder", From: "crucible/runtime 0.1.0"}
+	s := Stage{
+		Name: "builder",
+		From: "crucible/runtime 0.1.0",
+	}
 	if err := s.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
@@ -29,7 +32,12 @@ func TestStageValidate_ValidPlatform(t *testing.T) {
 }
 
 func TestStageValidate_ArgsWithFrom(t *testing.T) {
-	s := Stage{From: "img", Args: Args{"key": "v"}}
+	s := Stage{
+		From: "img",
+		Args: Args{
+			"key": "v",
+		},
+	}
 	if err := s.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
@@ -50,16 +58,25 @@ func TestStageValidate_InvalidPlatform(t *testing.T) {
 }
 
 func TestStageValidate_ArgsWithoutFrom(t *testing.T) {
-	s := Stage{Args: Args{"k": "v"}}
-	if err := s.Validate(); !errors.Is(err, ErrMissingFrom) {
-		t.Errorf("Validate() = %v, want %v", err, ErrMissingFrom)
+	s := Stage{
+		Args: Args{
+			"k": "v",
+		},
+	}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidStage) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidStage)
 	}
 }
 
 func TestStageValidate_StepUsesPlatformInPlatformStage(t *testing.T) {
-	s := Stage{Platform: "linux/arm64", Steps: []Step{{Platform: "linux/amd64"}}}
-	if err := s.Validate(); !errors.Is(err, ErrPlatformInPlatformStage) {
-		t.Errorf("Validate() = %v, want %v", err, ErrPlatformInPlatformStage)
+	s := Stage{
+		Platform: "linux/arm64",
+		Steps: []Step{
+			{Platform: "linux/amd64"},
+		},
+	}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidStage) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidStage)
 	}
 }
 
@@ -68,8 +85,12 @@ func TestStageEncode(t *testing.T) {
 		Name:     "builder",
 		Platform: "linux/arm64",
 		From:     "img",
-		Args:     Args{"key": "val"},
-		Steps:    []Step{{Run: "echo hi"}},
+		Args: Args{
+			"key": "val",
+		},
+		Steps: []Step{
+			{Run: "echo hi"},
+		},
 	}
 	m, err := s.Encode(&codec.Codec{})
 	if err != nil {

@@ -95,15 +95,15 @@ type Step struct {
 // then recursively validates child steps.
 func (s *Step) Validate() error {
 	if err := s.validateStructure(); err != nil {
-		return crex.Wrap(ErrInvalidStep, err)
+		return err
 	}
 	if err := s.validateModifiers(); err != nil {
-		return crex.Wrap(ErrInvalidStep, err)
+		return err
 	}
 
 	for i := range s.Steps {
 		if s.Steps[i].Platform != "" {
-			return crex.At(crex.Tag(crex.Newf(ErrInvalidStep, "nested platform group not allowed"), ErrNestedPlatformGroup), "step", i+1)
+			return crex.At(crex.Newf(ErrInvalidStep, "the step is a platform group inside another platform group"), "step", i+1)
 		}
 		if err := s.Steps[i].Validate(); err != nil {
 			return crex.At(err, "step", i+1)
@@ -137,16 +137,16 @@ func (s *Step) validateStructure() error {
 	}
 
 	if ops == 0 && !hasMod && !hasSteps {
-		return ErrEmptyStep
+		return crex.Newf(ErrInvalidStep, "the step sets no fields")
 	}
 	if ops > 1 {
-		return ErrMutuallyExclusiveOps
+		return crex.Newf(ErrInvalidStep, "the step sets more than one of run, copy, and unpack")
 	}
 	if hasSteps && s.Platform == "" {
-		return ErrStepsWithoutPlatform
+		return crex.Newf(ErrInvalidStep, "the step has child steps but no platform")
 	}
 	if ops > 0 && hasSteps {
-		return ErrPlatformWithOperation
+		return crex.Newf(ErrInvalidStep, "the step has child steps, so it cannot also run, copy, or unpack")
 	}
 	return nil
 }
@@ -161,10 +161,10 @@ func (s *Step) validateModifiers() error {
 	}
 
 	if s.Shell != "" {
-		return ErrShellWithCopyOrUnpack
+		return crex.Newf(ErrInvalidStep, "the step sets a shell, which copy and unpack do not use")
 	}
 	if len(s.Env) > 0 {
-		return ErrEnvWithCopyOrUnpack
+		return crex.Newf(ErrInvalidStep, "the step sets env, which copy and unpack do not use")
 	}
 	return nil
 }

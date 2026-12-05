@@ -3,6 +3,8 @@ package reference
 import (
 	"errors"
 	"testing"
+
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 func TestReferenceParser_Parse_NameAndVersion(t *testing.T) {
@@ -171,8 +173,8 @@ func TestReferenceParser_Parse_MissingVersion(t *testing.T) {
 	if !errors.Is(err, ErrInvalidReference) {
 		t.Errorf("expected ErrInvalidReference, got %v", err)
 	}
-	if !errors.Is(err, ErrMissingVersion) {
-		t.Errorf("expected ErrMissingVersion, got %v", err)
+	if got, want := crex.Reason(err), `reference "namespace/name" has no version`; got != want {
+		t.Errorf("crex.Reason(err) = %q, want %q", got, want)
 	}
 }
 
@@ -186,8 +188,8 @@ func TestReferenceParser_Parse_TypeMismatch(t *testing.T) {
 		t.Fatal("expected error")
 	}
 
-	if !errors.Is(err, ErrTypeMismatch) {
-		t.Errorf("expected ErrTypeMismatch, got %v", err)
+	if got, want := crex.Reason(err), `resource type "plugin" is given where "template" is expected`; !errors.Is(err, ErrInvalidReference) || got != want {
+		t.Errorf("parse() = %v, want %v with reason %q", err, ErrInvalidReference, want)
 	}
 }
 

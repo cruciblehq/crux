@@ -22,7 +22,7 @@ type Replica struct {
 // replica refers to are checked by whoever holds them.
 func (r Replica) Validate() error {
 	if err := validateReplicaID(r.ID); err != nil {
-		return crex.Wrapf(ErrInvalidReplica, err, "replica of service %q", r.Service)
+		return crex.Wrap(ErrInvalidReplica, err)
 	}
 	switch {
 	case r.Service == "":
@@ -33,7 +33,7 @@ func (r Replica) Validate() error {
 	names := make(map[string]bool, len(r.Workers))
 	for _, w := range r.Workers {
 		if err := w.Validate(); err != nil {
-			return crex.Wrapf(ErrInvalidReplica, err, "replica %q of service %q", r.ID, r.Service)
+			return crex.AtName(crex.Wrap(ErrInvalidReplica, err), "replica", r.ID)
 		}
 		if names[w.Name] {
 			return crex.Newf(ErrInvalidReplica, "worker name %q appears more than once in replica %q of service %q", w.Name, r.ID, r.Service)

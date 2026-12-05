@@ -9,19 +9,13 @@ import (
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-const (
-	descResolveRelease     = "cannot resolve release"
-	recoveryResolveRelease = "Check the reference and its version, or push the missing release, then try again."
-)
-
 // Resolves a reference to a specific release with full metadata.
 //
-// First checks that the resource exists and has the type of the reference, and
-// returns a user error wrapping [ErrReleaseNotFound] or [ErrInvalidResourceType]
-// if not. Then lists every release and finds the one with the highest version
-// that satisfies the version constraint, and returns a user error wrapping
-// [ErrReleaseNotFound] if none does. Returns the full [Release] with digest
-// and archive details.
+// First checks that the resource exists and has the type of the reference.
+// Then lists every release and finds the one with the highest version that
+// satisfies the version constraint. Returns an error wrapping [ErrReleaseNotFound]
+// when the resource is missing or has another type, or when no release satisfies
+// the constraint. Returns the full [Release] with digest and archive details.
 func ResolveRelease(ctx context.Context, client *Client, ref *reference.Reference) (*Release, error) {
 	if err := checkResourceType(ctx, client, ref); err != nil {
 		return nil, err
@@ -32,24 +26,21 @@ func ResolveRelease(ctx context.Context, client *Client, ref *reference.Referenc
 
 // Checks that the resource ref names exists and has the type of ref in the
 // registry.
+//
+// Returns an error wrapping [ErrReleaseNotFound] when it does not, since no
+// release of it can then match ref.
 func checkResourceType(ctx context.Context, client *Client, ref *reference.Reference) error {
 	res, err := client.ReadResource(ctx, ref.Namespace(), ref.Name())
 	var regErr *Error
 	if errors.As(err, &regErr) && regErr.Code == ErrorCodeNotFound {
-		return crex.UserErrorf(descResolveRelease, "resource %q does not exist on the registry", ref.Path()).
-			Recovery(recoveryResolveRelease).
-			Cause(crex.Wrap(ErrReleaseNotFound, err)).
-			Err()
+		return crex.Newf(ErrReleaseNotFound, "resource %q does not exist on the registry", ref.Path())
 	}
 	if err != nil {
 		return err
 	}
 
 	if res.Type != ref.Type() {
-		return crex.UserErrorf(descResolveRelease, "resource %q has type %q where %q is expected", ref.Path(), res.Type, ref.Type()).
-			Recovery("Check that the reference names a resource of the expected type.").
-			Cause(ErrInvalidResourceType).
-			Err()
+		return crex.Newf(ErrReleaseNotFound, "resource %q has type %q where %q is expected", ref.Path(), res.Type, ref.Type())
 	}
 	return nil
 }
@@ -74,18 +65,12 @@ func resolveVersionConstraint(ctx context.Context, client *Client, ref *referenc
 	}
 
 	if len(releases) == 0 {
-		return nil, crex.UserErrorf(descResolveRelease, "resource %q has no releases", ref.Path()).
-			Recovery(recoveryResolveRelease).
-			Cause(ErrReleaseNotFound).
-			Err()
+		return nil, crex.Newf(ErrReleaseNotFound, "resource %q has no releases", ref.Path())
 	}
 
 	latestVersion := FindLatestVersion(releases, ref.Version())
 	if latestVersion == nil {
-		return nil, crex.UserErrorf(descResolveRelease, "resource %q has no release that satisfies the constraint %q", ref.Path(), ref.Version()).
-			Recovery(recoveryResolveRelease).
-			Cause(ErrReleaseNotFound).
-			Err()
+		return nil, crex.Newf(ErrReleaseNotFound, "resource %q has no release that satisfies the constraint %q", ref.Path(), ref.Version())
 	}
 
 	return client.ReadRelease(ctx, ref.Namespace(), ref.Name(), latestVersion.String())
@@ -127,13 +112,19 @@ func FindLatestVersion(releases []Release, constraint *reference.VersionConstrai
 func tryParseMatchingVersion(r Release, constraint *reference.VersionConstraint) *reference.Version {
 	parsedVersion, err := reference.ParseVersion(r.Version)
 	if err != nil {
-		slog.Warn("skipping release with malformed version from registry", "version", r.Version, "error", err.Error())
+		slog.Warn("skipping release with malformed version from registry",
+			"version", r.Version,
+			"error", err.Error(),
+		)
 		return nil
 	}
 
 	matches, err := constraint.MatchesVersion(parsedVersion)
 	if err != nil {
-		slog.Warn("error checking version constraint", "version", r.Version, "error", err.Error())
+		slog.Warn("error checking version constraint",
+			"version", r.Version,
+			"error", err.Error(),
+		)
 		return nil
 	}
 

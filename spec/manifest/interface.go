@@ -39,12 +39,12 @@ func InterfaceReferenceMatches(requirement, implementation string) (bool, error)
 		return false, nil
 	}
 	if reqRef.Version() == nil || implRef.Version() == nil {
-		return false, crex.Wrap(ErrInvalidRef, ErrMissingRefTarget)
+		return false, crex.Newf(ErrInvalidRef, "interface references %q and %q must both have a version", requirement, implementation)
 	}
 
 	implVersion, ok := implRef.Version().ExactVersion()
 	if !ok {
-		return false, crex.Wrap(ErrInvalidRef, ErrMissingRefTarget)
+		return false, crex.Newf(ErrInvalidRef, "interface implementation %q must name an exact version", implementation)
 	}
 
 	return reqRef.Version().MatchesVersion(implVersion)

@@ -25,15 +25,18 @@ type PullResult struct {
 
 // Pulls the archive ref names into c and extracts it.
 //
-// For a resource in a registry, client must not be nil. The release is
-// resolved through the registry, applying the version constraint in ref.
-// When ref is frozen, the release must hold the build with ref's digest. The
-// archive with that release's digest is used from c when present, and
-// is downloaded and stored otherwise. For a local package archive, client
-// is not used and may be nil. When ref is frozen and c holds its digest,
-// the cached archive is used. Otherwise the file is copied into c. A frozen
-// ref whose release or file has another digest is refused with an error
-// wrapping [cache.ErrInvalidArchive].
+// For a resource in a registry, client must not be nil. The release is resolved
+// through the registry, applying the version constraint in ref. When ref is
+// frozen, the release must hold the build with ref's digest. The archive with
+// that release's digest is used from c when present, and is downloaded and
+// stored otherwise. For a local package archive, client is not used and may be
+// nil. When ref is frozen and c holds its digest, the cached archive is used.
+// Otherwise the file is copied into c. A frozen ref whose release or file has
+// another digest is refused with an error wrapping [cache.ErrInvalidArchive].
+// Returns an error wrapping [ErrMissingClient], a defect of the caller, when
+// ref names a resource in a registry and client is nil, and [ErrInvalidRelease],
+// the fault of the registry, when the release it resolves has an invalid
+// digest or version.
 func Pull(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	var result *PullResult
 	var err error
@@ -57,9 +60,7 @@ func Pull(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Re
 // through client unless c already holds it.
 func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	if client == nil {
-		return nil, crex.ProgrammingError("cannot pull resource", "a registry client is required").
-			Cause(crex.Newf(ErrMissingClient, "%q names a resource in a registry, which is pulled through a client", ref)).
-			Err()
+		return nil, crex.Developerf(ErrMissingClient, "%q names a resource in a registry, which is pulled through a client", ref)
 	}
 
 	rel, err := ResolveRelease(ctx, client, ref)
@@ -68,14 +69,20 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 	}
 	digest, err := reference.ParseDigest(rel.Digest)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidDigest, err)
+		return nil, crex.From(err).
+			Is(ErrInvalidRelease).
+			Blame(crex.BlameSystem).
+			Err()
 	}
 	if ref.IsFrozen() && !ref.Digest().Equal(digest) {
 		return nil, crex.Newf(cache.ErrInvalidArchive, "%q names the build with digest %q, but the release with version %s in the registry holds the build with digest %q", ref, ref.Digest(), rel.Version, digest)
 	}
 	frozen, err := reference.New(&ref.Identifier, rel.Version, digest)
 	if err != nil {
-		return nil, err
+		return nil, crex.From(err).
+			Is(ErrInvalidRelease).
+			Blame(crex.BlameSystem).
+			Err()
 	}
 
 	entry, err := c.Get(digest.String())
@@ -111,10 +118,7 @@ func pullLocal(c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 
 	digest, err := reference.ParseDigest(entry.Digest)
 	if err != nil {
-		return nil, crex.SystemErrorf("cannot read cache", "the cache entry has the invalid digest %q", entry.Digest).
-			Recovery("Clear the cache and try again.").
-			Cause(err).
-			Err()
+		return nil, crex.Wrap(cache.ErrInvalidEntry, err)
 	}
 	frozen, err := reference.New(&ref.Identifier, "", digest)
 	if err != nil {
@@ -143,10 +147,7 @@ func putLocal(c *cache.Cache, ref *reference.Reference) (*cache.Entry, error) {
 
 	f, err := os.Open(ref.LocalPath())
 	if err != nil {
-		return nil, crex.UserErrorf("cannot read local resource", "the file %q could not be opened", ref.LocalPath()).
-			Recovery("Check the path of the local resource, then try again.").
-			Cause(err).
-			Err()
+		return nil, err
 	}
 	defer f.Close()
 

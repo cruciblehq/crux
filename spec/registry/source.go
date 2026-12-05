@@ -25,27 +25,26 @@ type Source struct {
 // Creates a new [Source] with the given registry, namespace, cache directory,
 // and credentials.
 //
-// The registry, namespace, and cache directory are required. credentials may
-// be nil, and then no credential is sent. Returns an error wrapping
-// [ErrMissingRegistry], [ErrMissingNamespace], or [ErrMissingCache] when the
-// matching parameter is zero or empty.
+// The registry, namespace, and cache directory are required, and a missing one
+// is a defect of the caller: it fails with [ErrMissingRegistry],
+// [ErrMissingNamespace], or [ErrMissingCache]. credentials may be nil, and
+// then no credential is sent.
 func NewSource(registry reference.Registry, namespace, cacheDir string, credentials Credentials) (Source, error) {
 	if registry.IsZero() {
-		return Source{}, crex.ProgrammingError("missing registry", "a registry is required").
-			Cause(ErrMissingRegistry).
-			Err()
+		return Source{}, crex.Developerf(ErrMissingRegistry, "no registry was given")
 	}
 	if namespace == "" {
-		return Source{}, crex.ProgrammingError("missing namespace", "a namespace is required").
-			Cause(ErrMissingNamespace).
-			Err()
+		return Source{}, crex.Developerf(ErrMissingNamespace, "no default namespace was given")
 	}
 	if cacheDir == "" {
-		return Source{}, crex.ProgrammingError("missing cache directory", "a cache directory is required").
-			Cause(ErrMissingCache).
-			Err()
+		return Source{}, crex.Developerf(ErrMissingCache, "no cache directory was given")
 	}
-	return Source{registry: registry, namespace: namespace, cache: cacheDir, credentials: credentials}, nil
+	return Source{
+		registry:    registry,
+		namespace:   namespace,
+		cache:       cacheDir,
+		credentials: credentials,
+	}, nil
 }
 
 // Registry used when a reference names none.

@@ -39,7 +39,7 @@ type Plan struct {
 // is validated last, and each route must name a service of the plan.
 func (p *Plan) Validate() error {
 	if p.Version != PlanVersion {
-		return crex.Wrap(ErrInvalidPlan, ErrUnsupportedPlanVersion)
+		return crex.Newf(ErrInvalidPlan, "plan version %d is not supported", p.Version)
 	}
 
 	if err := p.Resource.Validate(); err != nil {
@@ -95,5 +95,8 @@ func (p *Plan) validateReferences() error {
 
 // Identifies the blueprint version the plan was compiled from.
 func (p *Plan) BlueprintID() BlueprintID {
-	return BlueprintID{Name: p.Resource.Name, Version: p.Resource.Version}
+	return BlueprintID{
+		Name:    p.Resource.Name,
+		Version: p.Resource.Version,
+	}
 }

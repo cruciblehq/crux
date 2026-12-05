@@ -219,8 +219,8 @@ func TestParseIdentifier_RegistryWithPath(t *testing.T) {
 
 func TestParseIdentifier_RegistryWithoutScheme(t *testing.T) {
 	_, err := ParseIdentifier("hub.example.com/acme/api", "service")
-	if !errors.Is(err, ErrInvalidPath) {
-		t.Errorf("ParseIdentifier() = %v, want %v", err, ErrInvalidPath)
+	if !errors.Is(err, ErrInvalidIdentifier) {
+		t.Errorf("ParseIdentifier() = %v, want %v", err, ErrInvalidIdentifier)
 	}
 }
 

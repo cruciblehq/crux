@@ -35,23 +35,23 @@ func (s *Schema) Validate() error {
 	for i := range s.Params {
 		p := &s.Params[i]
 		if err := p.Validate(); err != nil {
-			return err
+			return crex.Wrap(ErrInvalidSchema, err)
 		}
 
 		if seen[p.Name] {
-			return crex.Tag(crex.Newf(ErrInvalidParam, "param %q is a duplicate", p.Name), ErrDuplicateParamName)
+			return crex.Newf(ErrInvalidSchema, "param name %q appears more than once", p.Name)
 		}
 		seen[p.Name] = true
 	}
 
 	if s.Default != "" {
 		if err := validateParamName(s.Default); err != nil {
-			return crex.Wrapf(ErrInvalidParam, err, "schema default")
+			return crex.Wrap(ErrInvalidSchema, err)
 		}
 	}
 
 	if s.Default != "" && !seen[s.Default] {
-		return crex.Tag(crex.Newf(ErrInvalidParam, "default %q is not in the schema", s.Default), ErrDefaultNotInSchema)
+		return crex.Newf(ErrInvalidSchema, "default param %q is not a param of the schema", s.Default)
 	}
 
 	return nil

@@ -109,10 +109,10 @@ func isID(s string) bool {
 
 // Checks that s is a service ID.
 //
-// Returns an error wrapping [ErrInvalidRefID] when it is not.
+// Returns an error wrapping [ErrInvalidServiceID] when it is not.
 func validateServiceID(s string) error {
 	if !isID(s) {
-		return crex.Newf(ErrInvalidRefID, "service ID %q must be %s", s, idRule)
+		return crex.Newf(ErrInvalidServiceID, "service ID %q must be %s", s, idRule)
 	}
 	return nil
 }

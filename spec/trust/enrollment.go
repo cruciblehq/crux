@@ -27,21 +27,21 @@ type Enrollment struct {
 // signed by the root.
 func (e Enrollment) Verify() (*x509.Certificate, *x509.RevocationList, error) {
 	if err := e.Instance.Validate(); err != nil {
-		return nil, nil, err
+		return nil, nil, crex.Wrap(ErrInvalidEnrollment, err)
 	}
 	if len(e.Token) != tokenSize {
-		return nil, nil, crex.Newf(ErrInvalidEnrollment, "token has %d bytes", len(e.Token))
+		return nil, nil, crex.Newf(ErrInvalidEnrollment, "token has %d bytes where %d are expected", len(e.Token), tokenSize)
 	}
 	root, err := x509.ParseCertificate(e.Root)
 	if err != nil {
 		return nil, nil, crex.Wrap(ErrInvalidEnrollment, err)
 	}
 	if _, ok := root.PublicKey.(ed25519.PublicKey); !ok {
-		return nil, nil, crex.Newf(ErrInvalidEnrollment, "unexpected root key type %T", root.PublicKey)
+		return nil, nil, crex.Newf(ErrInvalidEnrollment, "root certificate has key type %T where an Ed25519 key is expected", root.PublicKey)
 	}
 	crl, err := ParseRevocations(e.Revocations, root)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, crex.Wrap(ErrInvalidEnrollment, err)
 	}
 	return root, crl, nil
 }
@@ -51,7 +51,10 @@ func (e Enrollment) Verify() (*x509.Certificate, *x509.RevocationList, error) {
 // request is the agent's DER encoded certificate request, and proof is its
 // token proof. The request must be signed by the Ed25519 key the agent
 // presented in TLS, and the proof must match token on this session. Returns
-// the parsed request for the client to sign.
+// the parsed request for the client to sign. Returns an error wrapping
+// [ErrInvalidEnrollment] when the request fails a check, [ErrInvalidSession]
+// when state has no channel binding, and [ErrInvalidProof] when the proof
+// does not match.
 func VerifyEnrollment(state tls.ConnectionState, request []byte, proof Proof, token []byte) (*x509.CertificateRequest, error) {
 	if len(state.PeerCertificates) == 0 {
 		return nil, crex.Newf(ErrInvalidEnrollment, "agent presented no certificate")
@@ -65,7 +68,7 @@ func VerifyEnrollment(state tls.ConnectionState, request []byte, proof Proof, to
 	}
 	key, ok := csr.PublicKey.(ed25519.PublicKey)
 	if !ok {
-		return nil, crex.Newf(ErrInvalidEnrollment, "unexpected request key type %T", csr.PublicKey)
+		return nil, crex.Newf(ErrInvalidEnrollment, "request has key type %T where an Ed25519 key is expected", csr.PublicKey)
 	}
 	if !key.Equal(state.PeerCertificates[0].PublicKey) {
 		return nil, crex.Newf(ErrInvalidEnrollment, "request key does not match the key presented in TLS")

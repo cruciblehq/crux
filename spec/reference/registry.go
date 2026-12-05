@@ -58,7 +58,11 @@ func ParseRegistry(s string) (Registry, error) {
 	} else if strings.Contains(host, ":") {
 		host = fmt.Sprintf("[%s]", host)
 	}
-	return Registry{scheme: u.Scheme, host: host, path: u.EscapedPath()}, nil
+	return Registry{
+		scheme: u.Scheme,
+		host:   host,
+		path:   u.EscapedPath(),
+	}, nil
 }
 
 // Like [ParseRegistry], but panics on error.

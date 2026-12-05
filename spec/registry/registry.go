@@ -104,10 +104,9 @@ type Registry interface {
 	//
 	// This cannot be undone. A public release is final and cannot be removed.
 	// Fails with [ErrorCodeReleasePublic] if the release is already public,
-	// [ErrorCodeBadRequest] for a prerelease version,
-	// [ErrorCodeReleaseSuperseded] if a public release with the same major and
-	// minor has a higher version, and [ErrorCodeNotFound] if the release does
-	// not exist. Returns the release.
+	// [ErrorCodeBadRequest] for a prerelease version, [ErrorCodeReleaseSuperseded]
+	// if a public release with the same major and minor has a higher version,
+	// and [ErrorCodeNotFound] if the release does not exist. Returns the release.
 	MakeReleasePublic(ctx context.Context, namespace, resource, version string) (*Release, error)
 
 	// Permanently removes a release.
@@ -132,12 +131,11 @@ type Registry interface {
 	// the archive as data. The release is created private, with the archive
 	// as its one build. A release never exists without its archive. Fails
 	// with [ErrorCodeReleaseExists] if the resource has a release with this
-	// version, even when the archive is the same, with
-	// [ErrorCodeReleaseSuperseded] if a public release with the same major and
-	// minor has a higher version, and with [ErrorCodeNotFound] if the
-	// namespace or resource does not exist. When creation fails, nothing is
-	// recorded. The digest is the SHA-256 of the archive data. Returns the
-	// created release.
+	// version, even when the archive is the same, with [ErrorCodeReleaseSuperseded]
+	// if a public release with the same major and minor has a higher version,
+	// and with [ErrorCodeNotFound] if the namespace or resource does not exist.
+	// When creation fails, nothing is stored. The digest is the SHA-256 of the
+	// archive data. Returns the created release.
 	CreateRelease(ctx context.Context, namespace, resource, version string, info ReleaseInfo, archive io.Reader) (*Release, error)
 
 	// Downloads the archive of a release.

@@ -123,8 +123,8 @@ func TestIdentifierParser_Parse_TypeMismatch(t *testing.T) {
 		t.Fatal("expected error")
 	}
 
-	if !errors.Is(err, ErrTypeMismatch) {
-		t.Errorf("expected ErrTypeMismatch, got %v", err)
+	if !errors.Is(err, ErrInvalidIdentifier) {
+		t.Errorf("parse() = %v, want %v", err, ErrInvalidIdentifier)
 	}
 }
 
@@ -260,8 +260,8 @@ func TestIdentifierParser_ParseType_Mismatch(t *testing.T) {
 		t.Fatal("expected error")
 	}
 
-	if !errors.Is(err, ErrTypeMismatch) {
-		t.Errorf("expected ErrTypeMismatch, got %v", err)
+	if !errors.Is(err, ErrInvalidIdentifier) {
+		t.Errorf("parseType() = %v, want %v", err, ErrInvalidIdentifier)
 	}
 }
 

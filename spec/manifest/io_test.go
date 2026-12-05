@@ -16,8 +16,8 @@ func TestAs(t *testing.T) {
 	if len(svc.Entrypoint) == 0 {
 		t.Fatal("asserted service missing entrypoint")
 	}
-	if _, err := As[*Runtime](&m); !errors.Is(err, ErrConfigTypeMismatch) {
-		t.Fatalf("As[*Runtime] = %v, want ErrConfigTypeMismatch", err)
+	if _, err := As[*Runtime](&m); !errors.Is(err, ErrInvalidManifest) {
+		t.Fatalf("As[*Runtime] = %v, want %v", err, ErrInvalidManifest)
 	}
 }
 
@@ -40,8 +40,8 @@ func TestManifestEncodeDecodeRoundTrip(t *testing.T) {
 }
 
 func TestManifestDecodeError(t *testing.T) {
-	if _, err := Decode(strings.NewReader("version: [")); !errors.Is(err, ErrDecodeFailed) {
-		t.Fatalf("Decode(malformed) = %v, want ErrDecodeFailed", err)
+	if _, err := Decode(strings.NewReader("version: [")); !errors.Is(err, ErrInvalidManifest) {
+		t.Fatalf("Decode(malformed) = %v, want %v", err, ErrInvalidManifest)
 	}
 }
 
@@ -67,7 +67,7 @@ func TestPlanEncodeDecodeRoundTrip(t *testing.T) {
 }
 
 func TestPlanDecodeError(t *testing.T) {
-	if _, err := DecodePlan(strings.NewReader("version: [")); !errors.Is(err, ErrDecodeFailed) {
-		t.Fatalf("DecodePlan(malformed) = %v, want ErrDecodeFailed", err)
+	if _, err := DecodePlan(strings.NewReader("version: [")); !errors.Is(err, ErrInvalidPlan) {
+		t.Fatalf("DecodePlan(malformed) = %v, want %v", err, ErrInvalidPlan)
 	}
 }

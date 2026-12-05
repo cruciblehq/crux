@@ -8,7 +8,13 @@ import (
 )
 
 func TestRuntimeValidate(t *testing.T) {
-	rt := Runtime{Recipe: Recipe{Stages: []Stage{{From: "img"}}}}
+	rt := Runtime{
+		Recipe: Recipe{
+			Stages: []Stage{
+				{From: "img"},
+			},
+		},
+	}
 	if err := rt.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
@@ -16,8 +22,16 @@ func TestRuntimeValidate(t *testing.T) {
 
 func TestRuntimeValidate_ValidWithSchema(t *testing.T) {
 	rt := Runtime{
-		Recipe: Recipe{Stages: []Stage{{From: "img"}}},
-		Schema: &Schema{Params: []Param{{Name: "ok"}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{From: "img"},
+			},
+		},
+		Schema: &Schema{
+			Params: []Param{
+				{Name: "ok"},
+			},
+		},
 	}
 	if err := rt.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
@@ -26,11 +40,19 @@ func TestRuntimeValidate_ValidWithSchema(t *testing.T) {
 
 func TestRuntimeValidate_InvalidSchema(t *testing.T) {
 	rt := Runtime{
-		Recipe: Recipe{Stages: []Stage{{From: "img"}}},
-		Schema: &Schema{Params: []Param{{Name: ""}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{From: "img"},
+			},
+		},
+		Schema: &Schema{
+			Params: []Param{
+				{Name: ""},
+			},
+		},
 	}
-	if err := rt.Validate(); !errors.Is(err, ErrInvalidRecipe) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRecipe)
+	if err := rt.Validate(); !errors.Is(err, ErrInvalidRuntime) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRuntime)
 	}
 }
 
@@ -43,8 +65,16 @@ func TestRuntimeValidate_EmptyRecipe(t *testing.T) {
 
 func TestRuntimeEncode(t *testing.T) {
 	rt := &Runtime{
-		Recipe: Recipe{Stages: []Stage{{From: "img"}}},
-		Schema: &Schema{Params: []Param{{Name: "p"}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{From: "img"},
+			},
+		},
+		Schema: &Schema{
+			Params: []Param{
+				{Name: "p"},
+			},
+		},
 	}
 	m, err := rt.Encode(&codec.Codec{})
 	if err != nil {

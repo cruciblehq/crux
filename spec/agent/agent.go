@@ -116,7 +116,7 @@ type Agent interface {
 	// Creates an image from the current state of the container.
 	//
 	// The image holds the changes in the writable snapshot and the config of
-	// [Agent.ReadContainerImageConfig], with a history entry recording
+	// [Agent.ReadContainerImageConfig], with a history entry that holds
 	// createdBy, which says how the image was made. The lease of the container
 	// holds the image. The container is not affected.
 	CommitContainer(ctx context.Context, id ContainerID, createdBy string) (ImageID, error)

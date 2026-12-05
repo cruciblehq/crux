@@ -97,28 +97,40 @@ func TestContainerCommitPath(t *testing.T) {
 }
 
 func TestBlueprintPath(t *testing.T) {
-	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	id := manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "1.0.0",
+	}
 	if got := BlueprintPath(id); got != "/blueprints/acme/shop/1.0.0" {
 		t.Errorf("BlueprintPath() = %q, want %q", got, "/blueprints/acme/shop/1.0.0")
 	}
 }
 
 func TestBlueprintPath_NoNamespace(t *testing.T) {
-	id := manifest.BlueprintID{Name: "shop", Version: "1.0.0"}
+	id := manifest.BlueprintID{
+		Name:    "shop",
+		Version: "1.0.0",
+	}
 	if got := BlueprintPath(id); got != "/blueprints//shop/1.0.0" {
 		t.Errorf("BlueprintPath() = %q, want %q", got, "/blueprints//shop/1.0.0")
 	}
 }
 
 func TestBlueprintStartPath(t *testing.T) {
-	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	id := manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "1.0.0",
+	}
 	if got := BlueprintStartPath(id); got != "/blueprints/acme/shop/1.0.0/start" {
 		t.Errorf("BlueprintStartPath() = %q, want %q", got, "/blueprints/acme/shop/1.0.0/start")
 	}
 }
 
 func TestBlueprintStopPath(t *testing.T) {
-	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	id := manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "1.0.0",
+	}
 	if got := BlueprintStopPath(id); got != "/blueprints/acme/shop/1.0.0/stop" {
 		t.Errorf("BlueprintStopPath() = %q, want %q", got, "/blueprints/acme/shop/1.0.0/stop")
 	}

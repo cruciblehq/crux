@@ -10,24 +10,40 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
 )
 
 func TestResolveRelease_ReadsEveryPage(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternResource), func(w http.ResponseWriter, _ *http.Request) {
-		_ = httpx.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, Resource{Namespace: "acme", Name: "api", Type: "service"})
+		_ = httpx.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, Resource{
+			Namespace: "acme",
+			Name:      "api",
+			Type:      "service",
+		})
 	})
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternReleaseList), func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get(ParamCursor) == "" {
-			_ = httpx.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{Releases: []Release{{Version: "1.0.0"}}, NextCursor: "second"})
+			_ = httpx.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
+				Releases: []Release{
+					{Version: "1.0.0"},
+				},
+				NextCursor: "second",
+			})
 			return
 		}
-		_ = httpx.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{Releases: []Release{{Version: "1.2.0"}}})
+		_ = httpx.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
+			Releases: []Release{
+				{Version: "1.2.0"},
+			},
+		})
 	})
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternRelease), func(w http.ResponseWriter, r *http.Request) {
-		_ = httpx.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, Release{Namespace: "acme", Resource: "api", Version: r.PathValue(ParamVersion)})
+		_ = httpx.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, Release{
+			Namespace: "acme",
+			Resource:  "api",
+			Version:   r.PathValue(ParamVersion),
+		})
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -50,7 +66,10 @@ func TestResolveRelease_ReadsEveryPage(t *testing.T) {
 }
 
 func TestResolveRelease_MissingResource(t *testing.T) {
-	client := errorServer(t, Error{Code: ErrorCodeNotFound, Message: "resource not found"})
+	client := errorServer(t, Error{
+		Code:    ErrorCodeNotFound,
+		Message: "resource not found",
+	})
 	ref, err := reference.Parse("acme/api 1.0.0", "service")
 	if err != nil {
 		t.Fatal(err)
@@ -59,10 +78,9 @@ func TestResolveRelease_MissingResource(t *testing.T) {
 	_, err = ResolveRelease(context.Background(), client, ref.WithDefaults(client.registry, ""))
 
 	if !errors.Is(err, ErrReleaseNotFound) {
-		t.Fatalf("ResolveRelease() = %v, want ErrReleaseNotFound", err)
+		t.Fatalf("ResolveRelease() = %v, want %v", err, ErrReleaseNotFound)
 	}
-	var cerr *crex.Error
-	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser || !strings.Contains(cerr.Reason(), "acme/api") {
-		t.Errorf("ResolveRelease() = %v, want a user error naming the resource", err)
+	if !strings.Contains(err.Error(), "acme/api") {
+		t.Errorf("ResolveRelease() = %v, want an error naming the resource", err)
 	}
 }

@@ -7,17 +7,17 @@ const StateVersion = 0
 
 // Represents the current state of a deployment.
 //
-// Records what resources have been deployed and the identifiers their provider
-// assigned. The executor writes the state after each provisioning step
-// and reads it back during updates and teardowns. The state is the single
-// source of truth for what exists on the provider.
+// Holds what resources have been deployed and the identifiers their provider
+// assigned. The executor writes the state after each provisioning step and
+// reads it back during updates and teardowns. The state is the single source
+// of truth for what exists on the provider.
 type State struct {
 	Version   int              `codec:"version"`             // Version of the state format.
 	Instances []InstanceRecord `codec:"instances,omitempty"` // Instances booted on the plan's compute.
 	Volumes   []VolumeRecord   `codec:"volumes,omitempty"`   // Volumes the provider created.
 }
 
-// Records an instance booted on provisioned compute.
+// Instance booted on provisioned compute.
 type InstanceRecord struct {
 	ID       string `codec:"id"`       // Identifier the provider assigned.
 	Image    string `codec:"image"`    // Machine image the instance was booted from.
@@ -25,7 +25,7 @@ type InstanceRecord struct {
 	Compute  string `codec:"compute"`  // Plan compute ID the instance runs on.
 }
 
-// Records a provisioned volume.
+// Volume the provider created.
 type VolumeRecord struct {
 	ID       string `codec:"id"`                 // Volume identifier the provider assigned.
 	Instance string `codec:"instance,omitempty"` // Instance the volume is attached to; empty if detached.
@@ -39,7 +39,7 @@ type VolumeRecord struct {
 // for required fields.
 func (s *State) Validate() error {
 	if s.Version != StateVersion {
-		return crex.Wrap(ErrInvalidState, ErrUnsupportedStateVersion)
+		return crex.Newf(ErrInvalidState, "state version %d is not supported", s.Version)
 	}
 
 	if err := validateStateRecords(s.Instances, "instance", func(r *InstanceRecord) bool {
@@ -59,7 +59,7 @@ func validateStateRecords[T any](records []T, recordType string, valid func(*T) 
 	for i := range records {
 		record := &records[i]
 		if !valid(record) {
-			return crex.At(crex.Wrap(ErrInvalidState, ErrMissingRequiredField), recordType, i+1)
+			return crex.At(crex.Newf(ErrInvalidState, "the %s record is missing a required field", recordType), recordType, i+1)
 		}
 	}
 	return nil

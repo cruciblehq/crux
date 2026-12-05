@@ -10,20 +10,33 @@ import (
 
 func validBlueprintInfo() BlueprintInfo {
 	return BlueprintInfo{
-		Compute:      "c1",
-		Services:     []manifest.Ref{{ID: "api", Ref: "acme/api 1.0.0 sha256:abc"}},
-		Environments: map[string]manifest.Environment{"prod": {ID: "prod"}},
+		Compute: "c1",
+		Services: []manifest.Ref{
+			{ID: "api", Ref: "acme/api 1.0.0 sha256:abc"},
+		},
+		Environments: map[string]manifest.Environment{
+			"prod": {ID: "prod"},
+		},
 		Slices: map[string]manifest.Slice{"s1": {
-			Compute:  "c1",
-			Replicas: []manifest.Replica{{ID: "api-7f3k", Service: "api", Environment: "prod", Workers: []manifest.Worker{{Name: "main"}}}},
+			Compute: "c1",
+			Replicas: []manifest.Replica{
+				{ID: "api-7f3k", Service: "api", Environment: "prod", Workers: []manifest.Worker{{Name: "main"}}},
+			},
 		}},
 	}
 }
 
 func TestBlueprintInfoFor(t *testing.T) {
 	p := &manifest.Plan{
-		Resource: manifest.Resource{Type: manifest.TypeBlueprint, Name: "acme/shop", Version: "2.0.0"},
-		Services: []manifest.Ref{{ID: "api", Ref: "acme/api 1.0.0 sha256:abc"}, {ID: "web", Ref: "acme/web 1.0.0 sha256:def"}},
+		Resource: manifest.Resource{
+			Type:    manifest.TypeBlueprint,
+			Name:    "acme/shop",
+			Version: "2.0.0",
+		},
+		Services: []manifest.Ref{
+			{ID: "api", Ref: "acme/api 1.0.0 sha256:abc"},
+			{ID: "web", Ref: "acme/web 1.0.0 sha256:def"},
+		},
 		Environments: map[string]manifest.Environment{
 			"prod":  {ID: "prod"},
 			"stage": {ID: "stage"},
@@ -35,7 +48,10 @@ func TestBlueprintInfoFor(t *testing.T) {
 	}
 
 	id, info := BlueprintInfoFor(p, "c1")
-	if id != (manifest.BlueprintID{Name: "acme/shop", Version: "2.0.0"}) {
+	if id != (manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "2.0.0",
+	}) {
 		t.Errorf("BlueprintInfoFor() id = %v, want acme/shop 2.0.0", id)
 	}
 	if info.Compute != "c1" {

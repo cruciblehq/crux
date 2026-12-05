@@ -39,7 +39,7 @@ func (e *ExecReader) Next() (ExecResponse, error) {
 	}
 	err := e.s.Err()
 	if errors.Is(err, bufio.ErrTooLong) {
-		return msg, crex.Wrapf(ErrInvalidExecMessage, err, "exec message exceeds %d bytes", MaxExecMessageSize)
+		return msg, crex.Newf(ErrInvalidExecMessage, "line is longer than %d bytes", MaxExecMessageSize)
 	}
 	if err != nil {
 		return msg, err

@@ -70,7 +70,10 @@ type IngressRule struct {
 
 // Validates that the rule specifies a recognised protocol.
 func (r *IngressRule) Validate() error {
-	return validateProtocol(r.Protocol)
+	if err := validateProtocol(r.Protocol); err != nil {
+		return crex.Wrap(ErrInvalidNetworkRule, err)
+	}
+	return nil
 }
 
 // Outbound flow allowed at the cloud perimeter.
@@ -98,13 +101,16 @@ type EgressRule struct {
 
 // Validates that the rule specifies a recognised protocol.
 func (r *EgressRule) Validate() error {
-	return validateProtocol(r.Protocol)
+	if err := validateProtocol(r.Protocol); err != nil {
+		return crex.Wrap(ErrInvalidNetworkRule, err)
+	}
+	return nil
 }
 
 // Checks that p is a recognised network protocol name.
 //
 // Accepts the protocol keywords, the "ip" wildcard for any protocol, and a
-// decimal IP protocol number in the range 0–255.
+// decimal IP protocol number in the range 0-255.
 func validateProtocol(p string) error {
 	switch strings.ToLower(strings.TrimSpace(p)) {
 	case "", ProtocolAny, ProtocolTCP, ProtocolUDP, ProtocolICMP, ProtocolICMPv6, ProtocolSCTP, ProtocolRaw:
@@ -113,5 +119,5 @@ func validateProtocol(p string) error {
 	if n, err := strconv.Atoi(p); err == nil && n >= 0 && n <= maxProtocolNumber {
 		return nil
 	}
-	return crex.Newf(ErrInvalidProtocol, "unknown protocol %q", p)
+	return crex.Newf(ErrInvalidProtocol, "network protocol %q is not a protocol name, %q, or a number from 0 to %d", p, ProtocolAny, maxProtocolNumber)
 }

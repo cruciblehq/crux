@@ -19,7 +19,7 @@ func (w Worker) Validate() error {
 		return crex.Wrap(ErrInvalidWorker, err)
 	}
 	if err := w.Spec.Validate(); err != nil {
-		return crex.Wrapf(ErrInvalidWorker, err, "worker %q", w.Name)
+		return crex.AtName(crex.Wrap(ErrInvalidWorker, err), "worker", w.Name)
 	}
 	return nil
 }

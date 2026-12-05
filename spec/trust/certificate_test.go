@@ -126,7 +126,9 @@ func TestSignKeepsSerial(t *testing.T) {
 
 func TestSignRevocationList(t *testing.T) {
 	root, rootKey := newAuthority(t)
-	revoked := []x509.RevocationListEntry{{SerialNumber: root.SerialNumber, RevocationTime: time.Now()}}
+	revoked := []x509.RevocationListEntry{
+		{SerialNumber: root.SerialNumber, RevocationTime: time.Now()},
+	}
 
 	crl, err := SignRevocationList(7, ValidFor(time.Hour), revoked, root, rootKey)
 	if err != nil {

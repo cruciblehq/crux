@@ -38,7 +38,7 @@ type Manifest struct {
 // to its concrete type.
 func (m *Manifest) Validate() error {
 	if m.Version != 0 {
-		return crex.Wrap(ErrInvalidManifest, ErrUnsupportedVersion)
+		return crex.Newf(ErrInvalidManifest, "manifest version %d is not supported", m.Version)
 	}
 
 	if err := m.Resource.Validate(); err != nil {
@@ -46,14 +46,10 @@ func (m *Manifest) Validate() error {
 	}
 
 	if m.Config == nil {
-		return crex.Wrap(ErrInvalidManifest, ErrMissingConfig)
+		return crex.Newf(ErrInvalidManifest, "the manifest has no %s configuration", m.Resource.Type)
 	}
 
-	if err := m.validateConfig(); err != nil {
-		return crex.Wrap(ErrInvalidManifest, err)
-	}
-
-	return nil
+	return m.validateConfig()
 }
 
 // Validates that Config matches the resource type and is internally valid.
@@ -78,16 +74,19 @@ func (m *Manifest) validateConfig() error {
 	case TypeBlueprint:
 		_, match = m.Config.(*Blueprint)
 	default:
-		return ErrInvalidResourceType
+		return unknownResourceTypeError(ErrInvalidManifest, string(m.Resource.Type))
 	}
 	if !match {
-		return ErrConfigTypeMismatch
+		return crex.Newf(ErrInvalidManifest, "configuration type %T does not belong to resource type %q", m.Config, m.Resource.Type)
 	}
 	v, ok := m.Config.(codec.Validatable)
 	if !ok {
 		return crex.Newf(ErrInvalidManifest, "config type %T is not validatable", m.Config)
 	}
-	return v.Validate()
+	if err := v.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidManifest, err)
+	}
+	return nil
 }
 
 // Encodes the manifest to a serializable map.
@@ -97,15 +96,19 @@ func (m *Manifest) validateConfig() error {
 func (m *Manifest) Encode(c *codec.Codec) (any, error) {
 	base, err := c.ToMap(m)
 	if err != nil {
-		return nil, crex.Wrap(ErrEncodeFailed, err)
+		return nil, crex.Wrap(ErrInvalidManifest, err)
 	}
 
 	cfg, err := encodeToMap(c, m.Config)
 	if err != nil {
-		return nil, crex.Wrap(ErrEncodeFailed, err)
+		return nil, crex.Wrap(ErrInvalidManifest, err)
 	}
 
-	return mergeMap(cfg, base)
+	merged, err := mergeMap(cfg, base)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidManifest, err)
+	}
+	return merged, nil
 }
 
 // Decodes a raw parsed map into the manifest.
@@ -116,13 +119,13 @@ func (m *Manifest) Encode(c *codec.Codec) (any, error) {
 func (m *Manifest) Decode(c *codec.Codec, raw any) error {
 	src, ok := raw.(map[string]any)
 	if !ok {
-		return crex.Newf(ErrDecodeFailed, "unexpected type %T", raw)
+		return crex.Newf(ErrInvalidManifest, "the manifest is a %T where a map of fields is expected", raw)
 	}
 	if err := c.Field(src, m, "Version"); err != nil {
-		return crex.Wrap(ErrDecodeFailed, err)
+		return crex.Wrap(ErrInvalidManifest, err)
 	}
 	if err := c.Field(src, m, "Resource"); err != nil {
-		return crex.Wrap(ErrDecodeFailed, err)
+		return crex.Wrap(ErrInvalidManifest, err)
 	}
 
 	var target any
@@ -142,11 +145,11 @@ func (m *Manifest) Decode(c *codec.Codec, raw any) error {
 	case TypeBlueprint:
 		target = &Blueprint{}
 	default:
-		return crex.Wrap(ErrDecodeFailed, ErrInvalidResourceType)
+		return unknownResourceTypeError(ErrInvalidManifest, string(m.Resource.Type))
 	}
 
 	if err := c.FromMap(src, target); err != nil {
-		return crex.Wrap(ErrDecodeFailed, err)
+		return crex.Wrap(ErrInvalidManifest, err)
 	}
 
 	m.Config = target

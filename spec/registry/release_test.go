@@ -54,16 +54,16 @@ func TestRelease_Validate_Invalid_Version(t *testing.T) {
 func TestRelease_Validate_Invalid_ZeroSize(t *testing.T) {
 	r := validRelease()
 	r.Size = 0
-	if err := r.Validate(); !errors.Is(err, ErrInvalidSize) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidSize)
+	if err := r.Validate(); !errors.Is(err, ErrInvalidRelease) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRelease)
 	}
 }
 
 func TestRelease_Validate_Invalid_NegativeSize(t *testing.T) {
 	r := validRelease()
 	r.Size = -1
-	if err := r.Validate(); !errors.Is(err, ErrInvalidSize) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidSize)
+	if err := r.Validate(); !errors.Is(err, ErrInvalidRelease) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidRelease)
 	}
 }
 
@@ -112,7 +112,9 @@ func TestReleaseList_Validate_Valid_NonEmpty(t *testing.T) {
 func TestReleaseList_Validate_Invalid_NestedRelease(t *testing.T) {
 	r := validRelease()
 	r.Version = "bad"
-	l := ReleaseList{Releases: []Release{r}}
+	l := ReleaseList{
+		Releases: []Release{r},
+	}
 	err := l.Validate()
 	if !errors.Is(err, ErrInvalidRelease) {
 		t.Errorf("expected ErrInvalidRelease, got %v", err)

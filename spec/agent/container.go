@@ -22,5 +22,5 @@ type ContainerInfo struct {
 
 // Requests an image from the current state of a container.
 type CommitRequest struct {
-	CreatedBy string `codec:"created_by"` // How the image was made, recorded as created_by in its history.
+	CreatedBy string `codec:"created_by"` // How the image was made, written as created_by in its history.
 }

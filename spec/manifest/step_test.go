@@ -3,6 +3,8 @@ package manifest
 import (
 	"errors"
 	"testing"
+
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 func TestStepValidate_Unpack(t *testing.T) {
@@ -13,37 +15,59 @@ func TestStepValidate_Unpack(t *testing.T) {
 }
 
 func TestStepValidate_UnpackWithWorkdirAndUser(t *testing.T) {
-	s := Step{Unpack: "rootfs.tar.gz /", Workdir: "/app", User: "0:0"}
+	s := Step{
+		Unpack:  "rootfs.tar.gz /",
+		Workdir: "/app",
+		User:    "0:0",
+	}
 	if err := s.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
 }
 
 func TestStepValidate_UnpackAndRunMutuallyExclusive(t *testing.T) {
-	s := Step{Unpack: "rootfs.tar.gz /", Run: "echo hi"}
-	if err := s.Validate(); !errors.Is(err, ErrMutuallyExclusiveOps) {
-		t.Errorf("Validate() = %v, want %v", err, ErrMutuallyExclusiveOps)
+	s := Step{
+		Unpack: "rootfs.tar.gz /",
+		Run:    "echo hi",
+	}
+	const want = "the step sets more than one of run, copy, and unpack"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_UnpackAndCopyMutuallyExclusive(t *testing.T) {
-	s := Step{Unpack: "rootfs.tar.gz /", Copy: "a b"}
-	if err := s.Validate(); !errors.Is(err, ErrMutuallyExclusiveOps) {
-		t.Errorf("Validate() = %v, want %v", err, ErrMutuallyExclusiveOps)
+	s := Step{
+		Unpack: "rootfs.tar.gz /",
+		Copy:   "a b",
+	}
+	const want = "the step sets more than one of run, copy, and unpack"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_UnpackRejectsShell(t *testing.T) {
-	s := Step{Unpack: "rootfs.tar.gz /", Shell: "/bin/bash"}
-	if err := s.Validate(); !errors.Is(err, ErrShellWithCopyOrUnpack) {
-		t.Errorf("Validate() = %v, want %v", err, ErrShellWithCopyOrUnpack)
+	s := Step{
+		Unpack: "rootfs.tar.gz /",
+		Shell:  "/bin/bash",
+	}
+	const want = "the step sets a shell, which copy and unpack do not use"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_UnpackRejectsEnv(t *testing.T) {
-	s := Step{Unpack: "rootfs.tar.gz /", Env: map[string]string{"A": "1"}}
-	if err := s.Validate(); !errors.Is(err, ErrEnvWithCopyOrUnpack) {
-		t.Errorf("Validate() = %v, want %v", err, ErrEnvWithCopyOrUnpack)
+	s := Step{
+		Unpack: "rootfs.tar.gz /",
+		Env: map[string]string{
+			"A": "1",
+		},
+	}
+	const want = "the step sets env, which copy and unpack do not use"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
@@ -55,7 +79,12 @@ func TestStepValidate(t *testing.T) {
 }
 
 func TestStepValidate_ValidPlatformGroup(t *testing.T) {
-	s := Step{Platform: "linux/arm64", Steps: []Step{{Run: "x"}}}
+	s := Step{
+		Platform: "linux/arm64",
+		Steps: []Step{
+			{Run: "x"},
+		},
+	}
 	if err := s.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
@@ -63,49 +92,86 @@ func TestStepValidate_ValidPlatformGroup(t *testing.T) {
 
 func TestStepValidate_Empty(t *testing.T) {
 	s := Step{}
-	if err := s.Validate(); !errors.Is(err, ErrEmptyStep) {
-		t.Errorf("Validate() = %v, want %v", err, ErrEmptyStep)
+	err := s.Validate()
+	if !errors.Is(err, ErrInvalidStep) {
+		t.Fatalf("Validate() = %v, want %v", err, ErrInvalidStep)
+	}
+	const want = "the step sets no fields"
+	if got := crex.Reason(err); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_MutuallyExclusiveOps(t *testing.T) {
-	s := Step{Run: "x", Copy: "y"}
-	if err := s.Validate(); !errors.Is(err, ErrMutuallyExclusiveOps) {
-		t.Errorf("Validate() = %v, want %v", err, ErrMutuallyExclusiveOps)
+	s := Step{
+		Run:  "x",
+		Copy: "y",
+	}
+	const want = "the step sets more than one of run, copy, and unpack"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_StepsWithoutPlatform(t *testing.T) {
-	s := Step{Steps: []Step{{Run: "x"}}}
-	if err := s.Validate(); !errors.Is(err, ErrStepsWithoutPlatform) {
-		t.Errorf("Validate() = %v, want %v", err, ErrStepsWithoutPlatform)
+	s := Step{
+		Steps: []Step{
+			{Run: "x"},
+		},
+	}
+	const want = "the step has child steps but no platform"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_PlatformWithOperation(t *testing.T) {
-	s := Step{Run: "x", Platform: "linux/arm64", Steps: []Step{{Run: "y"}}}
-	if err := s.Validate(); !errors.Is(err, ErrPlatformWithOperation) {
-		t.Errorf("Validate() = %v, want %v", err, ErrPlatformWithOperation)
+	s := Step{
+		Run:      "x",
+		Platform: "linux/arm64",
+		Steps: []Step{
+			{Run: "y"},
+		},
+	}
+	const want = "the step has child steps, so it cannot also run, copy, or unpack"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_ShellWithCopy(t *testing.T) {
-	s := Step{Copy: "a b", Shell: "sh"}
-	if err := s.Validate(); !errors.Is(err, ErrShellWithCopyOrUnpack) {
-		t.Errorf("Validate() = %v, want %v", err, ErrShellWithCopyOrUnpack)
+	s := Step{
+		Copy:  "a b",
+		Shell: "sh",
+	}
+	const want = "the step sets a shell, which copy and unpack do not use"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_EnvWithCopy(t *testing.T) {
-	s := Step{Copy: "a b", Env: map[string]string{"K": "V"}}
-	if err := s.Validate(); !errors.Is(err, ErrEnvWithCopyOrUnpack) {
-		t.Errorf("Validate() = %v, want %v", err, ErrEnvWithCopyOrUnpack)
+	s := Step{
+		Copy: "a b",
+		Env: map[string]string{
+			"K": "V",
+		},
+	}
+	const want = "the step sets env, which copy and unpack do not use"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
 
 func TestStepValidate_NestedPlatformGroup(t *testing.T) {
-	s := Step{Platform: "linux/arm64", Steps: []Step{{Platform: "linux/amd64", Steps: []Step{{Run: "x"}}}}}
-	if err := s.Validate(); !errors.Is(err, ErrNestedPlatformGroup) {
-		t.Errorf("Validate() = %v, want %v", err, ErrNestedPlatformGroup)
+	s := Step{
+		Platform: "linux/arm64",
+		Steps: []Step{
+			{Platform: "linux/amd64", Steps: []Step{{Run: "x"}}},
+		},
+	}
+	const want = "the step is a platform group inside another platform group (at step 1)"
+	if got := crex.Reason(s.Validate()); got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }

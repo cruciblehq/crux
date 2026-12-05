@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 func TestComputeDigest(t *testing.T) {
@@ -140,7 +142,10 @@ func TestParseDigest_UnknownAlgorithm(t *testing.T) {
 }
 
 func TestDigest_String(t *testing.T) {
-	d := &Digest{Algorithm: "sha256", Hash: "abc123"}
+	d := &Digest{
+		Algorithm: "sha256",
+		Hash:      "abc123",
+	}
 	if d.String() != "sha256:abc123" {
 		t.Errorf("String() = %q, want %q", d.String(), "sha256:abc123")
 	}
@@ -154,24 +159,42 @@ func TestDigest_String_RoundTrip(t *testing.T) {
 	}
 }
 func TestDigest_Equal_Same(t *testing.T) {
-	d1 := &Digest{Algorithm: "sha256", Hash: "abc123"}
-	d2 := &Digest{Algorithm: "sha256", Hash: "abc123"}
+	d1 := &Digest{
+		Algorithm: "sha256",
+		Hash:      "abc123",
+	}
+	d2 := &Digest{
+		Algorithm: "sha256",
+		Hash:      "abc123",
+	}
 	if !d1.Equal(d2) {
 		t.Error("expected digests to be equal")
 	}
 }
 
 func TestDigest_Equal_DifferentAlgorithm(t *testing.T) {
-	d1 := &Digest{Algorithm: "sha256", Hash: "abc123"}
-	d2 := &Digest{Algorithm: "sha512", Hash: "abc123"}
+	d1 := &Digest{
+		Algorithm: "sha256",
+		Hash:      "abc123",
+	}
+	d2 := &Digest{
+		Algorithm: "sha512",
+		Hash:      "abc123",
+	}
 	if d1.Equal(d2) {
 		t.Error("expected digests to not be equal")
 	}
 }
 
 func TestDigest_Equal_DifferentHash(t *testing.T) {
-	d1 := &Digest{Algorithm: "sha256", Hash: "abc123"}
-	d2 := &Digest{Algorithm: "sha256", Hash: "def456"}
+	d1 := &Digest{
+		Algorithm: "sha256",
+		Hash:      "abc123",
+	}
+	d2 := &Digest{
+		Algorithm: "sha256",
+		Hash:      "def456",
+	}
 	if d1.Equal(d2) {
 		t.Error("expected digests to not be equal")
 	}
@@ -187,14 +210,20 @@ func TestDigest_Equal_BothNil(t *testing.T) {
 
 func TestDigest_Equal_LeftNil(t *testing.T) {
 	var d1 *Digest
-	d2 := &Digest{Algorithm: "sha256", Hash: "abc123"}
+	d2 := &Digest{
+		Algorithm: "sha256",
+		Hash:      "abc123",
+	}
 	if d1.Equal(d2) {
 		t.Error("expected nil and non-nil digests to not be equal")
 	}
 }
 
 func TestDigest_Equal_RightNil(t *testing.T) {
-	d1 := &Digest{Algorithm: "sha256", Hash: "abc123"}
+	d1 := &Digest{
+		Algorithm: "sha256",
+		Hash:      "abc123",
+	}
 	var d2 *Digest
 	if d1.Equal(d2) {
 		t.Error("expected non-nil and nil digests to not be equal")
@@ -202,13 +231,16 @@ func TestDigest_Equal_RightNil(t *testing.T) {
 }
 
 func TestDigest_Validate(t *testing.T) {
-	if err := (&Digest{Algorithm: "sha256", Hash: "abc"}).Validate(); err != nil {
+	if err := (&Digest{
+		Algorithm: "sha256",
+		Hash:      "abc",
+	}).Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
-	if err := (&Digest{Hash: "abc"}).Validate(); !errors.Is(err, ErrEmptyDigestAlgorithm) {
-		t.Errorf("Validate() = %v, want %v", err, ErrEmptyDigestAlgorithm)
+	if err := (&Digest{Hash: "abc"}).Validate(); crex.Reason(err) != `digest ":abc" has no algorithm` {
+		t.Errorf("Validate() = %v, want an error for the missing algorithm", err)
 	}
-	if err := (&Digest{Algorithm: "sha256"}).Validate(); !errors.Is(err, ErrEmptyDigestHash) {
-		t.Errorf("Validate() = %v, want %v", err, ErrEmptyDigestHash)
+	if err := (&Digest{Algorithm: "sha256"}).Validate(); crex.Reason(err) != `digest "sha256:" has no hash` {
+		t.Errorf("Validate() = %v, want an error for the missing hash", err)
 	}
 }

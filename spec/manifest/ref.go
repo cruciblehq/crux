@@ -45,7 +45,7 @@ func (r *Ref) Validate() error {
 		}
 	}
 	if r.Ref == "" {
-		return crex.Wrap(ErrInvalidRef, ErrMissingRefTarget)
+		return crex.Newf(ErrInvalidRef, "the ref names no resource")
 	}
 	if err := r.Args.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidRef, err)
@@ -62,17 +62,17 @@ func ValidateServices(services []Ref) error {
 	for i := range services {
 		s := &services[i]
 		if err := s.Validate(); err != nil {
-			return err
+			return crex.At(crex.Wrap(ErrInvalidService, err), "service", i+1)
 		}
 		if s.ID == "" {
-			return crex.Newf(ErrMissingServiceID, "service %q has no ID", s.Ref)
+			return crex.Newf(ErrInvalidService, "the service with ref %q has no ID", s.Ref)
 		}
 		if ids[s.ID] {
-			return crex.Newf(ErrDuplicateServiceID, "service ID %q appears more than once", s.ID)
+			return crex.Newf(ErrInvalidService, "service ID %q appears more than once", s.ID)
 		}
 		ids[s.ID] = true
 		if _, err := reference.Parse(s.Ref, string(TypeService)); err != nil {
-			return crex.Wrapf(ErrInvalidRef, err, "service %q", s.ID)
+			return crex.AtName(crex.Wrap(ErrInvalidService, err), "service", s.ID)
 		}
 	}
 	return nil

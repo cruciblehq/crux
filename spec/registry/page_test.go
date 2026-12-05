@@ -12,7 +12,10 @@ func TestPage_Validate_Zero(t *testing.T) {
 }
 
 func TestPage_Validate_MaxLimit(t *testing.T) {
-	if err := (Page{Cursor: "abc", Limit: MaxPageLimit}).Validate(); err != nil {
+	if err := (Page{
+		Cursor: "abc",
+		Limit:  MaxPageLimit,
+	}).Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
 }
@@ -38,7 +41,10 @@ func TestPage_query_Empty(t *testing.T) {
 }
 
 func TestPage_query_CursorAndLimit(t *testing.T) {
-	query := (Page{Cursor: "abc", Limit: 5}).query()
+	query := (Page{
+		Cursor: "abc",
+		Limit:  5,
+	}).query()
 	if got := query.Get(ParamCursor); got != "abc" {
 		t.Errorf("cursor = %q, want %q", got, "abc")
 	}

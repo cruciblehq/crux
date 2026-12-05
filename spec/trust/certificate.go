@@ -7,6 +7,8 @@ import (
 	"crypto/x509/pkix"
 	"math/big"
 	"time"
+
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 // Allowance for clocks that run behind the issuer's.
@@ -29,14 +31,20 @@ type Validity struct {
 // The start is moved back to allow for clock skew between peers.
 func ValidFor(d time.Duration) Validity {
 	now := time.Now()
-	return Validity{NotBefore: now.Add(-clockSkew), NotAfter: now.Add(d)}
+	return Validity{
+		NotBefore: now.Add(-clockSkew),
+		NotAfter:  now.Add(d),
+	}
 }
 
 // Returns a validity that starts now and ends at notAfter.
 //
 // The start is moved back to allow for clock skew between peers.
 func ValidUntil(notAfter time.Time) Validity {
-	return Validity{NotBefore: time.Now().Add(-clockSkew), NotAfter: notAfter}
+	return Validity{
+		NotBefore: time.Now().Add(-clockSkew),
+		NotAfter:  notAfter,
+	}
 }
 
 // Returns a random serial number.
@@ -50,7 +58,9 @@ func SerialNumber() (*big.Int, error) {
 // set, it can sign only leaves, not other authorities.
 func AuthorityTemplate(name string, v Validity, pathLenZero bool) *x509.Certificate {
 	return &x509.Certificate{
-		Subject:               pkix.Name{CommonName: name},
+		Subject: pkix.Name{
+			CommonName: name,
+		},
 		NotBefore:             v.NotBefore,
 		NotAfter:              v.NotAfter,
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
@@ -66,7 +76,9 @@ func AuthorityTemplate(name string, v Validity, pathLenZero bool) *x509.Certific
 // names it is valid for.
 func LeafTemplate(name string, v Validity, usage x509.ExtKeyUsage, dnsNames ...string) *x509.Certificate {
 	return &x509.Certificate{
-		Subject:     pkix.Name{CommonName: name},
+		Subject: pkix.Name{
+			CommonName: name,
+		},
 		DNSNames:    dnsNames,
 		NotBefore:   v.NotBefore,
 		NotAfter:    v.NotAfter,
@@ -79,7 +91,8 @@ func LeafTemplate(name string, v Validity, usage x509.ExtKeyUsage, dnsNames ...s
 //
 // parent is the issuing certificate. When parent is nil, the certificate is
 // signed by itself and signer must hold the key for pub. tmpl gets a random
-// serial number when it has none.
+// serial number when it has none. Returns an error wrapping
+// [ErrInvalidCertificate] when the certificate cannot be created.
 func Sign(tmpl, parent *x509.Certificate, pub crypto.PublicKey, signer crypto.Signer) (*x509.Certificate, error) {
 	if tmpl.SerialNumber == nil {
 		serial, err := SerialNumber()
@@ -93,15 +106,20 @@ func Sign(tmpl, parent *x509.Certificate, pub crypto.PublicKey, signer crypto.Si
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, pub, signer)
 	if err != nil {
-		return nil, err
+		return nil, crex.Wrap(ErrInvalidCertificate, err)
 	}
-	return x509.ParseCertificate(der)
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidCertificate, err)
+	}
+	return cert, nil
 }
 
 // Signs a revocation list numbered number for issuer and returns it parsed.
 //
 // revoked lists the withdrawn certificates. issuer must be allowed to sign
-// revocation lists, and signer must hold its key.
+// revocation lists, and signer must hold its key. Returns an error wrapping
+// [ErrInvalidRevocations] when the list cannot be created.
 func SignRevocationList(number int64, v Validity, revoked []x509.RevocationListEntry, issuer *x509.Certificate, signer crypto.Signer) (*x509.RevocationList, error) {
 	der, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
 		Number:                    big.NewInt(number),
@@ -110,7 +128,11 @@ func SignRevocationList(number int64, v Validity, revoked []x509.RevocationListE
 		RevokedCertificateEntries: revoked,
 	}, issuer, signer)
 	if err != nil {
-		return nil, err
+		return nil, crex.Wrap(ErrInvalidRevocations, err)
 	}
-	return x509.ParseRevocationList(der)
+	crl, err := x509.ParseRevocationList(der)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidRevocations, err)
+	}
+	return crl, nil
 }

@@ -3,6 +3,8 @@ package reference
 import (
 	"errors"
 	"testing"
+
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 func TestParse(t *testing.T) {
@@ -176,8 +178,8 @@ func TestReference_String_WithDigest(t *testing.T) {
 
 func TestNew_NilIdentifier(t *testing.T) {
 	_, err := New(nil, "1.0.0", nil)
-	if !errors.Is(err, ErrInvalidReference) || !errors.Is(err, ErrEmptyReference) {
-		t.Errorf("New() = %v, want %v and %v", err, ErrInvalidReference, ErrEmptyReference)
+	if !errors.Is(err, ErrMissingIdentifier) {
+		t.Errorf("New() = %v, want %v", err, ErrMissingIdentifier)
 	}
 }
 
@@ -187,8 +189,8 @@ func TestNew_InvalidDigest(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = New(id, "1.0.0", &Digest{Algorithm: "sha256"})
-	if !errors.Is(err, ErrEmptyDigestHash) {
-		t.Errorf("New() = %v, want %v", err, ErrEmptyDigestHash)
+	if !errors.Is(err, ErrInvalidReference) || crex.Reason(err) != `digest "sha256:" has no hash` {
+		t.Errorf("New() = %v, want %v for the missing hash", err, ErrInvalidReference)
 	}
 }
 
@@ -241,8 +243,8 @@ func TestParse_LocalFileLooksLikeDigest(t *testing.T) {
 
 func TestParse_LocalFileWithVersion(t *testing.T) {
 	_, err := Parse("file:dist/api.tar.zst 1.0.0", "service")
-	if !errors.Is(err, ErrVersionOnFile) {
-		t.Errorf("Parse() = %v, want %v", err, ErrVersionOnFile)
+	if !errors.Is(err, ErrInvalidReference) {
+		t.Errorf("Parse() = %v, want %v", err, ErrInvalidReference)
 	}
 }
 
@@ -251,7 +253,10 @@ func TestNew_LocalFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := New(id, "", &Digest{Algorithm: "sha256", Hash: "abcd1234"})
+	ref, err := New(id, "", &Digest{
+		Algorithm: "sha256",
+		Hash:      "abcd1234",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,8 +270,8 @@ func TestNew_LocalFileWithVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(id, "1.0.0", nil); !errors.Is(err, ErrVersionOnFile) {
-		t.Errorf("New() = %v, want %v", err, ErrVersionOnFile)
+	if _, err := New(id, "1.0.0", nil); !errors.Is(err, ErrInvalidReference) {
+		t.Errorf("New() = %v, want %v", err, ErrInvalidReference)
 	}
 }
 

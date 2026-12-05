@@ -55,8 +55,12 @@ func TestEgressRuleValidate(t *testing.T) {
 
 func TestNetworkValidate(t *testing.T) {
 	n := Network{
-		Ingress: []IngressRule{{Protocol: "tcp"}},
-		Egress:  []EgressRule{{Protocol: "udp"}},
+		Ingress: []IngressRule{
+			{Protocol: "tcp"},
+		},
+		Egress: []EgressRule{
+			{Protocol: "udp"},
+		},
 	}
 	if err := n.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
@@ -71,14 +75,22 @@ func TestNetworkValidate_Empty(t *testing.T) {
 }
 
 func TestNetworkValidate_BadIngress(t *testing.T) {
-	n := Network{Ingress: []IngressRule{{Protocol: "nope"}}}
+	n := Network{
+		Ingress: []IngressRule{
+			{Protocol: "nope"},
+		},
+	}
 	if err := n.Validate(); !errors.Is(err, ErrInvalidNetwork) {
 		t.Errorf("Validate() = %v, want %v", err, ErrInvalidNetwork)
 	}
 }
 
 func TestNetworkValidate_BadEgress(t *testing.T) {
-	n := Network{Egress: []EgressRule{{Protocol: "nope"}}}
+	n := Network{
+		Egress: []EgressRule{
+			{Protocol: "nope"},
+		},
+	}
 	if err := n.Validate(); !errors.Is(err, ErrInvalidNetwork) {
 		t.Errorf("Validate() = %v, want %v", err, ErrInvalidNetwork)
 	}

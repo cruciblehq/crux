@@ -32,11 +32,11 @@ func ValidateSlices(slices map[string]Slice, services []Ref, environments map[st
 		}
 		for _, r := range s.Replicas {
 			if replicaIDs[r.ID] {
-				return crex.Newf(ErrInvalidReplica, "replica ID %q appears more than once", r.ID)
+				return crex.Newf(ErrInvalidSlice, "replica ID %q appears more than once", r.ID)
 			}
 			replicaIDs[r.ID] = true
 			if err := validateReplicaRefs(id, r, serviceIDs, environments); err != nil {
-				return err
+				return crex.Wrap(ErrInvalidSlice, err)
 			}
 		}
 	}
@@ -74,7 +74,7 @@ func (s Slice) validate(id string) error {
 	}
 	for _, r := range s.Replicas {
 		if err := r.Validate(); err != nil {
-			return crex.Wrapf(ErrInvalidSlice, err, "slice %q", id)
+			return crex.AtName(crex.Wrap(ErrInvalidSlice, err), "slice", id)
 		}
 	}
 	return nil

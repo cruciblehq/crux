@@ -21,21 +21,21 @@ type BlueprintID struct {
 // Validates the name and the version.
 //
 // The name must be "namespace/name", both labels. The version must be a
-// semantic version in canonical form, as [reference.Version.String] writes
-// it, such as "1.2.3" or "1.2.3-rc.1". The canonical form has no "v"
-// prefix and no build metadata. Instances use the identifier in containerd
-// namespace names, which cannot hold "+".
+// semantic version in canonical form, as [reference.Version.String] writes it,
+// such as "1.2.3" or "1.2.3-rc.1". The canonical form has no "v" prefix and no
+// build metadata. Instances use the identifier in containerd namespace names,
+// which cannot hold "+".
 func (b BlueprintID) Validate() error {
 	id, err := reference.ParseIdentifier(b.Name, string(TypeBlueprint))
 	if err != nil {
-		return crex.Wrapf(ErrInvalidBlueprintID, err, "blueprint name %q", b.Name)
+		return crex.Wrap(ErrInvalidBlueprintID, err)
 	}
 	if id.Namespace() == "" || !id.Registry().IsZero() || id.IsLocal() {
 		return crex.Newf(ErrInvalidBlueprintID, "blueprint name %q must be namespace/name", b.Name)
 	}
 	v, err := reference.ParseVersion(b.Version)
 	if err != nil {
-		return crex.Newf(ErrInvalidBlueprintID, "version %q of blueprint %q is not a semantic version", b.Version, b.Name)
+		return crex.Wrap(ErrInvalidBlueprintID, err)
 	}
 	if v.String() != b.Version {
 		return crex.Newf(ErrInvalidBlueprintID, "version %q of blueprint %q must be written as %q", b.Version, b.Name, v.String())

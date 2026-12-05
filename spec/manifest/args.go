@@ -13,7 +13,7 @@ type Args map[string]string
 func (a Args) Validate() error {
 	for k := range a {
 		if err := validateParamName(k); err != nil {
-			return crex.Wrap(ErrInvalidArgKey, err)
+			return crex.Wrap(ErrInvalidArgs, err)
 		}
 	}
 	return nil

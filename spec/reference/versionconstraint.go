@@ -121,13 +121,13 @@ func (vc *VersionConstraint) MatchesVersion(v *Version) (bool, error) {
 // other = "(>=1.5.0 <3.5.0)", the result matches the same versions as
 // "(>=1.5.0 <2.0.0) || (>=3.0.0 <3.5.0)".
 //
-// Combined groups that fail validation are dropped. Returns
-// [ErrIncompatibleConstraints] when no group remains, and [ErrNilConstraint]
-// when either constraint is nil. It does not check whether a combined group
-// can match any version, so the result may match nothing.
+// Combined groups that fail validation are dropped. Returns [ErrInvalidVersionConstraint]
+// when no group remains, and [ErrMissingVersionConstraint] when either
+// constraint is nil. It does not check whether a combined group can match any
+// version, so the result may match nothing.
 func (vc *VersionConstraint) Intersect(other *VersionConstraint) (*VersionConstraint, error) {
 	if vc == nil || other == nil {
-		return nil, ErrNilConstraint
+		return nil, ErrMissingVersionConstraint
 	}
 
 	var intersectedGroups []constraintGroup
@@ -146,7 +146,7 @@ func (vc *VersionConstraint) Intersect(other *VersionConstraint) (*VersionConstr
 	}
 
 	if len(intersectedGroups) == 0 {
-		return nil, ErrIncompatibleConstraints
+		return nil, crex.Newf(ErrInvalidVersionConstraint, "version constraints %q and %q have no common versions", vc, other)
 	}
 
 	return &VersionConstraint{constraints: intersectedGroups}, nil
@@ -170,7 +170,7 @@ func (vc *VersionConstraint) Intersect(other *VersionConstraint) (*VersionConstr
 func ParseVersionConstraint(s string) (*VersionConstraint, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return nil, crex.Wrap(ErrInvalidReference, ErrEmptyConstraint)
+		return nil, crex.Newf(ErrInvalidVersionConstraint, "the version constraint is empty")
 	}
 
 	vc := &VersionConstraint{}
@@ -179,18 +179,18 @@ func ParseVersionConstraint(s string) (*VersionConstraint, error) {
 	for _, orPart := range orParts {
 		orPart = strings.TrimSpace(orPart)
 		if orPart == "" {
-			return nil, crex.Wrap(ErrInvalidReference, ErrEmptyOrExpression)
+			return nil, crex.Newf(ErrInvalidVersionConstraint, "version constraint %q has nothing on one side of ||", s)
 		}
 
 		group, err := parseConstraintGroup(orPart)
 		if err != nil {
-			return nil, crex.Wrap(ErrInvalidReference, err)
+			return nil, err
 		}
 		vc.constraints = append(vc.constraints, group)
 	}
 
 	if len(vc.constraints) == 0 {
-		return nil, crex.Wrap(ErrInvalidReference, ErrEmptyConstraint)
+		return nil, crex.Newf(ErrInvalidVersionConstraint, "version constraint %q has no constraints", s)
 	}
 
 	return vc, nil
@@ -204,7 +204,7 @@ func ParseVersionConstraint(s string) (*VersionConstraint, error) {
 func parseConstraintGroup(s string) (constraintGroup, error) {
 	tokens := strings.Fields(s)
 	if len(tokens) == 0 {
-		return constraintGroup{}, crex.Wrap(ErrInvalidReference, ErrEmptyConstraintGroup)
+		return constraintGroup{}, crex.Newf(ErrInvalidVersionConstraint, "version constraint group %q has no constraints", s)
 	}
 
 	constraints, err := parseTokens(tokens)
@@ -247,12 +247,12 @@ func parseTokens(tokens []string) ([]constraint, error) {
 		if i+2 < len(tokens) && isHyphenOperator(tokens[i+1]) {
 			lower, err := parseRangeBound(opGreaterEqual, tokens[i])
 			if err != nil {
-				return nil, crex.Wrap(ErrInvalidReference, ErrInvalidRangeBound)
+				return nil, err
 			}
 
 			upper, err := parseRangeBound(opLessEqual, tokens[i+2])
 			if err != nil {
-				return nil, crex.Wrap(ErrInvalidReference, ErrInvalidRangeBound)
+				return nil, err
 			}
 
 			constraints = append(constraints, lower, upper)
@@ -282,23 +282,23 @@ func validateHyphenPositions(tokens []string) error {
 		}
 
 		if i == 0 {
-			return crex.Wrap(ErrInvalidReference, ErrLeadingHyphen)
+			return crex.Newf(ErrInvalidVersionConstraint, "version range %q starts with a hyphen", strings.Join(tokens, " "))
 		}
 
 		if i == len(tokens)-1 {
-			return crex.Wrap(ErrInvalidReference, ErrTrailingHyphen)
+			return crex.Newf(ErrInvalidVersionConstraint, "version range %q ends with a hyphen", strings.Join(tokens, " "))
 		}
 
 		if isHyphenOperator(tokens[i-1]) || isHyphenOperator(tokens[i+1]) {
-			return crex.Wrap(ErrInvalidReference, ErrConsecutiveHyphens)
+			return crex.Newf(ErrInvalidVersionConstraint, "version range %q has two hyphens in a row", strings.Join(tokens, " "))
 		}
 
 		if startsWithOperator(tokens[i-1]) {
-			return crex.Wrap(ErrInvalidReference, ErrHyphenWithOperator)
+			return crex.Newf(ErrInvalidVersionConstraint, "range bound %q of a hyphen range must not have an operator", tokens[i-1])
 		}
 
 		if startsWithOperator(tokens[i+1]) {
-			return crex.Wrap(ErrInvalidReference, ErrHyphenWithOperator)
+			return crex.Newf(ErrInvalidVersionConstraint, "range bound %q of a hyphen range must not have an operator", tokens[i+1])
 		}
 	}
 
@@ -323,11 +323,11 @@ func startsWithOperator(s string) bool {
 // allowed in range bounds.
 func parseRangeBound(op, version string) (constraint, error) {
 	if startsWithOperator(version) {
-		return constraint{}, crex.Wrap(ErrInvalidReference, ErrRangeBoundWithOperator)
+		return constraint{}, crex.Newf(ErrInvalidVersionConstraint, "range bound %q must not have an operator", version)
 	}
 
 	if strings.Contains(version, "x") || strings.Contains(version, "X") {
-		return constraint{}, crex.Wrap(ErrInvalidReference, ErrRangeBoundWithWildcard)
+		return constraint{}, crex.Newf(ErrInvalidVersionConstraint, "range bound %q must not have a wildcard", version)
 	}
 
 	return parseSingleConstraint(op, version)
@@ -339,7 +339,7 @@ func parseRangeBound(op, version string) (constraint, error) {
 // wildcard versions (1.x, 1.2.x). Bare wildcards (*) are not allowed.
 func parseConstraint(s string) (constraint, error) {
 	if s == "*" {
-		return constraint{}, crex.Wrap(ErrInvalidReference, ErrBareWildcard)
+		return constraint{}, crex.Newf(ErrInvalidVersionConstraint, "version constraint %q matches every version, which is not allowed", s)
 	}
 
 	// Handle x wildcards
@@ -350,7 +350,7 @@ func parseConstraint(s string) (constraint, error) {
 	// Extract operator
 	match := operatorPattern.FindStringSubmatch(s)
 	if match == nil {
-		return constraint{}, crex.Wrap(ErrInvalidReference, ErrInvalidConstraintOperator)
+		return constraint{}, crex.Newf(ErrInvalidVersionConstraint, "version constraint %q has no version after its operator", s)
 	}
 
 	op := match[1]
@@ -377,19 +377,19 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 
 	match := versionPattern.FindStringSubmatch(version)
 	if match == nil {
-		return c, crex.Wrap(ErrInvalidReference, ErrInvalidVersionFormat)
+		return c, crex.Newf(ErrInvalidVersionConstraint, "version %q in a constraint must be written as major, major.minor, or major.minor.patch", version)
 	}
 
 	major, err := strconv.Atoi(match[1])
 	if err != nil {
-		return c, crex.Wrap(ErrInvalidReference, ErrInvalidMajorVersion)
+		return c, crex.Newf(ErrInvalidVersionConstraint, "major version %q in %q is not a number", match[1], version)
 	}
 	c.major = major
 
 	if match[2] != "" {
 		minor, err := strconv.Atoi(match[2])
 		if err != nil {
-			return c, crex.Wrap(ErrInvalidReference, ErrInvalidMinorVersion)
+			return c, crex.Newf(ErrInvalidVersionConstraint, "minor version %q in %q is not a number", match[2], version)
 		}
 		c.minor = minor
 		c.minorSet = true
@@ -398,7 +398,7 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 	if match[3] != "" {
 		patch, err := strconv.Atoi(match[3])
 		if err != nil {
-			return c, crex.Wrap(ErrInvalidReference, ErrInvalidPatchVersion)
+			return c, crex.Newf(ErrInvalidVersionConstraint, "patch version %q in %q is not a number", match[3], version)
 		}
 		c.patch = patch
 		c.patchSet = true
@@ -406,10 +406,10 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 
 	if match[4] != "" {
 		if op != opEqual || !c.patchSet {
-			return c, crex.Wrap(ErrInvalidReference, ErrPrereleaseInConstraint)
+			return c, crex.Newf(ErrInvalidVersionConstraint, "version %q has a prerelease, which only an exact version such as 1.2.3-alpha.1 may have", version)
 		}
 		if !prereleasePattern.MatchString(match[4]) {
-			return c, crex.Wrap(ErrInvalidReference, ErrInvalidPrereleaseFormat)
+			return c, crex.Newf(ErrInvalidVersionConstraint, "prerelease %q must be %s", match[4], prereleaseRule)
 		}
 		c.prerelease = match[4]
 	}
@@ -426,14 +426,14 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 func validateWildcardFormat(s string) error {
 
 	if s == "" || s == "x" || s == "X" {
-		return crex.Wrap(ErrInvalidReference, ErrBareWildcard)
+		return crex.Newf(ErrInvalidVersionConstraint, "wildcard version %q has no major version, as in 1.x", s)
 	}
 
 	xCount := strings.Count(s, ".x") + strings.Count(s, ".X")
 	dotCount := strings.Count(s, ".")
 
 	if xCount > 1 || (xCount == 1 && dotCount > 2) {
-		return crex.Wrap(ErrInvalidReference, ErrMultipleWildcards)
+		return crex.Newf(ErrInvalidVersionConstraint, "wildcard version %q must have one wildcard at the end, as in 1.x or 1.2.x", s)
 	}
 
 	return nil
@@ -450,7 +450,7 @@ func parseWildcard(s string) (constraint, error) {
 	if len(s) > 0 {
 		switch s[0] {
 		case '>', '<', '!', '~', '^':
-			return constraint{}, crex.Wrap(ErrInvalidReference, ErrWildcardWithOperator)
+			return constraint{}, crex.Newf(ErrInvalidVersionConstraint, "wildcard version %q must not have an operator", s)
 		case '=':
 			s = s[1:] // Strip explicit = prefix
 		}
@@ -472,7 +472,7 @@ func parseWildcard(s string) (constraint, error) {
 	if len(parts) >= 1 && parts[0] != "" {
 		major, err := strconv.Atoi(parts[0])
 		if err != nil {
-			return c, crex.Wrap(ErrInvalidReference, ErrInvalidMajorVersion)
+			return c, crex.Newf(ErrInvalidVersionConstraint, "major version %q of a wildcard version is not a number", parts[0])
 		}
 		c.major = major
 	}
@@ -480,7 +480,7 @@ func parseWildcard(s string) (constraint, error) {
 	if len(parts) >= 2 && parts[1] != "" {
 		minor, err := strconv.Atoi(parts[1])
 		if err != nil {
-			return c, crex.Wrap(ErrInvalidReference, ErrInvalidMinorVersion)
+			return c, crex.Newf(ErrInvalidVersionConstraint, "minor version %q of a wildcard version is not a number", parts[1])
 		}
 		c.minor = minor
 		c.minorSet = true
@@ -531,7 +531,7 @@ func validateConstraintGroup(g constraintGroup) error {
 	}
 
 	if needsUpper && !hasUpper {
-		return crex.Wrap(ErrInvalidReference, ErrMissingUpperBound)
+		return crex.Newf(ErrInvalidVersionConstraint, "version constraint %q has no upper bound, such as <2.0.0", g.String())
 	}
 
 	return nil

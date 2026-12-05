@@ -13,23 +13,37 @@ func TestSchemaValidate(t *testing.T) {
 }
 
 func TestSchemaValidate_ValidWithDefault(t *testing.T) {
-	s := Schema{Default: "foo", Params: []Param{{Name: "foo"}}}
+	s := Schema{
+		Default: "foo",
+		Params: []Param{
+			{Name: "foo"},
+		},
+	}
 	if err := s.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
 }
 
 func TestSchemaValidate_InvalidParam(t *testing.T) {
-	s := Schema{Params: []Param{{Name: ""}}}
-	if err := s.Validate(); !errors.Is(err, ErrMissingParamName) {
-		t.Errorf("Validate() = %v, want %v", err, ErrMissingParamName)
+	s := Schema{
+		Params: []Param{
+			{Name: ""},
+		},
+	}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidSchema) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidSchema)
 	}
 }
 
 func TestSchemaValidate_DuplicateParam(t *testing.T) {
-	s := Schema{Params: []Param{{Name: "foo"}, {Name: "foo"}}}
-	if err := s.Validate(); !errors.Is(err, ErrDuplicateParamName) {
-		t.Errorf("Validate() = %v, want %v", err, ErrDuplicateParamName)
+	s := Schema{
+		Params: []Param{
+			{Name: "foo"},
+			{Name: "foo"},
+		},
+	}
+	if err := s.Validate(); !errors.Is(err, ErrInvalidSchema) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidSchema)
 	}
 }
 
@@ -42,7 +56,7 @@ func TestSchemaValidate_DefaultInvalidName(t *testing.T) {
 
 func TestSchemaValidate_DefaultNotInSchema(t *testing.T) {
 	s := Schema{Default: "missing"}
-	if err := s.Validate(); !errors.Is(err, ErrDefaultNotInSchema) {
-		t.Errorf("Validate() = %v, want %v", err, ErrDefaultNotInSchema)
+	if err := s.Validate(); !errors.Is(err, ErrInvalidSchema) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidSchema)
 	}
 }

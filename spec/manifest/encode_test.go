@@ -18,14 +18,18 @@ func TestMergeMap(t *testing.T) {
 		t.Fatalf("merged map = %v, want a=1 b=2", got)
 	}
 
-	if _, err := mergeMap(map[string]any{"x": 1}, map[string]any{"x": 2}); !errors.Is(err, ErrEncodeFailed) {
-		t.Fatalf("conflicting merge = %v, want ErrEncodeFailed", err)
+	if _, err := mergeMap(map[string]any{"x": 1}, map[string]any{"x": 2}); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("mergeMap() = %v, want %v", err, ErrInvalidConfig)
 	}
 }
 
 func TestEncodeToMap(t *testing.T) {
 	svc := &Service{
-		Recipe:     Recipe{Stages: []Stage{{From: "img"}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{From: "img"},
+			},
+		},
 		Entrypoint: []string{"/bin/app"},
 	}
 	m, err := encodeToMap(&codec.Codec{}, svc)

@@ -1,5 +1,7 @@
 package manifest
 
+import "github.com/cruciblehq/utils-go/crex"
+
 // External ingress configuration for a deployment.
 //
 // The gateway is the entry point for external traffic into a deployment. It
@@ -20,10 +22,10 @@ func (g *Gateway) Validate() error {
 	patterns := make(map[string]struct{}, len(g.Routes))
 	for i := range g.Routes {
 		if err := g.Routes[i].Validate(); err != nil {
-			return err
+			return crex.Wrap(ErrInvalidGateway, err)
 		}
 		if _, exists := patterns[g.Routes[i].Pattern]; exists {
-			return ErrDuplicateRoutePattern
+			return crex.Newf(ErrInvalidGateway, "route pattern %q appears more than once", g.Routes[i].Pattern)
 		}
 		patterns[g.Routes[i].Pattern] = struct{}{}
 	}

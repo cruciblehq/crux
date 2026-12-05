@@ -38,7 +38,7 @@ func (e *ExecWriter) Send(msg ExecResponse) error {
 	}
 	data = append(data, '\n')
 	if len(data) > MaxExecMessageSize {
-		return crex.Newf(ErrInvalidExecMessage, "exec message of %d bytes exceeds %d", len(data), MaxExecMessageSize)
+		return crex.Newf(ErrInvalidExecMessage, "encoding has %d bytes, more than the limit of %d", len(data), MaxExecMessageSize)
 	}
 	if _, err := e.w.Write(data); err != nil {
 		return err
@@ -56,7 +56,11 @@ func (e *ExecWriter) Send(msg ExecResponse) error {
 func (e *ExecWriter) Output(ch Channel, p []byte) error {
 	for len(p) > 0 {
 		n := min(len(p), MaxExecChunkSize)
-		if err := e.Send(ExecResponse{Type: ExecOutput, Channel: ch, Data: p[:n]}); err != nil {
+		if err := e.Send(ExecResponse{
+			Type:    ExecOutput,
+			Channel: ch,
+			Data:    p[:n],
+		}); err != nil {
 			return err
 		}
 		p = p[n:]
@@ -68,5 +72,8 @@ func (e *ExecWriter) Output(ch Channel, p []byte) error {
 //
 // Large writes are split as in [ExecWriter.Output].
 func (e *ExecWriter) Channel(ch Channel) io.Writer {
-	return &channelWriter{stream: e, channel: ch}
+	return &channelWriter{
+		stream:  e,
+		channel: ch,
+	}
 }

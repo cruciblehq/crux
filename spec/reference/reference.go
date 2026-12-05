@@ -52,7 +52,7 @@ func Parse(s, contextType string) (*Reference, error) {
 // pointing to an exact immutable resource version.
 func New(id *Identifier, version string, digest *Digest) (*Reference, error) {
 	if id == nil {
-		return nil, crex.Wrap(ErrInvalidReference, ErrEmptyReference)
+		return nil, ErrMissingIdentifier
 	}
 
 	r := &Reference{
@@ -82,9 +82,9 @@ func (r *Reference) Validate() error {
 	}
 	switch {
 	case r.IsLocal() && r.version != nil:
-		return crex.Wrap(ErrInvalidReference, crex.Newf(ErrVersionOnFile, "local file %q has version %q", r.LocalPath(), r.version))
+		return crex.Newf(ErrInvalidReference, "local file %q takes no version but has version %q", r.LocalPath(), r.version)
 	case !r.IsLocal() && r.version == nil:
-		return crex.Wrap(ErrInvalidReference, ErrMissingVersion)
+		return crex.Newf(ErrInvalidReference, "reference to %q has no version", r.Identifier.String())
 	}
 	if r.digest != nil {
 		if err := r.digest.Validate(); err != nil {

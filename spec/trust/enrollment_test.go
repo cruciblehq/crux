@@ -11,7 +11,9 @@ import (
 
 func certificateRequest(t *testing.T, key ed25519.PrivateKey) []byte {
 	t.Helper()
-	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{testInstance.Name()}}, key)
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		DNSNames: []string{testInstance.Name()},
+	}, key)
 	if err != nil {
 		t.Fatal(err)
 	}

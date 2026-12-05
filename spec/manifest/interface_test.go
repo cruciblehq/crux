@@ -58,7 +58,11 @@ func TestInterfaceReferenceMatches(t *testing.T) {
 
 func TestServiceValidate_InterfaceDeclarations(t *testing.T) {
 	svc := &Service{
-		Recipe:     Recipe{Stages: []Stage{{}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{},
+			},
+		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail 3.0.0", "platform/notifications 2.1.0"},
 		Requires:   []string{"platform/mail 3.0.0"},
@@ -71,7 +75,11 @@ func TestServiceValidate_InterfaceDeclarations(t *testing.T) {
 
 func TestServiceValidate_AttachesDeclaration(t *testing.T) {
 	svc := &Service{
-		Recipe:     Recipe{Stages: []Stage{{}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{},
+			},
+		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/dashboard 1.0.0"},
 		Attaches:   []string{"platform/mail >=3.0.0 <4.0.0"},
@@ -101,7 +109,11 @@ func TestResourceValidate_RequiresExplicitNamespace(t *testing.T) {
 
 func TestServiceValidate_RejectsInvalidInterfaceDeclaration(t *testing.T) {
 	svc := &Service{
-		Recipe:     Recipe{Stages: []Stage{{}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{},
+			},
+		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail"},
 	}
@@ -113,7 +125,11 @@ func TestServiceValidate_RejectsInvalidInterfaceDeclaration(t *testing.T) {
 
 func TestServiceValidate_RejectsRangeInExactImplementation(t *testing.T) {
 	svc := &Service{
-		Recipe:     Recipe{Stages: []Stage{{}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{},
+			},
+		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail >=3.0.0 <4.0.0"},
 	}
@@ -125,7 +141,11 @@ func TestServiceValidate_RejectsRangeInExactImplementation(t *testing.T) {
 
 func TestServiceValidate_AllowsRangeRequirement(t *testing.T) {
 	svc := &Service{
-		Recipe:     Recipe{Stages: []Stage{{}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{},
+			},
+		},
 		Entrypoint: []string{"./app"},
 		Requires:   []string{"platform/mail >=3.0.0 <4.0.0"},
 	}
@@ -137,7 +157,11 @@ func TestServiceValidate_AllowsRangeRequirement(t *testing.T) {
 
 func TestServiceEncode_IncludesInterfaceLists(t *testing.T) {
 	svc := &Service{
-		Recipe:     Recipe{Stages: []Stage{{}}},
+		Recipe: Recipe{
+			Stages: []Stage{
+				{},
+			},
+		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail 3.0.0"},
 		Requires:   []string{"platform/cache >=2.0.0 <3.0.0"},

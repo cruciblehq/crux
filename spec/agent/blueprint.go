@@ -91,7 +91,7 @@ func (b BlueprintInfo) Validate() error {
 	for _, s := range b.Services {
 		ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
 		if err != nil {
-			return crex.Wrapf(ErrInvalidBlueprintInfo, err, "service %q", s.ID)
+			return crex.AtName(crex.Wrap(ErrInvalidBlueprintInfo, err), "service", s.ID)
 		}
 		if !ref.IsFrozen() {
 			return crex.Newf(ErrInvalidBlueprintInfo, "service %q has no digest for the instance to get its archive by", s.ID)

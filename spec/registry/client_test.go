@@ -51,7 +51,11 @@ func TestNewClient_MissingRegistry(t *testing.T) {
 
 func TestClient_SendsCredential(t *testing.T) {
 	reg, auth := authServer(t)
-	c, err := NewClient(reg, fakeCredentials{byRegistry: map[reference.Registry]string{reg: "secret"}}, nil)
+	c, err := NewClient(reg, fakeCredentials{
+		byRegistry: map[reference.Registry]string{
+			reg: "secret",
+		},
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +70,10 @@ func TestClient_SendsCredential(t *testing.T) {
 func TestClient_NoCredential(t *testing.T) {
 	reg, auth := authServer(t)
 	other := reference.MustParseRegistry("https://other.example.com")
-	for _, creds := range []Credentials{nil, fakeCredentials{byRegistry: map[reference.Registry]string{other: "secret"}}} {
+	for _, creds := range []Credentials{
+		nil,
+		fakeCredentials{byRegistry: map[reference.Registry]string{other: "secret"}},
+	} {
 		c, err := NewClient(reg, creds, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -339,7 +346,10 @@ func TestClient_ListNamespaces_SendsPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, err := c.ListNamespaces(context.Background(), Page{Cursor: "abc", Limit: 5})
+	list, err := c.ListNamespaces(context.Background(), Page{
+		Cursor: "abc",
+		Limit:  5,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,39 +430,34 @@ func errorServer(t *testing.T, e Error) *Client {
 	return c
 }
 
-func TestClient_RefusedRequestIsUserError(t *testing.T) {
-	c := errorServer(t, Error{Code: ErrorCodeNotFound, Message: "namespace not found"})
+func TestClient_RegistryErrorPassesThrough(t *testing.T) {
+	c := errorServer(t, Error{
+		Code:    ErrorCodeNotFound,
+		Message: "namespace not found",
+	})
 
 	_, err := c.ReadNamespace(context.Background(), "ns")
 
-	var cerr *crex.Error
-	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassUser || cerr.Reason() != `namespace "ns" does not exist on the registry` {
-		t.Fatalf("ReadNamespace() = %v, want a user error naming the namespace", err)
-	}
 	var regErr *Error
 	if !errors.As(err, &regErr) || regErr.Code != ErrorCodeNotFound {
-		t.Errorf("registry error = %v, want code %q", regErr, ErrorCodeNotFound)
+		t.Errorf("ReadNamespace() = %v, want a registry error with code %q", err, ErrorCodeNotFound)
 	}
 }
 
-func TestClient_CreateInMissingParent(t *testing.T) {
-	c := errorServer(t, Error{Code: ErrorCodeNotFound, Message: "namespace not found"})
-
-	_, err := c.CreateResource(context.Background(), "acme", "api", ResourceInfo{})
-
-	var cerr *crex.Error
-	if !errors.As(err, &cerr) || cerr.Reason() != `namespace "acme" does not exist on the registry` {
-		t.Errorf("CreateResource() = %v, want an error naming the namespace", err)
+func TestClient_UndecodableError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte("<html>bad gateway</html>"))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
 
-func TestClient_RegistryFailureIsSystemError(t *testing.T) {
-	c := errorServer(t, Error{Code: ErrorCodeInternalError, Message: "internal error"})
+	_, err = c.ReadNamespace(context.Background(), "ns")
 
-	_, err := c.ReadNamespace(context.Background(), "ns")
-
-	var cerr *crex.Error
-	if !errors.As(err, &cerr) || cerr.Class() != crex.ErrorClassSystem {
-		t.Fatalf("ReadNamespace() = %v, want a system error", err)
+	if !errors.Is(err, ErrInvalidError) {
+		t.Errorf("ReadNamespace() = %v, want %v", err, ErrInvalidError)
 	}
 }

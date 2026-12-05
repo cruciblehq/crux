@@ -1,5 +1,7 @@
 package manifest
 
+import "github.com/cruciblehq/utils-go/crex"
+
 // Holds configuration specific to template resources.
 //
 // Template resources are reusable resource project structures that can be
@@ -16,7 +18,9 @@ type Template struct {
 // Validates the template configuration.
 func (t *Template) Validate() error {
 	if t.Schema != nil {
-		return t.Schema.Validate()
+		if err := t.Schema.Validate(); err != nil {
+			return crex.Wrap(ErrInvalidTemplate, err)
+		}
 	}
 	return nil
 }

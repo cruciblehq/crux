@@ -14,7 +14,7 @@ func TestWidgetValidate(t *testing.T) {
 
 func TestWidgetValidate_MissingMain(t *testing.T) {
 	w := Widget{Main: ""}
-	if err := w.Validate(); !errors.Is(err, ErrMissingMain) {
-		t.Errorf("Validate() = %v, want %v", err, ErrMissingMain)
+	if err := w.Validate(); !errors.Is(err, ErrInvalidWidget) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidWidget)
 	}
 }

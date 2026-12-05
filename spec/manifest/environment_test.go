@@ -6,14 +6,24 @@ import (
 )
 
 func TestEnvironmentValidate(t *testing.T) {
-	e := Environment{ID: "prod", Variables: map[string]string{"DB_URL": "postgres://db"}}
+	e := Environment{
+		ID: "prod",
+		Variables: map[string]string{
+			"DB_URL": "postgres://db",
+		},
+	}
 	if err := e.Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
 }
 
 func TestEnvironmentValidate_InvalidVariableName(t *testing.T) {
-	e := Environment{ID: "prod", Variables: map[string]string{"DB-URL": "postgres://db"}}
+	e := Environment{
+		ID: "prod",
+		Variables: map[string]string{
+			"DB-URL": "postgres://db",
+		},
+	}
 	if err := e.Validate(); !errors.Is(err, ErrInvalidEnvironmentVariable) {
 		t.Errorf("Validate() = %v, want %v", err, ErrInvalidEnvironmentVariable)
 	}
@@ -21,8 +31,8 @@ func TestEnvironmentValidate_InvalidVariableName(t *testing.T) {
 
 func TestEnvironmentValidate_MissingID(t *testing.T) {
 	e := Environment{ID: ""}
-	if err := e.Validate(); !errors.Is(err, ErrMissingEnvironmentID) {
-		t.Errorf("Validate() = %v, want %v", err, ErrMissingEnvironmentID)
+	if err := e.Validate(); !errors.Is(err, ErrInvalidEnvironment) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidEnvironment)
 	}
 }
 

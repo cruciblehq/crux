@@ -74,7 +74,7 @@ func (s *Stage) Validate() error {
 	}
 
 	if len(s.Args) > 0 && s.From == "" {
-		return crex.Wrap(ErrInvalidStage, ErrMissingFrom)
+		return crex.Newf(ErrInvalidStage, "the stage has args but no base image to pass them to")
 	}
 	if err := s.Args.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidStage, err)
@@ -95,7 +95,7 @@ func (s *Stage) Validate() error {
 // Validation errors are wrapped with the step index for context.
 func (s *Stage) validateStep(i int) error {
 	if s.Platform != "" && stepUsesPlatform(&s.Steps[i]) {
-		return crex.At(crex.Tag(crex.Newf(ErrInvalidStage, "step sets a platform inside a stage that already has one"), ErrPlatformInPlatformStage), "step", i+1)
+		return crex.At(crex.Newf(ErrInvalidStage, "the step sets a platform inside a stage that already has one"), "step", i+1)
 	}
 	if err := s.Steps[i].Validate(); err != nil {
 		return crex.At(crex.Wrap(ErrInvalidStage, err), "step", i+1)
@@ -136,7 +136,7 @@ func (s *Stage) Encode(c *codec.Codec) (any, error) {
 		for i := range s.Steps {
 			sm, err := c.ToMap(&s.Steps[i])
 			if err != nil {
-				return nil, err
+				return nil, crex.At(crex.Wrap(ErrInvalidStage, err), "step", i+1)
 			}
 			steps[i] = sm
 		}
@@ -149,7 +149,7 @@ func (s *Stage) Encode(c *codec.Codec) (any, error) {
 func (s *Stage) Decode(c *codec.Codec, raw any) error {
 	src, ok := raw.(map[string]any)
 	if !ok {
-		return crex.Newf(ErrInvalidStage, "unexpected type %T", raw)
+		return crex.Newf(ErrInvalidStage, "the stage is a %T where a map of fields is expected", raw)
 	}
 	if err := c.Field(src, s, "Name"); err != nil {
 		return crex.Wrap(ErrInvalidStage, err)

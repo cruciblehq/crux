@@ -28,7 +28,7 @@ type Recipe struct {
 // must have unique names and each stage must be structurally valid.
 func (r *Recipe) Validate() error {
 	if len(r.Stages) == 0 {
-		return crex.Wrap(ErrInvalidRecipe, ErrMissingOutputStage)
+		return crex.Newf(ErrInvalidRecipe, "the recipe has no stages")
 	}
 
 	seen := make(map[string]bool, len(r.Stages))
@@ -39,7 +39,7 @@ func (r *Recipe) Validate() error {
 
 		if name != "" {
 			if seen[name] {
-				return crex.Wrap(ErrInvalidRecipe, crex.Newf(ErrDuplicateStageName, "%q", name))
+				return crex.Newf(ErrInvalidRecipe, "stage name %q appears more than once", name)
 			}
 			seen[name] = true
 		}
@@ -68,7 +68,7 @@ func (r *Recipe) encodeStages(c *codec.Codec) ([]any, error) {
 	for i := range r.Stages {
 		enc, err := r.Stages[i].Encode(c)
 		if err != nil {
-			return nil, err
+			return nil, crex.At(crex.Wrap(ErrInvalidRecipe, err), "stage", i+1)
 		}
 		stages[i] = enc
 	}

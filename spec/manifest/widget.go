@@ -27,7 +27,7 @@ type Widget struct {
 // Validates the widget configuration.
 func (w *Widget) Validate() error {
 	if w.Main == "" {
-		return crex.Wrap(ErrInvalidWidget, ErrMissingMain)
+		return crex.Newf(ErrInvalidWidget, "the widget has no main entry point")
 	}
 
 	if w.Schema != nil {

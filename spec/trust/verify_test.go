@@ -24,7 +24,10 @@ type testCA struct {
 }
 
 func validFor(d time.Duration) Validity {
-	return Validity{NotBefore: testNow.Add(-time.Hour), NotAfter: testNow.Add(d)}
+	return Validity{
+		NotBefore: testNow.Add(-time.Hour),
+		NotAfter:  testNow.Add(d),
+	}
 }
 
 func createCert(t *testing.T, tmpl, parent *x509.Certificate, pub crypto.PublicKey, signer crypto.Signer) *x509.Certificate {
@@ -42,7 +45,12 @@ func newTestCA(t *testing.T) testCA {
 	root := createCert(t, AuthorityTemplate("root", validFor(RootLifetime), false), nil, rootPub, rootKey)
 	issuerPub, issuerKey, _ := ed25519.GenerateKey(rand.Reader)
 	issuer := createCert(t, AuthorityTemplate("issuer", validFor(IssuerLifetime), true), root, issuerPub, rootKey)
-	return testCA{root: root, rootKey: rootKey, issuer: issuer, issuerKey: issuerKey}
+	return testCA{
+		root:      root,
+		rootKey:   rootKey,
+		issuer:    issuer,
+		issuerKey: issuerKey,
+	}
 }
 
 func leafTemplate(usage x509.ExtKeyUsage, names []string) *x509.Certificate {
@@ -67,7 +75,9 @@ func TestVerifyClient(t *testing.T) {
 	ca := newTestCA(t)
 	leaf, _ := ca.client(t)
 
-	if err := VerifyClient([][]*x509.Certificate{{leaf, ca.issuer, ca.root}}, ca.crl(t, 1)); err != nil {
+	if err := VerifyClient([][]*x509.Certificate{
+		{leaf, ca.issuer, ca.root},
+	}, ca.crl(t, 1)); err != nil {
 		t.Errorf("VerifyClient() = %v, want nil", err)
 	}
 }
@@ -76,7 +86,9 @@ func TestVerifyClientSignedByRoot(t *testing.T) {
 	ca := newTestCA(t)
 	leaf, _ := ca.instance(t)
 
-	if err := VerifyClient([][]*x509.Certificate{{leaf, ca.root}}, ca.crl(t, 1)); !errors.Is(err, ErrInvalidChain) {
+	if err := VerifyClient([][]*x509.Certificate{
+		{leaf, ca.root},
+	}, ca.crl(t, 1)); !errors.Is(err, ErrInvalidChain) {
 		t.Errorf("VerifyClient() = %v, want %v", err, ErrInvalidChain)
 	}
 }
@@ -85,7 +97,9 @@ func TestVerifyClientIssuerRevoked(t *testing.T) {
 	ca := newTestCA(t)
 	leaf, _ := ca.client(t)
 
-	if err := VerifyClient([][]*x509.Certificate{{leaf, ca.issuer, ca.root}}, ca.crl(t, 2, ca.issuer)); !errors.Is(err, ErrRevoked) {
+	if err := VerifyClient([][]*x509.Certificate{
+		{leaf, ca.issuer, ca.root},
+	}, ca.crl(t, 2, ca.issuer)); !errors.Is(err, ErrRevoked) {
 		t.Errorf("VerifyClient() = %v, want %v", err, ErrRevoked)
 	}
 }
@@ -98,7 +112,9 @@ func TestVerifyClientNonEd25519(t *testing.T) {
 	}
 	leaf := createCert(t, leafTemplate(x509.ExtKeyUsageClientAuth, nil), ca.issuer, &key.PublicKey, ca.issuerKey)
 
-	if err := VerifyClient([][]*x509.Certificate{{leaf, ca.issuer, ca.root}}, ca.crl(t, 1)); !errors.Is(err, ErrInvalidChain) {
+	if err := VerifyClient([][]*x509.Certificate{
+		{leaf, ca.issuer, ca.root},
+	}, ca.crl(t, 1)); !errors.Is(err, ErrInvalidChain) {
 		t.Errorf("VerifyClient() = %v, want %v", err, ErrInvalidChain)
 	}
 }
@@ -115,7 +131,9 @@ func TestVerifyServer(t *testing.T) {
 	ca := newTestCA(t)
 	leaf, _ := ca.instance(t)
 
-	if err := VerifyServer([][]*x509.Certificate{{leaf, ca.root}}, ca.crl(t, 1)); err != nil {
+	if err := VerifyServer([][]*x509.Certificate{
+		{leaf, ca.root},
+	}, ca.crl(t, 1)); err != nil {
 		t.Errorf("VerifyServer() = %v, want nil", err)
 	}
 }
@@ -124,7 +142,9 @@ func TestVerifyServerSignedByIssuer(t *testing.T) {
 	ca := newTestCA(t)
 	leaf, _ := ca.client(t)
 
-	if err := VerifyServer([][]*x509.Certificate{{leaf, ca.issuer, ca.root}}, ca.crl(t, 1)); !errors.Is(err, ErrInvalidChain) {
+	if err := VerifyServer([][]*x509.Certificate{
+		{leaf, ca.issuer, ca.root},
+	}, ca.crl(t, 1)); !errors.Is(err, ErrInvalidChain) {
 		t.Errorf("VerifyServer() = %v, want %v", err, ErrInvalidChain)
 	}
 }
@@ -133,7 +153,9 @@ func TestVerifyServerRevoked(t *testing.T) {
 	ca := newTestCA(t)
 	leaf, _ := ca.instance(t)
 
-	if err := VerifyServer([][]*x509.Certificate{{leaf, ca.root}}, ca.crl(t, 2, leaf)); !errors.Is(err, ErrRevoked) {
+	if err := VerifyServer([][]*x509.Certificate{
+		{leaf, ca.root},
+	}, ca.crl(t, 2, leaf)); !errors.Is(err, ErrRevoked) {
 		t.Errorf("VerifyServer() = %v, want %v", err, ErrRevoked)
 	}
 }

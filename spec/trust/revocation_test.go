@@ -12,9 +12,15 @@ func (ca testCA) revocations(t *testing.T, number int64, revoked ...*x509.Certif
 	t.Helper()
 	var entries []x509.RevocationListEntry
 	for _, cert := range revoked {
-		entries = append(entries, x509.RevocationListEntry{SerialNumber: cert.SerialNumber, RevocationTime: testNow})
+		entries = append(entries, x509.RevocationListEntry{
+			SerialNumber:   cert.SerialNumber,
+			RevocationTime: testNow,
+		})
 	}
-	crl, err := SignRevocationList(number, Validity{NotBefore: testNow, NotAfter: testNow.Add(IssuerLifetime)}, entries, ca.root, ca.rootKey)
+	crl, err := SignRevocationList(number, Validity{
+		NotBefore: testNow,
+		NotAfter:  testNow.Add(IssuerLifetime),
+	}, entries, ca.root, ca.rootKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +86,12 @@ func TestNewer(t *testing.T) {
 
 func TestRevokedOtherSerial(t *testing.T) {
 	ca := newTestCA(t)
-	crl := ca.crl(t, 1, &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "other"}})
+	crl := ca.crl(t, 1, &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject: pkix.Name{
+			CommonName: "other",
+		},
+	})
 
 	if revoked(crl, ca.issuer) {
 		t.Error("revoked(issuer) = true, want false")

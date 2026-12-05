@@ -32,7 +32,12 @@ func TestOpenFile_NotFound(t *testing.T) {
 
 func TestReadMeta(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "meta.json")
-	data, err := codec.Encode(Entry{Digest: "sha256:abc", Size: 42, Reference: "acme/api 1.0.0", CreatedAt: 1000}, codec.JSON)
+	data, err := codec.Encode(Entry{
+		Digest:    "sha256:abc",
+		Size:      42,
+		Reference: "acme/api 1.0.0",
+		CreatedAt: 1000,
+	}, codec.JSON)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +72,12 @@ func TestReadMeta_InvalidJSON(t *testing.T) {
 
 func TestWriteMeta(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "meta.json")
-	entry := &Entry{Digest: "sha256:def", Size: 99, Reference: "acme/api 2.0.0", CreatedAt: 5}
+	entry := &Entry{
+		Digest:    "sha256:def",
+		Size:      99,
+		Reference: "acme/api 2.0.0",
+		CreatedAt: 5,
+	}
 
 	if err := writeMeta(path, entry); err != nil {
 		t.Fatalf("writeMeta() = %v, want nil", err)

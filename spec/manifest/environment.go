@@ -25,14 +25,14 @@ type Environment struct {
 // variable name: letters, digits, and underscores, not starting with a digit.
 func (e *Environment) Validate() error {
 	if e.ID == "" {
-		return ErrMissingEnvironmentID
+		return crex.Newf(ErrInvalidEnvironment, "the environment has no ID")
 	}
 	if err := validateEnvironmentID(e.ID); err != nil {
-		return err
+		return crex.Wrap(ErrInvalidEnvironment, err)
 	}
 	for _, name := range slices.Sorted(maps.Keys(e.Variables)) {
 		if err := validateEnvName(name); err != nil {
-			return crex.AtName(err, "environment", e.ID)
+			return crex.AtName(crex.Wrap(ErrInvalidEnvironment, err), "environment", e.ID)
 		}
 	}
 	return nil

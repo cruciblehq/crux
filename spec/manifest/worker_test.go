@@ -35,7 +35,16 @@ func TestWorkerValidate_LongName(t *testing.T) {
 }
 
 func TestWorkerValidate_InvalidSpec(t *testing.T) {
-	w := Worker{Name: "main", Spec: ContainerSpec{Network: Network{Ingress: []IngressRule{{Protocol: "nope"}}}}}
+	w := Worker{
+		Name: "main",
+		Spec: ContainerSpec{
+			Network: Network{
+				Ingress: []IngressRule{
+					{Protocol: "nope"},
+				},
+			},
+		},
+	}
 	if err := w.Validate(); !errors.Is(err, ErrInvalidContainerSpec) {
 		t.Errorf("Validate() = %v, want %v", err, ErrInvalidContainerSpec)
 	}

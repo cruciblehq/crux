@@ -1,5 +1,7 @@
 package manifest
 
+import "github.com/cruciblehq/utils-go/crex"
+
 // A routing rule in the gateway.
 //
 // A route binds an incoming URL path pattern to a service. When a request
@@ -28,5 +30,8 @@ type Route struct {
 // slashes, no query strings or fragments, unreserved characters only. The
 // service is checked by whoever holds the services it refers to.
 func (r *Route) Validate() error {
-	return validateRoutePattern(r.Pattern)
+	if err := validateRoutePattern(r.Pattern); err != nil {
+		return crex.Wrap(ErrInvalidRoute, err)
+	}
+	return nil
 }

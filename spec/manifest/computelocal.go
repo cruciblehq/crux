@@ -1,5 +1,7 @@
 package manifest
 
+import "github.com/cruciblehq/utils-go/crex"
+
 // Local compute configuration.
 //
 // Compute that is a directly reachable host. Unlike cloud providers, no
@@ -11,7 +13,7 @@ type ComputeLocal struct {
 // Validates the local compute configuration.
 func (c *ComputeLocal) Validate() error {
 	if c.Host == "" {
-		return ErrMissingComputeHost
+		return crex.Newf(ErrInvalidCompute, "the local compute has no host")
 	}
 	return nil
 }

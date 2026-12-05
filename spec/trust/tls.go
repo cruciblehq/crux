@@ -9,7 +9,7 @@ import (
 // agent.
 //
 // Only TLS 1.3 is allowed, and the key exchange is restricted to the hybrid of
-// X25519 and ML-KEM-768, so recorded traffic stays protected against a future
+// X25519 and ML-KEM-768, so captured traffic stays protected against a future
 // quantum computer.
 func baseConfig() *tls.Config {
 	return &tls.Config{

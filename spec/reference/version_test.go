@@ -1,8 +1,9 @@
 package reference
 
 import (
-	"errors"
 	"testing"
+
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 func mustParseVersion(t *testing.T, s string) *Version {
@@ -336,28 +337,48 @@ func TestParseVersion_PrereleaseAndBuildWithHyphen(t *testing.T) {
 }
 
 func TestVersion_String_Basic(t *testing.T) {
-	v := &Version{Major: 1, Minor: 2, Patch: 3}
+	v := &Version{
+		Major: 1,
+		Minor: 2,
+		Patch: 3,
+	}
 	if v.String() != "1.2.3" {
 		t.Errorf("String() = %q, want %q", v.String(), "1.2.3")
 	}
 }
 
 func TestVersion_String_WithPrerelease(t *testing.T) {
-	v := &Version{Major: 1, Minor: 2, Patch: 3, Prerelease: "alpha.1"}
+	v := &Version{
+		Major:      1,
+		Minor:      2,
+		Patch:      3,
+		Prerelease: "alpha.1",
+	}
 	if v.String() != "1.2.3-alpha.1" {
 		t.Errorf("String() = %q, want %q", v.String(), "1.2.3-alpha.1")
 	}
 }
 
 func TestVersion_String_WithBuild(t *testing.T) {
-	v := &Version{Major: 1, Minor: 2, Patch: 3, Build: "001"}
+	v := &Version{
+		Major: 1,
+		Minor: 2,
+		Patch: 3,
+		Build: "001",
+	}
 	if v.String() != "1.2.3" {
 		t.Errorf("String() = %q, want %q", v.String(), "1.2.3")
 	}
 }
 
 func TestVersion_String_WithPrereleaseAndBuild(t *testing.T) {
-	v := &Version{Major: 1, Minor: 2, Patch: 3, Prerelease: "alpha.1", Build: "001"}
+	v := &Version{
+		Major:      1,
+		Minor:      2,
+		Patch:      3,
+		Prerelease: "alpha.1",
+		Build:      "001",
+	}
 	if v.String() != "1.2.3-alpha.1" {
 		t.Errorf("String() = %q, want %q", v.String(), "1.2.3-alpha.1")
 	}
@@ -371,7 +392,11 @@ func TestVersion_String_Parsed(t *testing.T) {
 }
 
 func TestVersion_String_Zero(t *testing.T) {
-	v := &Version{Major: 0, Minor: 0, Patch: 0}
+	v := &Version{
+		Major: 0,
+		Minor: 0,
+		Patch: 0,
+	}
 	if v.String() != "0.0.0" {
 		t.Errorf("String() = %q, want %q", v.String(), "0.0.0")
 	}
@@ -647,16 +672,20 @@ func TestVersion_IsPrerelease_Rc(t *testing.T) {
 }
 
 func TestVersion_Validate(t *testing.T) {
-	if err := (&Version{Major: 1, Prerelease: "rc.1", Build: "001"}).Validate(); err != nil {
+	if err := (&Version{
+		Major:      1,
+		Prerelease: "rc.1",
+		Build:      "001",
+	}).Validate(); err != nil {
 		t.Errorf("Validate() = %v, want nil", err)
 	}
-	if err := (&Version{Minor: -1}).Validate(); !errors.Is(err, ErrInvalidMinorVersion) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidMinorVersion)
+	if err := (&Version{Minor: -1}).Validate(); crex.Reason(err) != "minor version -1 is negative" {
+		t.Errorf("Validate() = %v, want an error for the negative minor version", err)
 	}
-	if err := (&Version{Prerelease: "rc"}).Validate(); !errors.Is(err, ErrInvalidPrereleaseFormat) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPrereleaseFormat)
+	if err := (&Version{Prerelease: "rc"}).Validate(); crex.Reason(err) != `prerelease "rc" must be an identifier and a number separated by a dot, such as alpha.1` {
+		t.Errorf("Validate() = %v, want an error for the prerelease", err)
 	}
-	if err := (&Version{Build: "a..b"}).Validate(); !errors.Is(err, ErrInvalidBuildMetadata) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidBuildMetadata)
+	if err := (&Version{Build: "a..b"}).Validate(); crex.Reason(err) != `build metadata "a..b" must be letters, digits, and hyphens in parts separated by dots` {
+		t.Errorf("Validate() = %v, want an error for the build metadata", err)
 	}
 }

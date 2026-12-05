@@ -57,7 +57,7 @@ func (s *Service) Encode(c *codec.Codec) (any, error) {
 	m := make(map[string]any)
 	stages, err := s.Recipe.encodeStages(c)
 	if err != nil {
-		return nil, err
+		return nil, crex.Wrap(ErrInvalidService, err)
 	}
 	if stages != nil {
 		m["stages"] = stages
@@ -65,7 +65,7 @@ func (s *Service) Encode(c *codec.Codec) (any, error) {
 	if s.Schema != nil {
 		schema, err := c.ToMap(s.Schema)
 		if err != nil {
-			return nil, err
+			return nil, crex.Wrap(ErrInvalidService, err)
 		}
 		if len(schema) > 0 {
 			m["schema"] = schema
@@ -92,17 +92,17 @@ func (s *Service) Encode(c *codec.Codec) (any, error) {
 // schema must be valid when present, and the recipe must be valid.
 func (s *Service) Validate() error {
 	if len(s.Entrypoint) == 0 {
-		return crex.Wrap(ErrInvalidService, ErrMissingEntrypoint)
+		return crex.Newf(ErrInvalidService, "the service has no entrypoint")
 	}
 
 	if err := validateInterfaceReferences(s.Implements, true); err != nil {
-		return crex.Wrap(ErrInvalidService, err)
+		return err
 	}
 	if err := validateInterfaceReferences(s.Requires, false); err != nil {
-		return crex.Wrap(ErrInvalidService, err)
+		return err
 	}
 	if err := validateInterfaceReferences(s.Attaches, false); err != nil {
-		return crex.Wrap(ErrInvalidService, err)
+		return err
 	}
 
 	if s.Schema != nil {
@@ -111,10 +111,14 @@ func (s *Service) Validate() error {
 		}
 	}
 
-	return s.Recipe.Validate()
+	if err := s.Recipe.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidService, err)
+	}
+	return nil
 }
 
-// Validates each interface reference used by the service.
+// Validates each interface reference used by the service, on behalf of
+// [Service.Validate].
 //
 // Each item must parse as an interface reference with a version. When exact
 // is true, the version must be a single exact version.
@@ -122,13 +126,13 @@ func validateInterfaceReferences(items []string, exact bool) error {
 	for _, item := range items {
 		ref, err := reference.Parse(item, string(TypeInterface))
 		if err != nil {
-			return crex.Wrap(ErrInvalidRef, err)
+			return crex.Wrap(ErrInvalidService, err)
 		}
 		if ref.Version() == nil {
-			return crex.Wrap(ErrInvalidRef, ErrMissingRefTarget)
+			return crex.Newf(ErrInvalidService, "interface reference %q has no version", item)
 		}
 		if exact && !ref.Version().IsExact() {
-			return crex.Wrap(ErrInvalidRef, ErrMissingRefTarget)
+			return crex.Newf(ErrInvalidService, "interface reference %q must name an exact version, since the service implements it", item)
 		}
 	}
 	return nil

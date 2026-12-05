@@ -41,12 +41,12 @@ type ComputeAWS struct {
 // Validates the instance type and tenancy.
 func (c *ComputeAWS) Validate() error {
 	if c.InstanceType == "" {
-		return ErrMissingComputeInstanceType
+		return crex.Newf(ErrInvalidCompute, "the AWS compute has no instance type")
 	}
 	switch c.Tenancy {
 	case "", "default", "dedicated", "host":
 		return nil
 	default:
-		return crex.Newf(ErrInvalidTenancy, "unknown tenancy %q", c.Tenancy)
+		return crex.Newf(ErrInvalidCompute, "EC2 tenancy %q is not one of default, dedicated, or host", c.Tenancy)
 	}
 }

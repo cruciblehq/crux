@@ -46,11 +46,11 @@ type Compute struct {
 // [codec.Validatable] and is checked by its own Validate method.
 func (c *Compute) Validate() error {
 	if c.Config == nil {
-		return ErrMissingComputeProvider
+		return crex.Newf(ErrInvalidCompute, "the compute has no provider")
 	}
 	v, ok := c.Config.(codec.Validatable)
 	if !ok {
-		return crex.Newf(ErrInvalidComputeType, "config type %T is not validatable", c.Config)
+		return crex.Newf(ErrInvalidCompute, "config type %T is not validatable", c.Config)
 	}
 	if err := v.Validate(); err != nil {
 		return err
@@ -65,10 +65,10 @@ func (c *Compute) Validate() error {
 func (c *Compute) Decode(cd *codec.Codec, raw any) error {
 	src, ok := raw.(map[string]any)
 	if !ok {
-		return crex.Newf(ErrDecodeFailed, "unexpected compute type %T", raw)
+		return crex.Newf(ErrInvalidCompute, "the compute is a %T where a map of fields is expected", raw)
 	}
 	if err := cd.Field(src, c, "Type"); err != nil {
-		return crex.Wrap(ErrDecodeFailed, err)
+		return crex.Wrap(ErrInvalidCompute, err)
 	}
 	var target any
 	switch c.Type {
@@ -77,10 +77,10 @@ func (c *Compute) Decode(cd *codec.Codec, raw any) error {
 	case ComputeTypeLocal:
 		target = &ComputeLocal{}
 	default:
-		return crex.Newf(ErrInvalidComputeType, "unknown provider %q", c.Type)
+		return crex.Newf(ErrInvalidCompute, "compute provider %q is not one of %s or %s", c.Type, ComputeTypeAWS, ComputeTypeLocal)
 	}
 	if err := cd.FromMap(src, target); err != nil {
-		return crex.Wrap(ErrDecodeFailed, err)
+		return crex.Wrap(ErrInvalidCompute, err)
 	}
 	c.Config = target
 	return nil
@@ -98,7 +98,7 @@ func (c *Compute) Encode(cd *codec.Codec) (any, error) {
 		var err error
 		cfg, err = encodeToMap(cd, c.Config)
 		if err != nil {
-			return nil, err
+			return nil, crex.Wrap(ErrInvalidCompute, err)
 		}
 		cfg["type"] = c.Type
 	}

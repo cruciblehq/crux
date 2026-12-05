@@ -2,7 +2,10 @@ package reference
 
 import (
 	"errors"
+	"strings"
 	"testing"
+
+	"github.com/cruciblehq/utils-go/crex"
 )
 
 func mustParseConstraint(t *testing.T, s string) *VersionConstraint {
@@ -570,8 +573,8 @@ func TestParseVersionConstraint_ExactPrerelease(t *testing.T) {
 
 func TestParseVersionConstraint_PrereleaseOutsideExactRejected(t *testing.T) {
 	for _, s := range []string{"^1.2.3-alpha.1", "~1.2.3-alpha.1", "!=1.2.3-alpha.1", "<=1.2.3-alpha.1", "1.2-alpha.1"} {
-		if _, err := ParseVersionConstraint(s); !errors.Is(err, ErrPrereleaseInConstraint) {
-			t.Errorf("%s: expected ErrPrereleaseInConstraint, got %v", s, err)
+		if _, err := ParseVersionConstraint(s); !errors.Is(err, ErrInvalidVersionConstraint) || !strings.Contains(crex.Reason(err), "has a prerelease") {
+			t.Errorf("ParseVersionConstraint(%q) = %v, want %v for the prerelease", s, err, ErrInvalidVersionConstraint)
 		}
 	}
 }

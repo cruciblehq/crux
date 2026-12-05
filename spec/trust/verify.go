@@ -25,7 +25,7 @@ func VerifyClient(chains [][]*x509.Certificate, crl *x509.RevocationList) error 
 			continue
 		}
 		if err := checkLeaf(chain[0]); err != nil {
-			return err
+			return crex.Wrap(ErrInvalidChain, err)
 		}
 		if revoked(crl, chain[1]) {
 			return crex.Newf(ErrRevoked, "issuer %q is revoked by CRL number %s", chain[1].Subject.CommonName, crl.Number)
@@ -49,7 +49,7 @@ func VerifyServer(chains [][]*x509.Certificate, crl *x509.RevocationList) error 
 			continue
 		}
 		if err := checkLeaf(chain[0]); err != nil {
-			return err
+			return crex.Wrap(ErrInvalidChain, err)
 		}
 		if revoked(crl, chain[0]) {
 			return crex.Newf(ErrRevoked, "agent certificate %q is revoked by CRL number %s", chain[0].Subject.CommonName, crl.Number)
@@ -60,9 +60,11 @@ func VerifyServer(chains [][]*x509.Certificate, crl *x509.RevocationList) error 
 }
 
 // Checks that leaf holds an Ed25519 key.
+//
+// Returns an error wrapping [ErrInvalidCertificate] when it does not.
 func checkLeaf(leaf *x509.Certificate) error {
 	if _, ok := leaf.PublicKey.(ed25519.PublicKey); !ok {
-		return crex.Newf(ErrInvalidChain, "unexpected leaf key type %T", leaf.PublicKey)
+		return crex.Newf(ErrInvalidCertificate, "certificate %q has key type %T where an Ed25519 key is expected", leaf.Subject.CommonName, leaf.PublicKey)
 	}
 	return nil
 }

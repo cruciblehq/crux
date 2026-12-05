@@ -18,6 +18,14 @@ import (
 	"github.com/cruciblehq/utils-go/iox"
 )
 
+// Descriptions of failures of the cache.
+const (
+	descOpenCache   = "cannot open cache"
+	descReadEntry   = "cannot read cache entry"
+	descWriteEntry  = "cannot write cache entry"
+	descDeleteEntry = "cannot delete cache entry"
+)
+
 const (
 	lockFilename    = "cache.lock"      // Lock file within the cache root.
 	archivesDir     = "archives"        // Tree of stored archives within the cache root.
@@ -28,13 +36,6 @@ const (
 	// Fewest characters in a digest hash, so the hash splits into a two
 	// character directory and the rest.
 	minHashLength = 3
-)
-
-const (
-	descCannotReadCache  = "cannot read cache"
-	descCannotWriteCache = "cannot write to cache"
-	recoveryClearCache   = "Clear the cache and try again."
-	recoveryFreeSpace    = "Free up disk space, then try again."
 )
 
 // Local cache of package archives, keyed by digest.
@@ -55,33 +56,32 @@ type Cache struct {
 // cache at a time. Blocks until the lock is available. The caller must call
 // Close when done with the cache.
 func Open(root string) (*Cache, error) {
-	const description = "cannot open cache"
-
 	if err := os.MkdirAll(root, file.DefaultDirMode); err != nil {
-		return nil, crex.SystemError(description, "failed to create the cache directory").
-			Recoveryf("Make sure you have write access to %q, then try again.", root).
-			Cause(err).
+		return nil, crex.From(crex.Explain(err)).
+			Description(descOpenCache).
 			Err()
 	}
 
 	lockPath := filepath.Join(root, lockFilename)
 	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, file.DefaultFileMode)
 	if err != nil {
-		return nil, crex.SystemError(description, "failed to create the cache lock file").
-			Recoveryf("Make sure you have write access to %q, then try again.", root).
-			Cause(err).
+		return nil, crex.From(crex.Explain(err)).
+			Description(descOpenCache).
 			Err()
 	}
 
 	if err := file.Lock(lf); err != nil {
 		lf.Close()
-		return nil, crex.SystemError(description, "failed to acquire the cache lock").
-			Recoveryf("Another process may be holding the lock at %q; wait for it to finish and try again.", lockPath).
-			Cause(err).
+		return nil, crex.From(crex.Explain(err)).
+			Description(descOpenCache).
+			Reason("the cache could not be locked").
 			Err()
 	}
 
-	return &Cache{root: root, lock: lf}, nil
+	return &Cache{
+		root: root,
+		lock: lf,
+	}, nil
 }
 
 // Closes the cache and releases the file lock.
@@ -98,7 +98,9 @@ func (c *Cache) Close() error {
 			c.lock.Close(),
 		)
 		c.lock = nil
-		return err
+		return crex.From(err).
+			Description("cannot close cache").
+			Err()
 	}
 	return nil
 }
@@ -111,7 +113,13 @@ func (c *Cache) Has(digest string) (bool, error) {
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return file.PathExists(filepath.Join(dir, metaFilename))
+	exists, err := file.PathExists(filepath.Join(dir, metaFilename))
+	if err != nil {
+		return false, crex.From(crex.Explain(err)).
+			Description(descReadEntry).
+			Err()
+	}
+	return exists, nil
 }
 
 // Gets the entry of the archive with digest.
@@ -155,7 +163,7 @@ func (c *Cache) OpenArchive(digest string) (io.ReadCloser, error) {
 // contents.
 //
 // The archive is extracted on the first call, atomically, and later calls
-// return the same directory. Every call records the entry as used now
+// return the same directory. Every call marks the entry as used now
 // ([Entry.UsedAt]). The archive is assumed to be a tar archive compressed with
 // Zstandard (tar.zst). Returns [ErrEntryNotFound] if the cache does not hold
 // the archive.
@@ -175,14 +183,15 @@ func (c *Cache) Extract(digest string) (string, error) {
 
 	exists, err := file.PathExists(dest)
 	if err != nil {
-		return "", crex.SystemError(descCannotReadCache, "failed to check the extracted cache entry").
-			Recovery(recoveryClearCache).
-			Cause(err).
+		return "", crex.From(crex.Explain(err)).
+			Description(descReadEntry).
 			Err()
 	}
 	if !exists {
 		if err := extractArchive(filepath.Join(dir, archiveFilename), dest); err != nil {
-			return "", err
+			return "", crex.From(err).
+				Description("cannot extract cache entry").
+				Err()
 		}
 	}
 
@@ -203,13 +212,7 @@ func extractArchive(path, dest string) error {
 	}
 	defer f.Close()
 
-	if err := archive.Extract(f, dest, archive.Zstd); err != nil {
-		return crex.SystemError("cannot extract cache entry", "failed to extract the cached archive").
-			Recovery("The cache may be corrupt. Clear the cache and try again.").
-			Cause(err).
-			Err()
-	}
-	return nil
+	return archive.Extract(f, dest, archive.Zstd)
 }
 
 // Deletes the archive of the entry with digest, keeping its metadata and its
@@ -236,9 +239,8 @@ func (c *Cache) DeleteArchive(digest string) error {
 	}
 	exists, err := file.PathExists(extracted)
 	if err != nil {
-		return crex.SystemError(descCannotReadCache, "failed to check the extracted cache entry").
-			Recovery(recoveryClearCache).
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description(descDeleteEntry).
 			Err()
 	}
 	if !exists {
@@ -246,9 +248,8 @@ func (c *Cache) DeleteArchive(digest string) error {
 	}
 
 	if err := os.Remove(filepath.Join(dir, archiveFilename)); err != nil && !os.IsNotExist(err) {
-		return crex.SystemError("cannot delete cache entry", "failed to remove the cached archive").
-			Recoveryf("Make sure you can modify %s, then try again.", c.root).
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description(descDeleteEntry).
 			Err()
 	}
 	return nil
@@ -294,9 +295,8 @@ func (c *Cache) Delete(digest string) error {
 
 	exists, err := file.PathExists(filepath.Join(dir, metaFilename))
 	if err != nil {
-		return crex.SystemError(descCannotReadCache, "failed to check the cache entry").
-			Recovery(recoveryClearCache).
-			Cause(err).
+		return crex.From(crex.Explain(err)).
+			Description(descDeleteEntry).
 			Err()
 	}
 	if !exists {
@@ -307,12 +307,6 @@ func (c *Cache) Delete(digest string) error {
 		os.RemoveAll(dir),
 		os.RemoveAll(extracted),
 	)
-	if err != nil {
-		err = crex.SystemError("cannot delete cache entry", "failed to remove cached files").
-			Recoveryf("Make sure you can modify %s, then try again.", c.root).
-			Cause(err).
-			Err()
-	}
 
 	// Best effort removal of the directories left empty.
 	for _, pair := range [][2]string{
@@ -320,16 +314,21 @@ func (c *Cache) Delete(digest string) error {
 		{filepath.Dir(extracted), c.extractedRoot()},
 	} {
 		if pErr := file.RemoveEmptyParents(pair[0], pair[1]); pErr != nil {
-			slog.Error("failed to remove empty directory", "dir", pair[0], "error", pErr)
+			slog.Debug("empty cache directory was not removed",
+				"dir", pair[0],
+				"error", pErr,
+			)
 		}
 	}
 
-	return err
+	return crex.From(crex.Explain(err)).
+		Description(descDeleteEntry).
+		Err()
 }
 
 // Returns the entries of all stored archives.
 //
-// Entries whose metadata cannot be read are logged and skipped.
+// Entries whose metadata cannot be read are skipped.
 func (c *Cache) List() ([]*Entry, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -337,14 +336,19 @@ func (c *Cache) List() ([]*Entry, error) {
 	root := c.archivesRoot()
 	metas, err := fs.Glob(os.DirFS(root), path.Join("*", "*", "*", metaFilename))
 	if err != nil {
-		return nil, err
+		return nil, crex.From(err).
+			Description("cannot list cache entries").
+			Err()
 	}
 
 	var entries []*Entry
 	for _, m := range metas {
 		entry, err := readMeta(filepath.Join(root, filepath.FromSlash(m)))
 		if err != nil {
-			slog.Error("failed to read cache metadata", "path", m, "error", err)
+			slog.Debug("cache entry skipped",
+				"path", m,
+				"error", err,
+			)
 			continue
 		}
 		entries = append(entries, entry)
@@ -357,16 +361,13 @@ func (c *Cache) Clear() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if err := errors.Join(
+	err := errors.Join(
 		os.RemoveAll(c.archivesRoot()),
 		os.RemoveAll(c.extractedRoot()),
-	); err != nil {
-		return crex.SystemError("cannot clear cache", "failed to remove cached files").
-			Recoveryf("Make sure you can write to %s, then try again.", c.root).
-			Cause(err).
-			Err()
-	}
-	return nil
+	)
+	return crex.From(crex.Explain(err)).
+		Description("cannot clear cache").
+		Err()
 }
 
 // Returns the archives root directory path.
@@ -392,25 +393,21 @@ func (c *Cache) entryPaths(digest string) (string, string, error) {
 	return filepath.Join(c.archivesRoot(), rel), filepath.Join(c.extractedRoot(), rel), nil
 }
 
-// Puts archive under its digest and records ref.
+// Puts archive under its digest, with ref as the reference of its entry.
 //
 // When expectedDigest is not empty and the archive has another digest,
 // nothing is kept. The caller holds the write lock.
 func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 	root := c.archivesRoot()
 	if err := os.MkdirAll(root, file.DefaultDirMode); err != nil {
-		return nil, crex.SystemError(descCannotWriteCache, "failed to create the archives directory").
-			Recoveryf("Make sure you have write access to %s, then try again.", root).
-			Cause(err).
+		return nil, crex.From(crex.Explain(err)).
+			Description(descWriteEntry).
 			Err()
 	}
 
 	staged, digest, size, err := stageArchive(r, root)
 	if err != nil {
-		return nil, crex.SystemError(descCannotWriteCache, "failed to write the cached archive").
-			Recovery(recoveryFreeSpace).
-			Cause(err).
-			Err()
+		return nil, err
 	}
 	defer staged.Abort()
 
@@ -440,19 +437,22 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 	}
 
 	if err := os.MkdirAll(dir, file.DefaultDirMode); err != nil {
-		return nil, crex.SystemError(descCannotWriteCache, "failed to create the cache entry directory").
-			Recoveryf("Make sure you have write access to %s and enough free disk space, then try again.", dir).
-			Cause(err).
+		return nil, crex.From(crex.Explain(err)).
+			Description(descWriteEntry).
 			Err()
 	}
 	if err := staged.Commit(filepath.Join(dir, archiveFilename)); err != nil {
-		return nil, crex.SystemError(descCannotWriteCache, "failed to write the cached archive").
-			Recovery(recoveryFreeSpace).
-			Cause(err).
+		return nil, crex.From(crex.Explain(err)).
+			Description(descWriteEntry).
 			Err()
 	}
 
-	entry := &Entry{Digest: digest, Size: size, Reference: ref, CreatedAt: time.Now().Unix()}
+	entry := &Entry{
+		Digest:    digest,
+		Size:      size,
+		Reference: ref,
+		CreatedAt: time.Now().Unix(),
+	}
 	entry.UsedAt = entry.CreatedAt
 	if err := writeMeta(metaPath, entry); err != nil {
 		return nil, err

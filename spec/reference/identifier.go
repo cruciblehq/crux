@@ -90,7 +90,10 @@ func NewIdentifier(typ string, registry Registry, namespace, name string) (*Iden
 // Returns the validation error of [Identifier.Validate] when a field is not
 // valid.
 func NewLocalIdentifier(typ, path string) (*Identifier, error) {
-	id := &Identifier{typ: typ, file: path}
+	id := &Identifier{
+		typ:  typ,
+		file: path,
+	}
 	if err := id.Validate(); err != nil {
 		return nil, err
 	}
@@ -109,7 +112,7 @@ func (id *Identifier) Validate() error {
 	}
 	if id.file != "" {
 		if !id.registry.IsZero() || id.namespace != "" || id.name != "" {
-			return crex.Wrap(ErrInvalidIdentifier, crex.Newf(ErrInvalidFileLocation, "local file %q must not have a registry, namespace, or name", id.file))
+			return crex.Newf(ErrInvalidIdentifier, "local file %q must not have a registry, namespace, or name", id.file)
 		}
 		return nil
 	}

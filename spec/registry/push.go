@@ -101,7 +101,7 @@ func ensureResource(ctx context.Context, client *Client, namespace, resource, re
 // Returns [ErrReleaseExists] if the resource has a release with this version,
 // and [ErrReleaseSuperseded] if a public release with the same major and minor
 // has a higher version. After the release is created, rewinds archive and adds
-// it to the local cache in cacheDir, recorded for ref.
+// it to the local cache in cacheDir, under ref.
 func createRelease(ctx context.Context, client *Client, cacheDir string, ref *reference.Reference, version string, archive io.ReadSeeker) error {
 	created, err := client.CreateRelease(ctx, ref.Namespace(), ref.Name(), version, ReleaseInfo{}, archive)
 	var regErr *Error

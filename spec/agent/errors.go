@@ -4,7 +4,7 @@ import "github.com/cruciblehq/utils-go/crex"
 
 var (
 	ErrInvalidErrorCode         = crex.New("invalid error code")
-	ErrMissingErrorMessage      = crex.New("missing error message")
+	ErrInvalidError             = crex.New("invalid error response")
 	ErrInvalidExecMessage       = crex.New("invalid exec message")
 	ErrInvalidBlueprintInfo     = crex.New("invalid blueprint info")
 	ErrLeaseNotFound            = crex.New("lease not found")

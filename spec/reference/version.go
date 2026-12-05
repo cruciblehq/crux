@@ -28,6 +28,9 @@ var (
 	buildPattern = regexp.MustCompile(`^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$`)
 )
 
+// Rule of prereleases, for error messages.
+const prereleaseRule = "an identifier and a number separated by a dot, such as alpha.1"
+
 // Number of dot-separated numbers in a version: major, minor, and patch.
 const versionComponents = 3
 
@@ -49,7 +52,7 @@ func ParseVersion(version string) (*Version, error) {
 		v.Build = s[idx+1:]
 		s = s[:idx]
 		if v.Build == "" {
-			return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidBuildMetadata)
+			return nil, crex.Newf(ErrInvalidVersion, "version %q has a plus sign but no build metadata", version)
 		}
 	}
 
@@ -58,27 +61,27 @@ func ParseVersion(version string) (*Version, error) {
 		v.Prerelease = s[idx+1:]
 		s = s[:idx]
 		if v.Prerelease == "" {
-			return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidPrereleaseFormat)
+			return nil, crex.Newf(ErrInvalidVersion, "version %q has a hyphen but no prerelease", version)
 		}
 	}
 
 	// Parse version numbers
 	parts := strings.Split(s, ".")
 	if len(parts) != versionComponents {
-		return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidVersionComponents)
+		return nil, crex.Newf(ErrInvalidVersion, "version %q is not three numbers in the form major.minor.patch", version)
 	}
 
 	var err error
 	if v.Major, err = strconv.Atoi(parts[0]); err != nil {
-		return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidMajorVersion)
+		return nil, crex.Newf(ErrInvalidVersion, "major version %q in %q is not a number", parts[0], version)
 	}
 
 	if v.Minor, err = strconv.Atoi(parts[1]); err != nil {
-		return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidMinorVersion)
+		return nil, crex.Newf(ErrInvalidVersion, "minor version %q in %q is not a number", parts[1], version)
 	}
 
 	if v.Patch, err = strconv.Atoi(parts[2]); err != nil {
-		return nil, crex.Wrap(ErrInvalidVersion, ErrInvalidPatchVersion)
+		return nil, crex.Newf(ErrInvalidVersion, "patch version %q in %q is not a number", parts[2], version)
 	}
 
 	if err := v.Validate(); err != nil {
@@ -94,15 +97,15 @@ func ParseVersion(version string) (*Version, error) {
 func (v *Version) Validate() error {
 	switch {
 	case v.Major < 0:
-		return crex.Wrap(ErrInvalidVersion, ErrInvalidMajorVersion)
+		return crex.Newf(ErrInvalidVersion, "major version %d is negative", v.Major)
 	case v.Minor < 0:
-		return crex.Wrap(ErrInvalidVersion, ErrInvalidMinorVersion)
+		return crex.Newf(ErrInvalidVersion, "minor version %d is negative", v.Minor)
 	case v.Patch < 0:
-		return crex.Wrap(ErrInvalidVersion, ErrInvalidPatchVersion)
+		return crex.Newf(ErrInvalidVersion, "patch version %d is negative", v.Patch)
 	case v.Prerelease != "" && !prereleasePattern.MatchString(v.Prerelease):
-		return crex.Wrap(ErrInvalidVersion, ErrInvalidPrereleaseFormat)
+		return crex.Newf(ErrInvalidVersion, "prerelease %q must be %s", v.Prerelease, prereleaseRule)
 	case v.Build != "" && !buildPattern.MatchString(v.Build):
-		return crex.Wrap(ErrInvalidVersion, ErrInvalidBuildMetadata)
+		return crex.Newf(ErrInvalidVersion, "build metadata %q must be letters, digits, and hyphens in parts separated by dots", v.Build)
 	}
 	return nil
 }

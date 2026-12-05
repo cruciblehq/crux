@@ -85,8 +85,8 @@ func TestValidateServiceID(t *testing.T) {
 }
 
 func TestValidateServiceID_Uppercase(t *testing.T) {
-	if err := validateServiceID("Api"); !errors.Is(err, ErrInvalidRefID) {
-		t.Errorf("validateServiceID(%q) = %v, want %v", "Api", err, ErrInvalidRefID)
+	if err := validateServiceID("Api"); !errors.Is(err, ErrInvalidServiceID) {
+		t.Errorf("validateServiceID(%q) = %v, want %v", "Api", err, ErrInvalidServiceID)
 	}
 }
 

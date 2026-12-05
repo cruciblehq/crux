@@ -20,11 +20,11 @@ type identifierParser struct {
 // Parses the tokens into an Identifier.
 func (p *identifierParser) parse(contextType string) (*Identifier, error) {
 	if err := ValidateType(contextType); err != nil {
-		return nil, crex.Wrap(ErrInvalidIdentifier, crex.Tag(err, ErrInvalidContextType))
+		return nil, crex.Wrap(ErrInvalidIdentifier, err)
 	}
 
 	if len(p.tokens) == 0 {
-		return nil, crex.Wrap(ErrInvalidIdentifier, ErrEmptyIdentifier)
+		return nil, crex.Newf(ErrInvalidIdentifier, "the identifier is empty")
 	}
 
 	id := &Identifier{}
@@ -37,8 +37,8 @@ func (p *identifierParser) parse(contextType string) (*Identifier, error) {
 		return nil, err
 	}
 
-	if _, ok := p.peek(); ok {
-		return nil, crex.Wrap(ErrInvalidIdentifier, ErrUnexpectedToken)
+	if tok, ok := p.peek(); ok {
+		return nil, crex.Newf(ErrInvalidIdentifier, "identifier %q has unexpected text %q after its location", strings.Join(p.tokens, " "), tok)
 	}
 
 	return id, nil
@@ -84,7 +84,7 @@ func (p *identifierParser) parseType(id *Identifier, contextType string) error {
 
 	// Token is a type; must match context.
 	if tok != contextType {
-		return crex.Newf(ErrTypeMismatch, "type %q does not match context %q", tok, contextType)
+		return crex.Newf(ErrInvalidIdentifier, "resource type %q is given where %q is expected", tok, contextType)
 	}
 	p.pos++
 
@@ -101,7 +101,7 @@ func (p *identifierParser) parseType(id *Identifier, contextType string) error {
 func (p *identifierParser) parseLocation(id *Identifier) error {
 	tok, ok := p.next()
 	if !ok {
-		return crex.Wrap(ErrInvalidIdentifier, ErrEmptyIdentifier)
+		return crex.Newf(ErrInvalidIdentifier, "identifier %q has a resource type but no location", strings.Join(p.tokens, " "))
 	}
 
 	if isFileLocation(tok) {
@@ -119,7 +119,7 @@ func (p *identifierParser) parseLocation(id *Identifier) error {
 	switch {
 	case strings.Contains(tok, schemeSeparator):
 		if n < minRegistryParts {
-			return crex.Wrap(ErrInvalidIdentifier, crex.Newf(ErrInvalidPath, "location %q has a registry but no namespace and name", tok))
+			return crex.Newf(ErrInvalidIdentifier, "location %q has a registry but no namespace and name", tok)
 		}
 		registry, err := ParseRegistry(strings.Join(parts[:n-2], "/"))
 		if err != nil {
@@ -134,7 +134,7 @@ func (p *identifierParser) parseLocation(id *Identifier) error {
 	case n == 1:
 		id.name = parts[0]
 	default:
-		return crex.Wrap(ErrInvalidIdentifier, crex.Newf(ErrInvalidPath, "location %q has more than a namespace and name, and a registry must start with %s%s or %s%s", tok, httpx.SchemeHTTPS, schemeSeparator, httpx.SchemeHTTP, schemeSeparator))
+		return crex.Newf(ErrInvalidIdentifier, "location %q has more than a namespace and name, and a registry must start with %s%s or %s%s", tok, httpx.SchemeHTTPS, schemeSeparator, httpx.SchemeHTTP, schemeSeparator)
 	}
 
 	if n >= 2 {
@@ -145,6 +145,5 @@ func (p *identifierParser) parseLocation(id *Identifier) error {
 	if err := ValidateName(id.name); err != nil {
 		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
-
 	return nil
 }

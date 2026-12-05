@@ -1,5 +1,7 @@
 package manifest
 
+import "github.com/cruciblehq/utils-go/crex"
+
 // Represents the type of a Crucible resource.
 type ResourceType string
 
@@ -20,6 +22,12 @@ func ParseResourceType(s string) (ResourceType, error) {
 	case TypeMachine, TypeRuntime, TypeService, TypeInterface, TypeTemplate, TypeWidget, TypeBlueprint:
 		return ResourceType(s), nil
 	default:
-		return "", ErrInvalidResourceType
+		return "", unknownResourceTypeError(ErrInvalidResourceType, s)
 	}
+}
+
+// Returns the error for s, which is not a known resource type, classified by
+// sentinel, the sentinel of the caller's subject.
+func unknownResourceTypeError(sentinel error, s string) error {
+	return crex.Newf(sentinel, "resource type %q is not one of machine, runtime, service, interface, template, widget, or blueprint", s)
 }

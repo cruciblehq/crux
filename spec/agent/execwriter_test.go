@@ -90,7 +90,11 @@ func TestExecWriterOutputEmpty(t *testing.T) {
 
 func TestExecWriterMessageTooLarge(t *testing.T) {
 	var buf bytes.Buffer
-	msg := ExecResponse{Type: ExecOutput, Channel: ChannelStdout, Data: make([]byte, MaxExecMessageSize)}
+	msg := ExecResponse{
+		Type:    ExecOutput,
+		Channel: ChannelStdout,
+		Data:    make([]byte, MaxExecMessageSize),
+	}
 
 	if err := NewExecWriter(&buf).Send(msg); !errors.Is(err, ErrInvalidExecMessage) {
 		t.Fatalf("Send() = %v, want %v", err, ErrInvalidExecMessage)

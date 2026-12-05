@@ -18,7 +18,7 @@ func (p *referenceParser) parse(contextType string) (*Reference, error) {
 	// Find where the identifier ends and the version begins
 	idEnd := p.findIdentifierEnd()
 	if idEnd == 0 {
-		return nil, crex.Wrap(ErrInvalidReference, ErrEmptyReference)
+		return nil, crex.Newf(ErrInvalidReference, "reference %q names no resource", strings.Join(p.tokens, " "))
 	}
 
 	// Parse the identifier portion
@@ -28,7 +28,7 @@ func (p *referenceParser) parse(contextType string) (*Reference, error) {
 
 	id, err := idParser.parse(contextType)
 	if err != nil {
-		return nil, err
+		return nil, crex.Wrap(ErrInvalidReference, err)
 	}
 
 	ref := &Reference{
@@ -40,7 +40,7 @@ func (p *referenceParser) parse(contextType string) (*Reference, error) {
 
 	if ref.IsLocal() {
 		if tok, ok := p.peek(); ok && !isDigest(tok) {
-			return nil, crex.Wrap(ErrInvalidReference, crex.Newf(ErrVersionOnFile, "local file %q has version %q", ref.LocalPath(), tok))
+			return nil, crex.Newf(ErrInvalidReference, "local file %q takes no version but has version %q", ref.LocalPath(), tok)
 		}
 	} else if err := p.parseVersion(ref); err != nil {
 		return nil, err
@@ -50,8 +50,8 @@ func (p *referenceParser) parse(contextType string) (*Reference, error) {
 		return nil, err
 	}
 
-	if _, ok := p.peek(); ok {
-		return nil, crex.Wrap(ErrInvalidReference, ErrUnexpectedToken)
+	if tok, ok := p.peek(); ok {
+		return nil, crex.Newf(ErrInvalidReference, "reference %q has unexpected text %q after its digest", strings.Join(p.tokens, " "), tok)
 	}
 
 	return ref, nil
@@ -113,13 +113,13 @@ func (p *referenceParser) parseVersion(ref *Reference) error {
 	}
 
 	if len(versionTokens) == 0 {
-		return crex.Wrap(ErrInvalidReference, ErrMissingVersion)
+		return crex.Newf(ErrInvalidReference, "reference %q has no version", strings.Join(p.tokens, " "))
 	}
 
 	versionStr := strings.Join(versionTokens, " ")
 	constraint, err := ParseVersionConstraint(versionStr)
 	if err != nil {
-		return err
+		return crex.Wrap(ErrInvalidReference, err)
 	}
 
 	ref.version = constraint
@@ -140,7 +140,7 @@ func (p *referenceParser) parseDigest(ref *Reference) error {
 	p.next()
 	digest, err := ParseDigest(tok)
 	if err != nil {
-		return err
+		return crex.Wrap(ErrInvalidReference, err)
 	}
 
 	ref.digest = digest
