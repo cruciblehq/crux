@@ -230,7 +230,10 @@ func readImageConfig(ctx context.Context, cs content.Store, target ocispec.Descr
 // An existing record with that name is updated in place, so the call is safe
 // to repeat for the same manifest.
 func registerImage(ctx context.Context, conn *containerd.Client, mfstDesc ocispec.Descriptor) (images.Image, error) {
-	rec := images.Image{Name: mfstDesc.Digest.String(), Target: mfstDesc}
+	rec := images.Image{
+		Name:   mfstDesc.Digest.String(),
+		Target: mfstDesc,
+	}
 	created, err := conn.ImageService().Create(ctx, rec)
 	if err == nil {
 		return created, nil

@@ -12,7 +12,8 @@ import (
 // The client sends its protocol version and its newest revocation list. The
 // agent stores the list if it is newer and answers with its own version and
 // build identity, so the client can refuse an incompatible agent. A revocation
-// list the identity refuses is a bad request.
+// list the identity refuses is a bad request, and one that cannot be saved is
+// an internal error.
 func (s *Server) handshake(w http.ResponseWriter, r *http.Request) {
 	var req agent.HandshakeRequest
 	if err := httpx.DecodeRequest(r, agent.MediaTypeHandshakeRequest, agent.BodyFormat, &req); err != nil {
@@ -21,7 +22,7 @@ func (s *Server) handshake(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.Revocations) > 0 {
 		if err := s.identity.updateRevocations(req.Revocations); err != nil {
-			writeError(w, agent.ErrorCodeBadRequest, err.Error())
+			fail(w, err)
 			return
 		}
 	}

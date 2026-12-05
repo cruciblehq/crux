@@ -574,8 +574,8 @@ func (c *container) setImageConfig(cfg ocispec.ImageConfig) {
 // the image the container was created from. If only a config is set, writes
 // an image that changes only the config, with an empty layer history entry.
 // Otherwise commits the snapshot diff with the config. The new image is named
-// by the digest of its manifest. The container is not affected. Records a
-// history entry with createdBy and the current time.
+// by the digest of its manifest. The container is not affected. Adds a history
+// entry with createdBy and the current time.
 func (c *container) commit(ctx context.Context, createdBy string) (agent.ImageID, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

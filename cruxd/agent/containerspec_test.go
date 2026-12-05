@@ -11,8 +11,18 @@ import (
 )
 
 func TestApplyProcessOptions(t *testing.T) {
-	proc := &specs.Process{Env: []string{"A=base", "B=base"}, Cwd: "/"}
-	opts := &agent.ExecOptions{Env: map[string]string{"B": "set", "C": "set"}, Workdir: "/app", User: "1000:2000"}
+	proc := &specs.Process{
+		Env: []string{"A=base", "B=base"},
+		Cwd: "/",
+	}
+	opts := &agent.ExecOptions{
+		Env: map[string]string{
+			"B": "set",
+			"C": "set",
+		},
+		Workdir: "/app",
+		User:    "1000:2000",
+	}
 	if err := applyProcessOptions(proc, opts); err != nil {
 		t.Fatalf("applyProcessOptions() = %v", err)
 	}
@@ -29,7 +39,14 @@ func TestApplyProcessOptions(t *testing.T) {
 }
 
 func TestApplyProcessOptionsEmpty(t *testing.T) {
-	proc := &specs.Process{Env: []string{"A=base"}, Cwd: "/", User: specs.User{UID: 5, GID: 6}}
+	proc := &specs.Process{
+		Env: []string{"A=base"},
+		Cwd: "/",
+		User: specs.User{
+			UID: 5,
+			GID: 6,
+		},
+	}
 	if err := applyProcessOptions(proc, &agent.ExecOptions{}); err != nil {
 		t.Fatalf("applyProcessOptions() = %v", err)
 	}
@@ -52,7 +69,12 @@ func TestParseUserSpecRejectsLargeID(t *testing.T) {
 }
 
 func TestBuildExecProcess(t *testing.T) {
-	base := &specs.Spec{Process: &specs.Process{Terminal: true, Args: []string{"serve"}}}
+	base := &specs.Spec{
+		Process: &specs.Process{
+			Terminal: true,
+			Args:     []string{"serve"},
+		},
+	}
 	proc, err := buildExecProcess(base, "echo hi", &agent.ExecOptions{Shell: "/bin/bash"})
 	if err != nil {
 		t.Fatalf("buildExecProcess() = %v", err)

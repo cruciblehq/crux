@@ -13,7 +13,9 @@ func TestUnusedEntries(t *testing.T) {
 	c := testClient(t)
 	named := "sha256:" + "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
 	c.blueprints[testBlueprintID] = &blueprint{info: agent.BlueprintInfo{
-		Services: []manifest.Ref{{ID: "api", Ref: "acme/api 1.0.0 " + named}},
+		Services: []manifest.Ref{
+			{ID: "api", Ref: "acme/api 1.0.0 " + named},
+		},
 	}}
 	now := time.Now()
 	old := now.Add(-2 * cacheMinAge).Unix()

@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"path/filepath"
 	"sync"
 	"time"
@@ -103,14 +102,22 @@ func (c *Client) superviseWorker(ctx context.Context, b *blueprint, rp *replica,
 			}
 			ran = time.Since(w.started)
 			if err := c.discardWorker(cleanup, w); err != nil {
-				slog.Error("container of exited worker was not removed", "blueprint", b.id, "service", rp.desc.Service, "worker", w.desc.Name, "error", err)
+				logFailure("cannot remove the container of an exited worker", recoveryContainerd, err,
+					"blueprint", b.id,
+					"service", rp.desc.Service,
+					"worker", w.desc.Name,
+				)
 			}
 		}
 		if !retry.Sleep(ctx, w.delays.Next(ran)) {
 			return
 		}
 		if err := c.startWorker(ctx, b, rp, w); err != nil {
-			slog.Error("worker did not start again", "blueprint", b.id, "service", rp.desc.Service, "worker", w.desc.Name, "error", err)
+			logFailure("cannot start a worker again", recoveryWorker, err,
+				"blueprint", b.id,
+				"service", rp.desc.Service,
+				"worker", w.desc.Name,
+			)
 			continue
 		}
 		w.mu.Lock()

@@ -9,20 +9,29 @@ import (
 	"github.com/cruciblehq/spec/manifest"
 )
 
-var testBlueprintID = manifest.BlueprintID{Name: "acme/shop", Version: "1.2.3"}
+var testBlueprintID = manifest.BlueprintID{
+	Name:    "acme/shop",
+	Version: "1.2.3",
+}
 
 func testInfo() agent.BlueprintInfo {
 	return agent.BlueprintInfo{
-		Compute:      "c1",
-		Services:     []manifest.Ref{{ID: "api", Ref: "acme/api 1.0.0 sha256:abc"}},
-		Environments: map[string]manifest.Environment{"prod": {ID: "prod", Variables: map[string]string{"KEY": "value"}}},
+		Compute: "c1",
+		Services: []manifest.Ref{
+			{ID: "api", Ref: "acme/api 1.0.0 sha256:abc"},
+		},
+		Environments: map[string]manifest.Environment{
+			"prod": {ID: "prod", Variables: map[string]string{"KEY": "value"}},
+		},
 		Slices: map[string]manifest.Slice{"s1": {
 			Compute: "c1",
 			Replicas: []manifest.Replica{{
 				ID:          "api-7f3k",
 				Service:     "api",
 				Environment: "prod",
-				Workers:     []manifest.Worker{{Name: "main"}},
+				Workers: []manifest.Worker{
+					{Name: "main"},
+				},
 			}},
 		}},
 	}
@@ -84,7 +93,10 @@ func TestNewBlueprintKeepsImages(t *testing.T) {
 
 func TestNewBlueprintRejectsInvalidID(t *testing.T) {
 	c := testClient(t)
-	_, err := c.newBlueprint(manifest.BlueprintID{Name: "shop", Version: "1.0.0"}, testInfo(), nil)
+	_, err := c.newBlueprint(manifest.BlueprintID{
+		Name:    "shop",
+		Version: "1.0.0",
+	}, testInfo(), nil)
 	if !errors.Is(err, manifest.ErrInvalidBlueprintID) {
 		t.Errorf("newBlueprint() = %v, want %v", err, manifest.ErrInvalidBlueprintID)
 	}
@@ -220,14 +232,27 @@ func TestReadBlueprintNotFound(t *testing.T) {
 
 func TestListBlueprintsOrdered(t *testing.T) {
 	c := testClient(t)
-	c.blueprints[manifest.BlueprintID{Name: "acme/shop", Version: "1.10.0"}] = &blueprint{}
-	c.blueprints[manifest.BlueprintID{Name: "acme/blog", Version: "1.0.0"}] = &blueprint{}
-	c.blueprints[manifest.BlueprintID{Name: "acme/shop", Version: "1.2.0"}] = &blueprint{}
+	c.blueprints[manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "1.10.0",
+	}] = &blueprint{}
+	c.blueprints[manifest.BlueprintID{
+		Name:    "acme/blog",
+		Version: "1.0.0",
+	}] = &blueprint{}
+	c.blueprints[manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "1.2.0",
+	}] = &blueprint{}
 	got, err := c.ListBlueprints(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []manifest.BlueprintID{{Name: "acme/blog", Version: "1.0.0"}, {Name: "acme/shop", Version: "1.2.0"}, {Name: "acme/shop", Version: "1.10.0"}}
+	want := []manifest.BlueprintID{
+		{Name: "acme/blog", Version: "1.0.0"},
+		{Name: "acme/shop", Version: "1.2.0"},
+		{Name: "acme/shop", Version: "1.10.0"},
+	}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
 		t.Errorf("ListBlueprints() = %v, want %v", got, want)
 	}

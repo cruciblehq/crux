@@ -31,13 +31,17 @@ func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
 // Returns the terminal exec message for the outcome of a command.
 //
 // A command that was executed gives its exit code. A command that could not
-// be executed gives an error, with the code [classify] gives it.
+// be executed gives the error that [answer] gives it.
 func terminal(code int, err error) agent.ExecResponse {
 	if err == nil {
-		return agent.ExecResponse{Type: agent.ExecExit, Code: code}
+		return agent.ExecResponse{
+			Type: agent.ExecExit,
+			Code: code,
+		}
 	}
+	e := answer(err)
 	return agent.ExecResponse{
 		Type:  agent.ExecError,
-		Error: &agent.Error{Code: classify(err), Message: err.Error()},
+		Error: &e,
 	}
 }

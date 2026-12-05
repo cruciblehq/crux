@@ -54,8 +54,7 @@ func configureImage(ctx context.Context, conn *containerd.Client, img containerd
 //
 // Creates a temporary lease to protect the new blob from GC until the
 // manifest's GC labels are written. When cfgOverride is not nil it replaces
-// the image config. The history entry records createdBy. Returns the new
-// image.
+// the image config. The history entry holds createdBy. Returns the new image.
 func commitSnapshotDiff(ctx context.Context, conn *containerd.Client, img containerd.Image, snapshotID, snapshotterName string, cfgOverride *ocispec.ImageConfig, createdBy string) (agent.ImageID, error) {
 	leaseCtx, doneLease, err := conn.WithLease(ctx)
 	if err != nil {
@@ -162,7 +161,9 @@ func writeImageManifest(ctx context.Context, conn *containerd.Client, parentMfst
 	}
 
 	newMfst := ocispec.Manifest{
-		Versioned: imgspecs.Versioned{SchemaVersion: ociSchemaVersion},
+		Versioned: imgspecs.Versioned{
+			SchemaVersion: ociSchemaVersion,
+		},
 		MediaType: ocispec.MediaTypeImageManifest,
 		Config:    configDesc,
 		Layers:    layers,

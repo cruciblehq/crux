@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/utils-go/httpx"
 )
 
 // HTTP handler serving the agent protocol.
@@ -81,12 +82,20 @@ func (s *Server) TLSConfig() *tls.Config {
 	return s.identity.tlsConfig()
 }
 
-// Serves an HTTP request by routing it to the matching handler.
+// Serves an HTTP request: gives it an identifier, turns a panic of its handler
+// into a failure, and routes it ([Server.route]).
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	httpx.WithRequestID(httpx.Recover(http.HandlerFunc(s.route), func(w http.ResponseWriter, _ *http.Request, err error) {
+		fail(w, err)
+	})).ServeHTTP(w, r)
+}
+
+// Routes an HTTP request to the matching handler.
 //
 // Before enrollment, every route except enrollment and certification answers
 // with [agent.ErrorCodeAgentNotEnrolled]. After enrollment, those two answer
 // with [agent.ErrorCodeAgentEnrolled].
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	enrolled := s.identity.Enrolled()
 	switch {
 	case !enrolled && !enrollmentPath(r.URL.Path):

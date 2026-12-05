@@ -38,7 +38,12 @@ func newTestCA(t *testing.T) testCA {
 	root := sign(t, trust.AuthorityTemplate("root", trust.ValidFor(trust.RootLifetime), false), nil, rootPub, rootKey)
 	issuerPub, issuerKey, _ := ed25519.GenerateKey(rand.Reader)
 	issuer := sign(t, trust.AuthorityTemplate("issuer", trust.ValidFor(trust.IssuerLifetime), true), root, issuerPub, rootKey)
-	return testCA{root: root, rootKey: rootKey, issuer: issuer, issuerKey: issuerKey}
+	return testCA{
+		root:      root,
+		rootKey:   rootKey,
+		issuer:    issuer,
+		issuerKey: issuerKey,
+	}
 }
 
 func (ca testCA) revocations(t *testing.T, number int64) []byte {
@@ -54,7 +59,10 @@ func (ca testCA) clientCert(t *testing.T) tls.Certificate {
 	t.Helper()
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
 	leaf := sign(t, trust.LeafTemplate("client", trust.ValidFor(trust.ClientLifetime), x509.ExtKeyUsageClientAuth), ca.issuer, pub, ca.issuerKey)
-	return tls.Certificate{Certificate: [][]byte{leaf.Raw, ca.issuer.Raw}, PrivateKey: key}
+	return tls.Certificate{
+		Certificate: [][]byte{leaf.Raw, ca.issuer.Raw},
+		PrivateKey:  key,
+	}
 }
 
 func (ca testCA) signInstance(t *testing.T, csr *x509.CertificateRequest, id trust.InstanceID) []byte {
@@ -178,14 +186,14 @@ func enrollIdentity(t *testing.T, ca testCA, id *Identity, instance trust.Instan
 
 func TestLoadIdentityNoEnrollment(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := LoadIdentity(filepath.Join(dir, "state"), filepath.Join(dir, "missing.json")); !errors.Is(err, ErrNoEnrollment) {
-		t.Errorf("LoadIdentity() = %v, want %v", err, ErrNoEnrollment)
+	if _, err := LoadIdentity(filepath.Join(dir, "state"), filepath.Join(dir, "missing.json")); !errors.Is(err, ErrMissingEnrollment) {
+		t.Errorf("LoadIdentity() = %v, want %v", err, ErrMissingEnrollment)
 	}
 }
 
 func TestLoadIdentityNoEnrollmentPath(t *testing.T) {
-	if _, err := LoadIdentity(filepath.Join(t.TempDir(), "state"), ""); !errors.Is(err, ErrNoEnrollment) {
-		t.Errorf("LoadIdentity() = %v, want %v", err, ErrNoEnrollment)
+	if _, err := LoadIdentity(filepath.Join(t.TempDir(), "state"), ""); !errors.Is(err, ErrMissingEnrollment) {
+		t.Errorf("LoadIdentity() = %v, want %v", err, ErrMissingEnrollment)
 	}
 }
 

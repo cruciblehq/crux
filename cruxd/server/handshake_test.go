@@ -9,7 +9,10 @@ import (
 
 func TestHandshake(t *testing.T) {
 	id, _ := enrolledIdentity(t)
-	s := New(&fakeAgent{}, id, Build{Version: "1.2.3", Commit: "abc123"})
+	s := New(&fakeAgent{}, id, Build{
+		Version: "1.2.3",
+		Commit:  "abc123",
+	})
 
 	w := serveMessage(t, s, http.MethodPost, agent.HandshakePath(), agent.MediaTypeHandshakeRequest, agent.HandshakeRequest{Version: agent.Version})
 	if w.Code != http.StatusOK {
@@ -37,7 +40,10 @@ func TestHandshakeRevocations(t *testing.T) {
 	id, ca := enrolledIdentity(t)
 	s := New(&fakeAgent{}, id, Build{})
 
-	w := serveMessage(t, s, http.MethodPost, agent.HandshakePath(), agent.MediaTypeHandshakeRequest, agent.HandshakeRequest{Version: agent.Version, Revocations: ca.revocations(t, 2)})
+	w := serveMessage(t, s, http.MethodPost, agent.HandshakePath(), agent.MediaTypeHandshakeRequest, agent.HandshakeRequest{
+		Version:     agent.Version,
+		Revocations: ca.revocations(t, 2),
+	})
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 	}
@@ -50,6 +56,9 @@ func TestHandshakeBadRevocations(t *testing.T) {
 	id, _ := enrolledIdentity(t)
 	s := New(&fakeAgent{}, id, Build{})
 
-	w := serveMessage(t, s, http.MethodPost, agent.HandshakePath(), agent.MediaTypeHandshakeRequest, agent.HandshakeRequest{Version: agent.Version, Revocations: []byte("crl")})
+	w := serveMessage(t, s, http.MethodPost, agent.HandshakePath(), agent.MediaTypeHandshakeRequest, agent.HandshakeRequest{
+		Version:     agent.Version,
+		Revocations: []byte("crl"),
+	})
 	checkError(t, w, agent.ErrorCodeBadRequest)
 }

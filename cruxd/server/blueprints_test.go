@@ -9,7 +9,10 @@ import (
 	"github.com/cruciblehq/utils-go/httpx"
 )
 
-var shop = manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+var shop = manifest.BlueprintID{
+	Name:    "acme/shop",
+	Version: "1.0.0",
+}
 
 func TestListBlueprints(t *testing.T) {
 	w := serve(newServer(t, &fakeAgent{}), http.MethodGet, agent.BlueprintListPath(), "", nil)
@@ -21,7 +24,10 @@ func TestListBlueprints(t *testing.T) {
 	if len(list.Blueprints) != 2 {
 		t.Fatalf("len(Blueprints) = %d, want 2", len(list.Blueprints))
 	}
-	if list.Blueprints[1] != (manifest.BlueprintID{Name: "acme/shop", Version: "2.0.0"}) {
+	if list.Blueprints[1] != (manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "2.0.0",
+	}) {
 		t.Errorf("Blueprints[1] = %v, want acme/shop 2.0.0", list.Blueprints[1])
 	}
 }
@@ -52,7 +58,10 @@ func TestCreateBlueprintExists(t *testing.T) {
 func TestCreateBlueprintInvalidID(t *testing.T) {
 	a := &fakeAgent{}
 
-	w := serveMessage(t, newServer(t, a), http.MethodPut, agent.BlueprintPath(manifest.BlueprintID{Name: "acme/shop", Version: "latest"}), agent.MediaTypeBlueprintInfo, agent.BlueprintInfo{Compute: "main"})
+	w := serveMessage(t, newServer(t, a), http.MethodPut, agent.BlueprintPath(manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "latest",
+	}), agent.MediaTypeBlueprintInfo, agent.BlueprintInfo{Compute: "main"})
 	checkError(t, w, agent.ErrorCodeBadRequest)
 	if a.blueprint != (manifest.BlueprintID{}) {
 		t.Errorf("blueprint = %v, want none", a.blueprint)

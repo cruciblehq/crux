@@ -184,14 +184,20 @@ func (f *fakeAgent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (a
 	if f.err != nil {
 		return agent.Blueprint{}, f.err
 	}
-	return agent.Blueprint{ID: id, Started: true}, nil
+	return agent.Blueprint{
+		ID:      id,
+		Started: true,
+	}, nil
 }
 
 func (f *fakeAgent) ListBlueprints(context.Context) ([]manifest.BlueprintID, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	return []manifest.BlueprintID{{Name: "acme/shop", Version: "1.0.0"}, {Name: "acme/shop", Version: "2.0.0"}}, nil
+	return []manifest.BlueprintID{
+		{Name: "acme/shop", Version: "1.0.0"},
+		{Name: "acme/shop", Version: "2.0.0"},
+	}, nil
 }
 
 func (f *fakeAgent) RemoveBlueprint(_ context.Context, id manifest.BlueprintID) error {
@@ -255,7 +261,7 @@ func decode(t *testing.T, w *httptest.ResponseRecorder, mt mediatype.MediaType, 
 	}
 }
 
-func checkError(t *testing.T, w *httptest.ResponseRecorder, code agent.ErrorCode) {
+func checkError(t *testing.T, w *httptest.ResponseRecorder, code agent.ErrorCode) agent.Error {
 	t.Helper()
 	if w.Code != code.HTTPStatus() {
 		t.Errorf("status = %d, want %d", w.Code, code.HTTPStatus())
@@ -264,6 +270,15 @@ func checkError(t *testing.T, w *httptest.ResponseRecorder, code agent.ErrorCode
 	decode(t, w, agent.MediaTypeError, &e)
 	if e.Code != code {
 		t.Errorf("code = %q, want %q", e.Code, code)
+	}
+	return e
+}
+
+func TestServeHTTPGivesRequestID(t *testing.T) {
+	w := serve(newServer(t, &fakeAgent{}), http.MethodPost, agent.EnrollPath(), "", nil)
+	e := checkError(t, w, agent.ErrorCodeAgentEnrolled)
+	if e.RequestID == "" || e.RequestID != w.Header().Get(httpx.HeaderRequestID) {
+		t.Errorf("RequestID = %q, want the identifier in header %s", e.RequestID, httpx.HeaderRequestID)
 	}
 }
 

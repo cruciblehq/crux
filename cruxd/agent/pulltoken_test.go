@@ -8,7 +8,10 @@ import (
 )
 
 func TestPullTokenSentToIssuer(t *testing.T) {
-	token := pullToken{issuer: reference.MustParseRegistry("https://hub.example.com"), token: "secret"}
+	token := pullToken{
+		issuer: reference.MustParseRegistry("https://hub.example.com"),
+		token:  "secret",
+	}
 	got, err := token.Credential(context.Background(), reference.MustParseRegistry("https://HUB.example.com:443"))
 	if err != nil {
 		t.Fatalf("Credential() = %v", err)
@@ -19,7 +22,10 @@ func TestPullTokenSentToIssuer(t *testing.T) {
 }
 
 func TestPullTokenNotSentElsewhere(t *testing.T) {
-	token := pullToken{issuer: reference.MustParseRegistry("https://hub.example.com"), token: "secret"}
+	token := pullToken{
+		issuer: reference.MustParseRegistry("https://hub.example.com"),
+		token:  "secret",
+	}
 	got, err := token.Credential(context.Background(), reference.MustParseRegistry("https://evil.example.com"))
 	if err != nil {
 		t.Fatalf("Credential() = %v", err)

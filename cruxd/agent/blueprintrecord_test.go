@@ -11,9 +11,11 @@ import (
 
 func testRecord(started bool) blueprintRecord {
 	return blueprintRecord{
-		ID:      testBlueprintID,
-		Info:    testInfo(),
-		Images:  map[string]agent.ImageID{"api": "sha256:def"},
+		ID:   testBlueprintID,
+		Info: testInfo(),
+		Images: map[string]agent.ImageID{
+			"api": "sha256:def",
+		},
 		Started: started,
 	}
 }
@@ -71,7 +73,10 @@ func TestBlueprintRecordMode(t *testing.T) {
 }
 
 func TestBlueprintRecordPath(t *testing.T) {
-	got := blueprintRecordPath("/state", manifest.BlueprintID{Name: "acme/shop", Version: "1.2.3"})
+	got := blueprintRecordPath("/state", manifest.BlueprintID{
+		Name:    "acme/shop",
+		Version: "1.2.3",
+	})
 	if got != "/state/acme.shop.1.2.3.json" {
 		t.Errorf("blueprintRecordPath() = %q, want %q", got, "/state/acme.shop.1.2.3.json")
 	}

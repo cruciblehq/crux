@@ -19,7 +19,7 @@ const (
 	whiteoutOpaque = ".wh..wh..opq" // Name of the opaque whiteout entry that deletes all siblings in a directory.
 )
 
-// Iterates layers in order and records the winning layer for each path under src.
+// Iterates layers in order and keeps the winning layer for each path under src.
 //
 // The last layer to write a path wins. Whiteout entries are applied as they
 // are found. No file data is read. Returns an error if any layer cannot be
@@ -35,7 +35,7 @@ func collectLayerEntries(ctx context.Context, cs content.Store, layers []ocispec
 	return entries, nil
 }
 
-// Scans a single layer's tar headers and records the winning layer for each
+// Scans a single layer's tar headers and keeps the winning layer for each
 // matching path under srcClean.
 //
 // Whiteout entries are applied. File data is always discarded without buffering.
@@ -62,7 +62,7 @@ func scanLayerRefs(ctx context.Context, cs content.Store, layer ocispec.Descript
 	return nil
 }
 
-// Records a single tar header in entries or applies a whiteout, then discards
+// Adds a single tar header to entries or applies a whiteout, then discards
 // the entry data.
 //
 // Entries matching srcClean are stored with their source layer. Whiteout entries

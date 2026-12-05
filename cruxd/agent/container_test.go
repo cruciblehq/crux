@@ -21,7 +21,10 @@ func addContainer(t *testing.T, c *Client, started bool) agent.ContainerID {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctr := &container{id: "c1", lease: lease}
+	ctr := &container{
+		id:    "c1",
+		lease: lease,
+	}
 	if started {
 		ctr.task = startedTask{}
 	}
@@ -122,7 +125,9 @@ func TestRemoveContainerNotFound(t *testing.T) {
 func TestUpdateContainerImageConfig(t *testing.T) {
 	c := testClient(t)
 	id := addContainer(t, c, false)
-	cfg := agent.ImageConfig{Cmd: []string{"serve"}}
+	cfg := agent.ImageConfig{
+		Cmd: []string{"serve"},
+	}
 	if err := c.UpdateContainerImageConfig(context.Background(), id, cfg); err != nil {
 		t.Fatalf("UpdateContainerImageConfig() = %v", err)
 	}

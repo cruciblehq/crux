@@ -19,6 +19,8 @@ const (
 	cacheMinAge        = 10 * time.Minute // Time since its last use before an entry may be removed.
 )
 
+const descTrimCache = "cannot trim the package cache"
+
 // Removes unused entries from the package cache, least recently used first,
 // while the disk holding it is above [cacheHighWatermark], until it is below
 // [cacheLowWatermark].
@@ -30,7 +32,7 @@ const (
 func (c *Client) trimCache() {
 	usage, err := file.DiskUsage(c.cacheDir)
 	if err != nil {
-		slog.Error("package cache was not trimmed", "error", err.Error())
+		logFailure(descTrimCache, recoveryCache, err)
 		return
 	}
 	if usage < cacheHighWatermark {
@@ -38,7 +40,7 @@ func (c *Client) trimCache() {
 	}
 	entries, err := c.cache.List()
 	if err != nil {
-		slog.Error("package cache was not trimmed", "error", err.Error())
+		logFailure(descTrimCache, recoveryCache, err)
 		return
 	}
 	for _, e := range c.unusedEntries(entries, time.Now()) {
@@ -46,12 +48,15 @@ func (c *Client) trimCache() {
 			return
 		}
 		if err := c.cache.Delete(e.Digest); err != nil {
-			slog.Error("package was not removed from the cache", "digest", e.Digest, "error", err.Error())
+			logFailure("cannot remove a package from the cache", recoveryCache, err, "digest", e.Digest)
 			continue
 		}
-		slog.Info("unused package removed from the cache", "digest", e.Digest, "reference", e.Reference)
+		slog.Info("unused package removed from the cache",
+			"digest", e.Digest,
+			"reference", e.Reference,
+		)
 		if usage, err = file.DiskUsage(c.cacheDir); err != nil {
-			slog.Error("package cache was not trimmed", "error", err.Error())
+			logFailure(descTrimCache, recoveryCache, err)
 			return
 		}
 	}

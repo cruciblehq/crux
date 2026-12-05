@@ -11,7 +11,12 @@ import (
 func TestCreateContainer(t *testing.T) {
 	a := &fakeAgent{}
 
-	w := serveMessage(t, newServer(t, a), http.MethodPost, agent.LeaseContainerListPath("l1"), agent.MediaTypeContainerInfo, agent.ContainerInfo{Image: "sha256:aaa", Options: agent.ExecOptions{Workdir: "/app"}})
+	w := serveMessage(t, newServer(t, a), http.MethodPost, agent.LeaseContainerListPath("l1"), agent.MediaTypeContainerInfo, agent.ContainerInfo{
+		Image: "sha256:aaa",
+		Options: agent.ExecOptions{
+			Workdir: "/app",
+		},
+	})
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusCreated)
 	}

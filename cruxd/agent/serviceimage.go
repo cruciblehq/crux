@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -96,7 +95,7 @@ func (c *Client) pullImage(ctx context.Context, ref *reference.Reference, token 
 		return nil, err
 	}
 	if err := c.cache.DeleteArchive(result.Digest); err != nil {
-		slog.Error("package archive was not removed from the cache", "digest", result.Digest, "error", err.Error())
+		logFailure("cannot remove a package archive from the cache", "cruxd removes the archive with its package when it trims the cache.", err, "digest", result.Digest)
 	}
 	return img, nil
 }

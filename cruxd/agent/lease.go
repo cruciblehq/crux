@@ -184,7 +184,7 @@ func (c *Client) expireLeases(done <-chan struct{}) {
 		case <-ticker.C:
 			for _, id := range c.idleLeases(time.Now()) {
 				if err := c.RemoveLease(context.Background(), id); err != nil {
-					slog.Error("idle lease was not removed", "lease", id, "error", err.Error())
+					logFailure("cannot remove an idle lease", "Restart cruxd, which removes the containers and images that leases left behind.", err, "lease", id)
 					continue
 				}
 				slog.Info("idle lease removed", "lease", id)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/cruciblehq/cruxd/cmd/cruxd/internal"
 	"github.com/cruciblehq/cruxd/server"
 	specagent "github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/spec/trust"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
 )
@@ -96,14 +98,17 @@ func main() {
 
 	opts, err := parseOptions(os.Args[1:])
 	if err != nil {
-		// Kong's parse errors hold its parser, which cannot be written as JSON.
-		logger.Error("invalid arguments", "error", err.Error())
+		crex.LogError(logger, crex.From(err).
+			Description("cannot read the arguments").
+			Recovery("Run 'cruxd --help' to see the valid arguments.").
+			Blame(crex.BlameUser).
+			Err())
 		os.Exit(2)
 	}
 
 	id, err := server.LoadIdentity(stateDir, opts.Enrollment)
 	if err != nil {
-		logger.Error("failed to load agent identity", "dir", stateDir, "error", err)
+		crex.LogError(logger, identityError(err))
 		os.Exit(1)
 	}
 	if !id.Enrolled() {
@@ -112,16 +117,25 @@ func main() {
 
 	client, err := agent.New(agent.DefaultSocket, agent.DefaultNamespace, filepath.Join(stateDir, blueprintDir), filepath.Join(stateDir, cacheDir), !opts.NoLocalResources)
 	if err != nil {
-		logger.Error("failed to start the agent", "socket", agent.DefaultSocket, "error", err)
+		crex.LogError(logger, crex.From(err).
+			Description("cannot start the agent").
+			Recovery("Check that containerd serves %s and that %s can be written, then restart cruxd.", agent.DefaultSocket, stateDir).
+			Err())
 		os.Exit(1)
 	}
 	defer client.Close()
 	if err := client.Prune(context.Background()); err != nil {
-		logger.Error("failed to remove containers left by an earlier run", "error", err)
+		crex.LogError(logger, crex.From(err).
+			Description("cannot remove containers left by an earlier run").
+			Recovery("Check that containerd is running, then restart cruxd.").
+			Err())
 		os.Exit(1)
 	}
 	if err := client.Restore(context.Background()); err != nil {
-		logger.Error("failed to restore blueprints", "error", err)
+		crex.LogError(logger, crex.From(err).
+			Description("cannot restore blueprints").
+			Recovery("Check that containerd is running and that the records in %s can be read, then restart cruxd.", filepath.Join(stateDir, blueprintDir)).
+			Err())
 		os.Exit(1)
 	}
 
@@ -165,10 +179,43 @@ func run(logger *slog.Logger, srv *http.Server) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	logger.Info("starting cruxd", "addr", srv.Addr, "version", internal.Build.String())
+	logger.Info("starting cruxd",
+		"addr", srv.Addr,
+		"version", internal.Build.String(),
+	)
 	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
-		logger.Error("server failed", "error", err)
+		crex.LogError(logger, crex.From(crex.Explain(err)).
+			Description("cannot serve the agent protocol").
+			Detail("address", srv.Addr).
+			Err())
 		os.Exit(1)
 	}
 	logger.Info("cruxd stopped")
+}
+
+const descIdentity = "cannot load the agent identity"
+
+// Wraps err, the failure to load the agent identity, with a description, a
+// recovery, and who is at fault.
+//
+// Missing enrollment data is the fault of whoever starts cruxd, who must pass
+// it. Enrollment data that is not valid, and a saved identity that cannot be
+// read, come from the provisioning of the instance, which is the environment
+// of cruxd.
+func identityError(err error) error {
+	b := crex.From(err).Description(descIdentity)
+	switch {
+	case errors.Is(err, server.ErrMissingEnrollment):
+		b.Recovery("Start cruxd with --enrollment set to the path of the enrollment data.").
+			Blame(crex.BlameUser)
+	case errors.Is(err, trust.ErrInvalidEnrollment):
+		b.Recovery("Provision the instance again with new enrollment data.").
+			Blame(crex.BlameSystem)
+	case errors.Is(err, server.ErrInvalidIdentity):
+		b.Recovery("Check the files in %s. If they are damaged, create the instance again.", stateDir).
+			Blame(crex.BlameSystem)
+	default:
+		b.Recovery("Check that %s can be read and written, then restart cruxd.", stateDir)
+	}
+	return b.Err()
 }

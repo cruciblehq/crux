@@ -18,12 +18,12 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 	proof, err := s.identity.proof(*r.TLS)
 	if err != nil {
-		writeError(w, agent.ErrorCodeInternalError, err.Error())
+		fail(w, err)
 		return
 	}
 	request, err := s.identity.request()
 	if err != nil {
-		writeError(w, agent.ErrorCodeInternalError, err.Error())
+		fail(w, err)
 		return
 	}
 	_ = httpx.Write(w, agent.MediaTypeEnrollResponse, agent.BodyFormat, http.StatusOK, agent.EnrollResponse{

@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"log/slog"
 	"maps"
 	"path"
 	"slices"
@@ -43,11 +42,11 @@ type replica struct {
 // Creates blueprint id on the instance from info, without starting it.
 //
 // The image of each service is put in the blueprint's store ([Client.serviceImage]),
-// and each must have an entrypoint or a command. The blueprint is recorded,
-// without its token, so [Client.Restore] creates it again after a restart. The
-// package cache is trimmed afterwards ([Client.trimCache]). Fails with an error
-// wrapping [agent.ErrBlueprintExists] when the instance has the blueprint, and
-// [agent.ErrInvalidBlueprintInfo] when info is not valid.
+// and each must have an entrypoint or a command. A record of the blueprint is
+// written, without its token, so [Client.Restore] creates it again after a
+// restart. The package cache is trimmed afterwards ([Client.trimCache]). Fails
+// with an error wrapping [agent.ErrBlueprintExists] when the instance has the
+// blueprint, and [agent.ErrInvalidBlueprintInfo] when info is not valid.
 func (c *Client) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, info agent.BlueprintInfo) error {
 	if err := c.checkOpen(); err != nil {
 		return err
@@ -59,7 +58,10 @@ func (c *Client) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, i
 	if err != nil {
 		return err
 	}
-	token := pullToken{issuer: issuer, token: info.Token}
+	token := pullToken{
+		issuer: issuer,
+		token:  info.Token,
+	}
 	info.Token = ""
 	info.TokenRegistry = ""
 
@@ -92,12 +94,11 @@ func (c *Client) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, i
 
 // Starts the workers of blueprint id.
 //
-// Each worker starts from its image with a fresh writable layer, in the
-// cgroup of its slice, and starts again when it exits. The blueprint is
-// recorded as started, so [Client.Restore] starts it again after a restart.
-// When a worker fails to start, the workers already started are stopped and
-// the error returned. Fails with an error wrapping [agent.ErrBlueprintStarted]
-// when the blueprint is started.
+// Each worker starts from its image with a fresh writable layer, in the cgroup
+// of its slice, and starts again when it exits. Its record says it is started,
+// so [Client.Restore] starts it again after a restart. When a worker fails to
+// start, the workers already started are stopped and the error returned. Fails
+// with an error wrapping [agent.ErrBlueprintStarted] when the blueprint is started.
 func (c *Client) StartBlueprint(ctx context.Context, id manifest.BlueprintID) error {
 	if err := c.checkOpen(); err != nil {
 		return err
@@ -137,7 +138,7 @@ func (c *Client) StartBlueprint(ctx context.Context, id manifest.BlueprintID) er
 
 // Stops the workers of blueprint id.
 //
-// Keeps its images and its record, which records the blueprint as not
+// Keeps its images and its record, which now says the blueprint is not
 // started. Fails with an error wrapping [agent.ErrBlueprintNotStarted] when
 // the blueprint is not started.
 func (c *Client) StopBlueprint(ctx context.Context, id manifest.BlueprintID) error {
@@ -218,14 +219,14 @@ func (c *Client) RemoveBlueprint(ctx context.Context, id manifest.BlueprintID) e
 }
 
 // Creates again every blueprint whose record is in the blueprint directory,
-// and starts those recorded as started.
+// and starts those whose record says they are started.
 //
 // Must run once when the agent starts, before any other blueprint operation.
 // Containers, leases, and writable snapshots left in the namespace of each
-// recorded blueprint are removed first, so every worker starts from its image
-// with a fresh writable layer. Blueprint namespaces with no record are removed.
-// An image missing from a blueprint's store is pulled again without a token. A
-// worker that fails to start is retried like one that exits.
+// blueprint with a record are removed first, so every worker starts from its
+// image with a fresh writable layer. Blueprint namespaces with no record are
+// removed. An image missing from a blueprint's store is pulled again without a
+// token. A worker that fails to start is retried like one that exits.
 func (c *Client) Restore(ctx context.Context) error {
 	if err := c.checkOpen(); err != nil {
 		return err
@@ -265,7 +266,10 @@ func (c *Client) Restore(ctx context.Context) error {
 func (c *Client) restoreBlueprint(ctx context.Context, b *blueprint, started bool) {
 	for _, s := range b.info.Services {
 		if err := c.serviceImage(ctx, b, s, pullToken{}); err != nil {
-			slog.Error("image of restored service is missing", "blueprint", b.id, "service", s.ID, "error", err)
+			logFailure("cannot restore the image of a service", "cruxd pulls the image again when the service needs it.", err,
+				"blueprint", b.id,
+				"service", s.ID,
+			)
 		}
 	}
 	c.mu.Lock()
@@ -279,7 +283,12 @@ func (c *Client) restoreBlueprint(ctx context.Context, b *blueprint, started boo
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := c.startWorker(ctx, b, rp, w); err != nil {
-				slog.Error("worker of restored blueprint did not start", "blueprint", b.id, "service", rp.desc.Service, "replica", rp.desc.ID, "worker", w.desc.Name, "error", err)
+				logFailure("cannot start a worker of a restored blueprint", recoveryWorker, err,
+					"blueprint", b.id,
+					"service", rp.desc.Service,
+					"replica", rp.desc.ID,
+					"worker", w.desc.Name,
+				)
 			}
 		}
 	}
@@ -305,7 +314,11 @@ func (c *Client) newBlueprint(id manifest.BlueprintID, info agent.BlueprintInfo,
 	maps.Copy(b.images, imgs)
 	for _, sliceID := range slices.Sorted(maps.Keys(info.Slices)) {
 		for _, desc := range info.Slices[sliceID].Replicas {
-			rp := &replica{desc: desc, slice: sliceID, cgroup: path.Join("/", ns, sliceID)}
+			rp := &replica{
+				desc:   desc,
+				slice:  sliceID,
+				cgroup: path.Join("/", ns, sliceID),
+			}
 			env := info.Environments[desc.Environment].Variables
 			for _, w := range desc.Workers {
 				delays, err := retry.NewBackoff(c.restarts, restartReset)
@@ -313,8 +326,12 @@ func (c *Client) newBlueprint(id manifest.BlueprintID, info agent.BlueprintInfo,
 					return nil, err
 				}
 				rp.workers = append(rp.workers, &worker{
-					desc:   w,
-					opts:   agent.ExecOptions{OCI: w.Spec.OCI, Env: env, HostNetwork: true},
+					desc: w,
+					opts: agent.ExecOptions{
+						OCI:         w.Spec.OCI,
+						Env:         env,
+						HostNetwork: true,
+					},
 					delays: delays,
 				})
 			}
@@ -345,7 +362,7 @@ func (c *Client) isStarted(b *blueprint) bool {
 	return b.started
 }
 
-// Records whether b is started.
+// Sets whether b is started.
 func (c *Client) setStarted(b *blueprint, started bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

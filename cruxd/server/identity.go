@@ -66,7 +66,7 @@ type Identity struct {
 // An enrolled agent loads its saved identity and deletes any enrollment data
 // left behind. Otherwise the enrollment data is read and checked, and a new
 // key is generated. An empty enrollment means there is no enrollment data.
-// Returns [ErrNoEnrollment] when the agent is not enrolled and has no
+// Returns [ErrMissingEnrollment] when the agent is not enrolled and has no
 // enrollment data.
 func LoadIdentity(dir, enrollment string) (*Identity, error) {
 	if _, err := os.Stat(filepath.Join(dir, certFile)); err == nil {
@@ -80,7 +80,7 @@ func LoadIdentity(dir, enrollment string) (*Identity, error) {
 		return id, nil
 	}
 	if enrollment == "" {
-		return nil, crex.Newf(ErrNoEnrollment, "no enrollment path is set")
+		return nil, crex.Newf(ErrMissingEnrollment, "no enrollment path is set")
 	}
 	return prepare(dir, enrollment)
 }
@@ -124,8 +124,12 @@ func load(dir string) (*Identity, error) {
 		instance: id,
 		key:      key,
 		root:     root,
-		cert:     &tls.Certificate{Certificate: [][]byte{cert.Raw}, PrivateKey: key, Leaf: cert},
-		crl:      crl,
+		cert: &tls.Certificate{
+			Certificate: [][]byte{cert.Raw},
+			PrivateKey:  key,
+			Leaf:        cert,
+		},
+		crl: crl,
 	}, nil
 }
 
@@ -150,7 +154,7 @@ func loadInstanceID(dir string) (trust.InstanceID, error) {
 	}
 	id := trust.InstanceID(data)
 	if err := id.Validate(); err != nil {
-		return "", err
+		return "", crex.Wrap(ErrInvalidIdentity, err)
 	}
 	return id, nil
 }
@@ -174,7 +178,11 @@ func loadRevocations(dir string, root *x509.Certificate) (*x509.RevocationList, 
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidIdentity, err)
 	}
-	return trust.ParseRevocations(der, root)
+	crl, err := trust.ParseRevocations(der, root)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidIdentity, err)
+	}
+	return crl, nil
 }
 
 // Reads the enrollment data, generates a new key, and signs a certificate
@@ -182,7 +190,7 @@ func loadRevocations(dir string, root *x509.Certificate) (*x509.RevocationList, 
 func prepare(dir, enrollment string) (*Identity, error) {
 	data, err := os.ReadFile(enrollment)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, crex.Newf(ErrNoEnrollment, "%q does not exist", enrollment)
+		return nil, crex.Newf(ErrMissingEnrollment, "%q does not exist", enrollment)
 	}
 	if err != nil {
 		return nil, err
@@ -212,9 +220,13 @@ func prepare(dir, enrollment string) (*Identity, error) {
 		instance:   e.Instance,
 		key:        key,
 		root:       root,
-		cert:       &tls.Certificate{Certificate: [][]byte{cert.Raw}, PrivateKey: key, Leaf: cert},
-		crl:        crl,
-		token:      e.Token,
+		cert: &tls.Certificate{
+			Certificate: [][]byte{cert.Raw},
+			PrivateKey:  key,
+			Leaf:        cert,
+		},
+		crl:   crl,
+		token: e.Token,
 	}, nil
 }
 
@@ -267,7 +279,9 @@ func (i *Identity) proof(state tls.ConnectionState) (trust.Proof, error) {
 // Returns a DER certificate request for the agent key and the instance name.
 func (i *Identity) request() ([]byte, error) {
 	return x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
-		Subject:  pkix.Name{CommonName: i.instance.Name()},
+		Subject: pkix.Name{
+			CommonName: i.instance.Name(),
+		},
 		DNSNames: []string{i.instance.Name()},
 	}, i.key)
 }
@@ -314,7 +328,11 @@ func (i *Identity) install(der []byte) error {
 	if err := removeEnrollment(i.enrollment); err != nil {
 		return err
 	}
-	i.cert = &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: i.key, Leaf: cert}
+	i.cert = &tls.Certificate{
+		Certificate: [][]byte{der},
+		PrivateKey:  i.key,
+		Leaf:        cert,
+	}
 	i.token = nil
 	return nil
 }

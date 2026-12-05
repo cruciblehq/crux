@@ -1,17 +1,25 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/utils-go/httpx"
 )
 
 // Answers 204 when the agent can serve requests.
 //
-// Answers with [agent.ErrorCodeUnavailable] and the failure otherwise.
+// Answers with [agent.ErrorCodeUnavailable] otherwise, and logs the failure
+// for whoever runs the agent.
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	if err := s.agent.Health(r.Context()); err != nil {
-		writeError(w, agent.ErrorCodeUnavailable, err.Error())
+		failure := crex.From(err).
+			Description("health check failed").
+			Err()
+		crex.LogError(slog.Default(), failure, httpx.RequestIDKey, w.Header().Get(httpx.HeaderRequestID))
+		writeError(w, agent.ErrorCodeUnavailable, errMsgUnavailable)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
