@@ -8,10 +8,10 @@ github.com/alecthomas/repr v0.5.2 h1:SU73FTI9D1P5UNtvseffFSGmdNci/O6RsqzeXJtP0Qs
 github.com/alecthomas/repr v0.5.2/go.mod h1:Fr0507jx4eOXV7AlPV6AVZLYrLIuIeSOWtW57eE/O/4=
 github.com/containerd/stargz-snapshotter/estargz v0.16.3 h1:7evrXtoh1mSbGj/pfRccTampEyKpjpOnS3CyiV1Ebr8=
 github.com/containerd/stargz-snapshotter/estargz v0.16.3/go.mod h1:uyr4BfYfOj3G9WBVE8cOlQmXAbPN9VEQpBBeJIuOipU=
-github.com/cruciblehq/spec v0.0.0-20261206144457-e527f4a60e0d h1:NigisOD4OWGRtyLumMM5jtjh6ZgFWzSShfApCE6jhlU=
-github.com/cruciblehq/spec v0.0.0-20261206144457-e527f4a60e0d/go.mod h1:usIBsFm/XaQ9f7RYu7G9Va9T4FWlnnTWAqiNeNjxrTc=
-github.com/cruciblehq/utils-go v0.0.0-20261206144431-7712d1df1ed3 h1:YANYeJvkytP4YLEgXQ2dJCqrXL5wNkHwzbvzHU/e0c4=
-github.com/cruciblehq/utils-go v0.0.0-20261206144431-7712d1df1ed3/go.mod h1:TRcHk6g5/W/mcnqTUO8UWzvE6ZqHku8aluUZItefKgo=
+github.com/cruciblehq/spec v0.0.0-20261206222442-ee81359891c9 h1:rKd36ZO5EJ/rLZCRH88oq79MJBklsSoRmYI3g7ODlsM=
+github.com/cruciblehq/spec v0.0.0-20261206222442-ee81359891c9/go.mod h1:EsbClk06u25dXYMA69dtnQBjlapp+JtKnX/g4cC04R8=
+github.com/cruciblehq/utils-go v0.0.0-20261206222410-7129cc59e2b3 h1:rO7h21lVLiT0lVCL9G91W5PYNbAnGUE2f4rjZOYVO0A=
+github.com/cruciblehq/utils-go v0.0.0-20261206222410-7129cc59e2b3/go.mod h1:20nYc0lBiikoqgI6PSoQoYoZJbK7lrsSUMoAhJnQrNs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=
