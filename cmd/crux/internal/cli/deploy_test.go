@@ -3,6 +3,10 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -15,8 +19,40 @@ import (
 // Methods it does not override panic through the nil embedded interface.
 type fakeAgent struct {
 	agent.Agent
-	started map[manifest.BlueprintID]bool
-	calls   []string
+	started   map[manifest.BlueprintID]bool
+	calls     []string
+	createErr error
+}
+
+func newFakeAgent(started map[manifest.BlueprintID]bool) *fakeAgent {
+	if started == nil {
+		started = map[manifest.BlueprintID]bool{}
+	}
+	return &fakeAgent{started: started}
+}
+
+func (f *fakeAgent) CreateBlueprint(_ context.Context, id manifest.BlueprintID, _ agent.BlueprintInfo) error {
+	if f.createErr != nil {
+		return f.createErr
+	}
+	f.calls = append(f.calls, "create "+id.String())
+	f.started[id] = false
+	return nil
+}
+
+func (f *fakeAgent) StartBlueprint(_ context.Context, id manifest.BlueprintID) error {
+	f.calls = append(f.calls, "start "+id.String())
+	f.started[id] = true
+	return nil
+}
+
+func (f *fakeAgent) ImportPackage(_ context.Context, r io.Reader) (string, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return "", err
+	}
+	f.calls = append(f.calls, "import "+string(data))
+	return "sha256:0", nil
 }
 
 func (f *fakeAgent) ListBlueprints(context.Context) ([]manifest.BlueprintID, error) {
@@ -86,6 +122,65 @@ func TestRemoveBlueprints_NoneDeployed(t *testing.T) {
 	}
 	if removed != 0 {
 		t.Errorf("removed = %d, want 0", removed)
+	}
+}
+
+func TestDeployTo(t *testing.T) {
+	a := newFakeAgent(nil)
+	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	if err := deployTo(context.Background(), a, id, agent.BlueprintInfo{}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"create acme.shop.1.0.0", "start acme.shop.1.0.0"}
+	if !slices.Equal(a.calls, want) {
+		t.Errorf("calls = %v, want %v", a.calls, want)
+	}
+}
+
+func TestDeployTo_ReplacesRunningVersion(t *testing.T) {
+	old := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	a := newFakeAgent(map[manifest.BlueprintID]bool{old: true})
+	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.1.0"}
+	if err := deployTo(context.Background(), a, id, agent.BlueprintInfo{}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"stop acme.shop.1.0.0", "remove acme.shop.1.0.0", "create acme.shop.1.1.0", "start acme.shop.1.1.0"}
+	if !slices.Equal(a.calls, want) {
+		t.Errorf("calls = %v, want %v", a.calls, want)
+	}
+}
+
+func TestDeployTo_ImportsLocalPackages(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "web.tar.zst")
+	if err := os.WriteFile(path, []byte("web"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info := agent.BlueprintInfo{
+		Services: []manifest.Ref{
+			{ID: "api", Ref: "acme/api 1.0.0"},
+			{ID: "web", Ref: fmt.Sprintf("file://%s", path)},
+		},
+	}
+	a := newFakeAgent(nil)
+	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	if err := deployTo(context.Background(), a, id, info); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"import web", "create acme.shop.1.0.0", "start acme.shop.1.0.0"}
+	if !slices.Equal(a.calls, want) {
+		t.Errorf("calls = %v, want %v", a.calls, want)
+	}
+}
+
+func TestDeployTo_CreateFails(t *testing.T) {
+	a := newFakeAgent(nil)
+	a.createErr = agent.ErrBlueprintExists
+	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	if err := deployTo(context.Background(), a, id, agent.BlueprintInfo{}); !errors.Is(err, agent.ErrBlueprintExists) {
+		t.Errorf("deployTo() = %v, want %v", err, agent.ErrBlueprintExists)
+	}
+	if len(a.calls) != 0 {
+		t.Errorf("calls = %v, want none, so nothing is started", a.calls)
 	}
 }
 

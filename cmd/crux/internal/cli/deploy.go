@@ -83,6 +83,19 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 		"blueprint", id,
 		"provider", c.Provider,
 	)
+	if err := deployTo(ctx, a, id, info); err != nil {
+		return err
+	}
+	slog.Info("deployed", "blueprint", id)
+	return nil
+}
+
+// Deploys the blueprint id with info on the instance of a.
+//
+// Every version of the blueprint already on the instance is stopped and
+// removed first, then the packages of local resources are imported, and
+// the blueprint is created and started.
+func deployTo(ctx context.Context, a agent.Agent, id manifest.BlueprintID, info agent.BlueprintInfo) error {
 	if _, err := removeBlueprints(ctx, a, id.Name); err != nil {
 		return err
 	}
@@ -92,11 +105,7 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 	if err := a.CreateBlueprint(ctx, id, info); err != nil {
 		return err
 	}
-	if err := a.StartBlueprint(ctx, id); err != nil {
-		return err
-	}
-	slog.Info("deployed", "blueprint", id)
-	return nil
+	return a.StartBlueprint(ctx, id)
 }
 
 // Returns the plan to deploy for the project whose manifest is man.
