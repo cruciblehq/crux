@@ -66,31 +66,18 @@ func fetchMachineImage(ctx context.Context, reg reference.Registry) error {
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
-
 	src, err := registry.NewSource(reg, machineNamespace, dirs.Registry(), nil)
 	if err != nil {
 		return crex.From(err).
 			Description(description).
 			Err()
 	}
-
-	id, err := reference.NewIdentifier(machineType, reg, machineNamespace, machineName)
+	ref, err := machineReference(reg)
 	if err != nil {
 		return crex.From(err).
 			Description(description).
-			Reason("the identifier of the machine image is not valid").
-			Blame(crex.BlameDeveloper).
 			Err()
 	}
-	ref, err := reference.New(id, machineVersion, nil)
-	if err != nil {
-		return crex.From(err).
-			Description(description).
-			Reason("the reference of the machine image is not valid").
-			Blame(crex.BlameDeveloper).
-			Err()
-	}
-
 	if _, err := src.Pull(ctx, ref); err != nil {
 		return crex.From(err).
 			Description(description).
@@ -111,11 +98,7 @@ func cachedMachineImagePath() (string, error) {
 	}
 	defer c.Close()
 
-	id, err := reference.NewIdentifier(machineType, reference.Registry{}, machineNamespace, machineName)
-	if err != nil {
-		return "", err
-	}
-	ref, err := reference.New(id, machineVersion, nil)
+	ref, err := machineReference(reference.Registry{})
 	if err != nil {
 		return "", err
 	}
@@ -136,6 +119,29 @@ func cachedMachineImagePath() (string, error) {
 		return "", crex.Newf(ErrMachineImageNotFound, "expected at %s", path)
 	}
 	return path, nil
+}
+
+// Returns the reference of the pinned machine image in reg, or in any
+// registry when reg is zero.
+//
+// The parts of the reference are constants, so a reference that cannot be
+// built is a defect.
+func machineReference(reg reference.Registry) (*reference.Reference, error) {
+	id, err := reference.NewIdentifier(machineType, reg, machineNamespace, machineName)
+	if err != nil {
+		return nil, crex.From(err).
+			Reason("the identifier of the machine image is not valid").
+			Blame(crex.BlameDeveloper).
+			Err()
+	}
+	ref, err := reference.New(id, machineVersion, nil)
+	if err != nil {
+		return nil, crex.From(err).
+			Reason("the reference of the machine image is not valid").
+			Blame(crex.BlameDeveloper).
+			Err()
+	}
+	return ref, nil
 }
 
 // Returns the machine architecture of this platform.

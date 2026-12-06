@@ -65,8 +65,14 @@ func (c *client) ExecContainer(ctx context.Context, id agent.ContainerID, stdout
 	if err := checkResponse(resp, s, http.StatusOK, agent.MediaTypeExecResponse.String()); err != nil {
 		return 0, err
 	}
+	return readExecStream(agent.NewExecReader(resp.Body), stdout, stderr, s)
+}
 
-	stream := agent.NewExecReader(resp.Body)
+// Writes the output messages of stream to stdout or stderr until the message
+// that ends it, and returns the exit code that message gives.
+//
+// s names the container the command runs in.
+func readExecStream(stream *agent.ExecReader, stdout, stderr io.Writer, s subject) (int, error) {
 	for {
 		msg, err := stream.Next()
 		if errors.Is(err, io.EOF) {
@@ -75,21 +81,30 @@ func (c *client) ExecContainer(ctx context.Context, id agent.ContainerID, stdout
 		if err != nil {
 			return 0, crex.Wrap(ErrCruxd, err)
 		}
-		switch msg.Type {
-		case agent.ExecOutput:
-			if err := writeOutput(stdout, stderr, msg); err != nil {
-				return 0, err
-			}
-		case agent.ExecExit:
-			return msg.Code, nil
-		case agent.ExecError:
-			if msg.Error == nil {
-				return 0, crex.Newf(ErrCruxd, "exec error message without an error")
-			}
-			return 0, operationError(msg.Error, s)
-		default:
-			return 0, crex.Newf(ErrCruxd, "unknown exec message type %q", msg.Type)
+		if msg.Type != agent.ExecOutput {
+			return execResult(msg, s)
 		}
+		if err := writeOutput(stdout, stderr, msg); err != nil {
+			return 0, err
+		}
+	}
+}
+
+// Returns the exit code of msg, the message that ends an exec stream, or the
+// failure it carries.
+//
+// s names the container the command runs in.
+func execResult(msg agent.ExecResponse, s subject) (int, error) {
+	switch msg.Type {
+	case agent.ExecExit:
+		return msg.Code, nil
+	case agent.ExecError:
+		if msg.Error == nil {
+			return 0, crex.Newf(ErrCruxd, "exec error message without an error")
+		}
+		return 0, operationError(msg.Error, s)
+	default:
+		return 0, crex.Newf(ErrCruxd, "unknown exec message type %q", msg.Type)
 	}
 }
 

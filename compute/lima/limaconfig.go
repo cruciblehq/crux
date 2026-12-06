@@ -37,6 +37,11 @@ const (
 	limaConfigFile = "lima.yaml"
 )
 
+const (
+	descConfigureLima     = "cannot configure local environment"
+	reasonWriteLimaConfig = "the configuration file %s could not be written"
+)
+
 // Path to the Lima YAML configuration file for the shared crux VM.
 func limaConfigPath() string {
 	return filepath.Join(dirs.LimaHome(), limaConfigFile)
@@ -104,57 +109,61 @@ func buildLimaConfig(imagePath string, enrollment []byte) limaConfig {
 // [limaConfigTemplate]. The file is written to disk so it can be read by
 // limactl when creating the VM. The file and the Lima home holding it are
 // readable only by the user, because Lima keeps copies of the configuration,
-// with the enrollment token, in that home. If the file already exists it will
-// be overwritten. Returns the path to the file that was generated.
+// with the enrollment token, in that home. An existing file is replaced.
+// Returns the path to the file that was generated.
 func generateLimaConfig(imagePath string, enrollment []byte) (string, error) {
-	const description = "cannot configure local environment"
-	const reasonWriteFile = "the configuration file %s could not be written"
-
-	data := buildLimaConfig(imagePath, enrollment)
-
 	configPath := limaConfigPath()
-	home := filepath.Dir(configPath)
+	if err := prepareLimaHome(filepath.Dir(configPath)); err != nil {
+		return "", err
+	}
+	if err := writeLimaConfig(configPath, buildLimaConfig(imagePath, enrollment)); err != nil {
+		return "", err
+	}
+	return configPath, nil
+}
+
+// Creates home, the Lima home, when it is missing, and makes it reachable only
+// by the user.
+func prepareLimaHome(home string) error {
 	if err := os.MkdirAll(home, file.OwnerDirMode); err != nil {
-		return "", crex.From(crex.Explain(err)).
-			Description(description).
+		return crex.From(crex.Explain(err)).
+			Description(descConfigureLima).
 			Reason("the configuration directory %s could not be created", home).
 			Err()
 	}
 	if err := os.Chmod(home, file.OwnerDirMode); err != nil {
-		return "", crex.From(crex.Explain(err)).
-			Description(description).
+		return crex.From(crex.Explain(err)).
+			Description(descConfigureLima).
 			Reason("access to the configuration directory %s could not be restricted", home).
 			Err()
 	}
+	return nil
+}
 
-	f, err := os.OpenFile(configPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, file.OwnerFileMode)
+// Renders data with [limaConfigTemplate] into the file at path, readable only
+// by the user.
+//
+// The file is replaced atomically, so it never holds a partial configuration.
+func writeLimaConfig(path string, data limaConfig) error {
+	f, err := file.CreateAtomic(filepath.Dir(path), file.OwnerFileMode)
 	if err != nil {
-		return "", crex.From(crex.Explain(err)).
-			Description(description).
-			Reason(reasonWriteFile, configPath).
+		return crex.From(crex.Explain(err)).
+			Description(descConfigureLima).
+			Reason(reasonWriteLimaConfig, path).
 			Err()
 	}
-	if err := f.Chmod(file.OwnerFileMode); err != nil {
-		f.Close()
-		return "", crex.From(crex.Explain(err)).
-			Description(description).
-			Reason("access to the configuration file %s could not be restricted", configPath).
-			Err()
-	}
-
+	defer f.Abort()
 	if err := limaConfigTemplate.Execute(f, data); err != nil {
-		f.Close()
-		return "", crex.From(crex.Explain(err)).
-			Description(description).
-			Reason(reasonWriteFile, configPath).
+		return crex.From(crex.Explain(err)).
+			Description(descConfigureLima).
+			Reason(reasonWriteLimaConfig, path).
 			Err()
 	}
-	if err := f.Close(); err != nil {
-		return "", crex.From(crex.Explain(err)).
-			Description(description).
-			Reason(reasonWriteFile, configPath).
+	if err := f.Commit(path); err != nil {
+		return crex.From(crex.Explain(err)).
+			Description(descConfigureLima).
+			Reason(reasonWriteLimaConfig, path).
 			Err()
 	}
-
-	return configPath, nil
+	return nil
 }

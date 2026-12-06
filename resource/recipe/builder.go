@@ -60,25 +60,34 @@ func (b *Builder) Build(ctx context.Context, recipe *manifest.Recipe, entrypoint
 		}
 	}()
 
+	ctr, err := b.runStages(ctx, lease, recipe)
+	if err != nil {
+		return err
+	}
+	if err := b.setEntrypoint(ctx, ctr, entrypoint); err != nil {
+		return err
+	}
+	return b.exportImage(ctx, ctr, w)
+}
+
+// Runs the stages of recipe in order in the lease, and returns the container
+// of the last stage.
+//
+// The container of each earlier stage is removed when the next stage starts.
+func (b *Builder) runStages(ctx context.Context, lease agent.LeaseID, recipe *manifest.Recipe) (agent.ContainerID, error) {
 	stageImages := make(map[string]agent.ImageID)
 	var current agent.ContainerID
 	for i := range recipe.Stages {
 		if current != "" {
 			b.agent.RemoveContainer(ctx, current)
-			current = ""
 		}
 		id, err := b.runStage(ctx, lease, i+1, &recipe.Stages[i], stageImages)
 		if err != nil {
-			return err
+			return "", err
 		}
 		current = id
 	}
-
-	if err := b.setEntrypoint(ctx, current, entrypoint); err != nil {
-		return err
-	}
-
-	return b.exportImage(ctx, current, w)
+	return current, nil
 }
 
 // Sets the image entrypoint on the container before it is committed.

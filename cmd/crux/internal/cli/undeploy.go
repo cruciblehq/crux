@@ -46,14 +46,9 @@ func (c *UndeployCmd) undeploy(ctx context.Context) error {
 	if err := checkProvider(c.Provider); err != nil {
 		return err
 	}
-
-	provider, err := compute.ProviderFor(compute.ProviderName(c.Provider))
+	a, err := connectAgent(ctx, c.Provider, compute.DefaultLocalInstanceID(), descUndeploy)
 	if err != nil {
 		return err
-	}
-	a, err := provider.ConnectInstance(ctx, compute.DefaultLocalInstanceID())
-	if err != nil {
-		return localError(err, descUndeploy, "Run 'crux local start' to start the local environment first.")
 	}
 	defer a.Close()
 

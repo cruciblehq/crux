@@ -169,6 +169,22 @@ func registryCredential(name string) (string, error) {
 	return string(credential), nil
 }
 
+// Stores credential as the credential of the registry called name, readable
+// only by the user.
+func storeRegistryCredential(name, credential string) error {
+	err := os.MkdirAll(dirs.Secrets(), file.OwnerDirMode)
+	if err == nil {
+		err = file.WriteFile(registryCredentialPath(name), []byte(credential), file.OwnerFileMode)
+	}
+	if err != nil {
+		return crex.From(crex.Explain(err)).
+			Description("cannot store credential").
+			Reason("the credential could not be written to %s", dirs.Secrets()).
+			Err()
+	}
+	return nil
+}
+
 // Returns a source for the registry called name.
 //
 // An empty name selects the default registry. Each request carries the

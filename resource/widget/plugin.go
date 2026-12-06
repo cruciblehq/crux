@@ -79,39 +79,57 @@ func resolveEntryPoint(args es.OnResolveArgs) (es.OnResolveResult, error) {
 // external modules are react, react-reconciler, @cruciblehq/ui, and
 // @cruciblehq/ui-web.
 func resolveImport(options es.BuildOptions, args es.OnResolveArgs) (es.OnResolveResult, error) {
-	for _, e := range options.External {
-		if args.Path == e || strings.HasPrefix(args.Path, fmt.Sprintf("%s/", e)) {
-			return es.OnResolveResult{
-				Path:        args.Path,
-				External:    true,
-				SideEffects: es.SideEffectsFalse,
-			}, nil
-		}
+	if isExternal(options.External, args.Path) {
+		return es.OnResolveResult{
+			Path:        args.Path,
+			External:    true,
+			SideEffects: es.SideEffectsFalse,
+		}, nil
 	}
-
-	var path string
-	if strings.HasPrefix(args.Path, "./") || strings.HasPrefix(args.Path, "../") {
-		path = filepath.Join(args.ResolveDir, args.Path)
-	} else {
-		projectRoot := options.AbsWorkingDir
-		if projectRoot == "" {
-			projectRoot, _ = os.Getwd()
-		}
-		path = filepath.Join(projectRoot, dependenciesDirName, args.Path)
-	}
-
-	if info, err := os.Lstat(path); err != nil {
-		jsPath := fmt.Sprintf("%s.js", path)
-		if _, err := os.Lstat(jsPath); err == nil {
-			path = jsPath
-		}
-	} else if info.IsDir() {
-		path = filepath.Join(path, directoryIndexFile)
-	}
-
 	return es.OnResolveResult{
-		Path:        path,
+		Path:        resolveFile(importPath(options, args)),
 		External:    false,
 		SideEffects: es.SideEffectsTrue,
 	}, nil
+}
+
+// Whether path names one of the modules in externals, or a path inside one.
+func isExternal(externals []string, path string) bool {
+	for _, e := range externals {
+		if path == e || strings.HasPrefix(path, fmt.Sprintf("%s/", e)) {
+			return true
+		}
+	}
+	return false
+}
+
+// Returns the path the import in args names: relative to the importing file
+// for a relative import, and in the dependencies directory of the project
+// otherwise.
+func importPath(options es.BuildOptions, args es.OnResolveArgs) string {
+	if strings.HasPrefix(args.Path, "./") || strings.HasPrefix(args.Path, "../") {
+		return filepath.Join(args.ResolveDir, args.Path)
+	}
+	projectRoot := options.AbsWorkingDir
+	if projectRoot == "" {
+		projectRoot, _ = os.Getwd()
+	}
+	return filepath.Join(projectRoot, dependenciesDirName, args.Path)
+}
+
+// Returns the file an import of path loads: path with ".js" added when path
+// does not exist, the index file of the directory at path, or path itself.
+func resolveFile(path string) string {
+	info, err := os.Lstat(path)
+	if err != nil {
+		jsPath := fmt.Sprintf("%s.js", path)
+		if _, err := os.Lstat(jsPath); err == nil {
+			return jsPath
+		}
+		return path
+	}
+	if info.IsDir() {
+		return filepath.Join(path, directoryIndexFile)
+	}
+	return path
 }

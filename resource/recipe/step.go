@@ -1,6 +1,7 @@
 package recipe
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -11,11 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cruciblehq/crux/compute"
 	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/utils-go/archive"
 	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/utils-go/process"
 )
 
 // Shell used to execute a Run step when neither the step nor the stage
@@ -77,42 +78,17 @@ func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.ContainerI
 // container's writable snapshot. The output is logged as [stepOutput]
 // describes.
 func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState) error {
-	shell := state.shell
-	if step.Shell != "" {
-		shell = step.Shell
-	}
-	if shell == "" {
-		shell = defaultShell
-	}
-
-	workdir := state.workdir
-	if step.Workdir != "" {
-		workdir = step.Workdir
-	}
-
-	user := state.user
-	if step.User != "" {
-		user = step.User
-	}
-
 	if err := b.agent.StartContainer(ctx, ctr); err != nil {
 		return err
 	}
 	defer b.agent.StopContainer(context.WithoutCancel(ctx), ctr)
 
-	env := maps.Clone(state.env)
-	maps.Copy(env, step.Env)
 	var out stepOutput
 	code, err := b.agent.ExecContainer(ctx, ctr,
 		out.writer(logStreamStdout),
 		out.writer(logStreamStderr),
 		step.Run,
-		agent.ExecOptions{
-			Shell:   shell,
-			Env:     env,
-			Workdir: workdir,
-			User:    user,
-		})
+		execOptions(step, state))
 	if err != nil {
 		return err
 	}
@@ -121,6 +97,20 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *mani
 		return crex.Newf(ErrStepFailed, "command exited with code %d", code)
 	}
 	return nil
+}
+
+// Returns the options the command of a Run step executes with: the shell,
+// environment, workdir, and user of state, overridden by those step sets.
+func execOptions(step *manifest.Step, state *stageState) agent.ExecOptions {
+	env := make(map[string]string, len(state.env)+len(step.Env))
+	maps.Copy(env, state.env)
+	maps.Copy(env, step.Env)
+	return agent.ExecOptions{
+		Shell:   cmp.Or(step.Shell, state.shell, defaultShell),
+		Env:     env,
+		Workdir: cmp.Or(step.Workdir, state.workdir),
+		User:    cmp.Or(step.User, state.user),
+	}
 }
 
 // Executes a Copy step by applying a tar archive to the container.
@@ -136,20 +126,12 @@ func (b *Builder) copyStep(ctx context.Context, ctr agent.ContainerID, step *man
 		return crex.Newf(ErrBuild, "malformed copy step %q, expected \"src dest\"", step.Copy)
 	}
 
-	workdir := state.workdir
-	if step.Workdir != "" {
-		workdir = step.Workdir
-	}
 	stageName, srcPath, crossStage := strings.Cut(src, ":")
 	if !crossStage {
 		srcPath = filepath.ToSlash(src)
 	}
 	if dest == "." || dest == "" {
-		dir := workdir
-		if dir == "" {
-			dir = "/"
-		}
-		dest = path.Join(dir, path.Base(srcPath))
+		dest = path.Join(cmp.Or(step.Workdir, state.workdir, "/"), path.Base(srcPath))
 	}
 
 	if crossStage {
@@ -177,17 +159,8 @@ func (b *Builder) unpackStep(ctx context.Context, ctr agent.ContainerID, step *m
 	if !ok {
 		return crex.Newf(ErrBuild, "malformed unpack step %q, expected \"src dest\"", step.Unpack)
 	}
-
-	workdir := state.workdir
-	if step.Workdir != "" {
-		workdir = step.Workdir
-	}
 	if dest == "." || dest == "" {
-		if workdir != "" {
-			dest = workdir
-		} else {
-			dest = "/"
-		}
+		dest = cmp.Or(step.Workdir, state.workdir, "/")
 	}
 
 	srcPath := filepath.Join(b.workdir, src)
@@ -233,17 +206,9 @@ func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.ContainerID, sta
 	if !ok {
 		return crex.Newf(ErrBuild, "unknown stage %q in cross-stage copy", stageName)
 	}
-
-	if !path.IsAbs(srcPath) {
-		cfg, err := b.agent.ReadImageConfig(ctx, stageRef)
-		if err != nil {
-			return crex.Wrapf(ErrBuild, err, "read config of stage %q", stageName)
-		}
-		workdir := cfg.WorkingDir
-		if workdir == "" {
-			workdir = "/"
-		}
-		srcPath = path.Join(workdir, srcPath)
+	srcPath, err := b.stagePath(ctx, stageName, stageRef, srcPath)
+	if err != nil {
+		return err
 	}
 
 	rc, err := b.agent.ExportImageFiles(ctx, stageRef, srcPath)
@@ -259,6 +224,22 @@ func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.ContainerID, sta
 	}()
 
 	return b.agent.ImportContainerFiles(ctx, ctr, pr)
+}
+
+// Returns srcPath as an absolute path in img, the image of the stage named
+// stageName.
+//
+// A relative srcPath is relative to the working directory of the image, or to
+// its root when the image sets none.
+func (b *Builder) stagePath(ctx context.Context, stageName string, img agent.ImageID, srcPath string) (string, error) {
+	if path.IsAbs(srcPath) {
+		return srcPath, nil
+	}
+	cfg, err := b.agent.ReadImageConfig(ctx, img)
+	if err != nil {
+		return "", crex.Wrapf(ErrBuild, err, "read config of stage %q", stageName)
+	}
+	return path.Join(cmp.Or(cfg.WorkingDir, "/"), srcPath), nil
 }
 
 // Applies a standalone modifier step.
@@ -278,6 +259,19 @@ func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.ContainerID, 
 	if err != nil {
 		return crex.Wrapf(ErrBuild, err, "read config")
 	}
+	applyConfigModifiers(&cfg, step)
+	if err := b.agent.UpdateContainerImageConfig(ctx, ctr, cfg); err != nil {
+		return crex.Wrapf(ErrBuild, err, "write config")
+	}
+	return nil
+}
+
+// Applies the modifier fields of step that the final image keeps (workdir,
+// user, and environment) to cfg.
+//
+// The variables of step are added sorted by name, so the same step always
+// gives the same config.
+func applyConfigModifiers(cfg *agent.ImageConfig, step *manifest.Step) {
 	if step.Workdir != "" {
 		cfg.WorkingDir = step.Workdir
 	}
@@ -285,16 +279,8 @@ func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.ContainerID, 
 		cfg.User = step.User
 	}
 	if len(step.Env) > 0 {
-		overrides := make([]string, 0, len(step.Env))
-		for k, v := range step.Env {
-			overrides = append(overrides, fmt.Sprintf("%s=%s", k, v))
-		}
-		cfg.Env = compute.MergeEnv(cfg.Env, overrides)
+		cfg.Env = process.MergeEnv(cfg.Env, process.EnvList(step.Env))
 	}
-	if err := b.agent.UpdateContainerImageConfig(ctx, ctr, cfg); err != nil {
-		return crex.Wrapf(ErrBuild, err, "write config")
-	}
-	return nil
 }
 
 // Whether a step has any modifier fields set.

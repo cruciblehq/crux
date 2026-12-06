@@ -294,24 +294,21 @@ func TestValidateEnvironment(t *testing.T) {
 	}
 }
 
-func TestBinPack(t *testing.T) {
+func TestAddSlices(t *testing.T) {
 	results := []serviceResult{
 		{service: manifest.Ref{ID: "a"}},
 		{service: manifest.Ref{ID: "b"}},
 	}
-	compute := map[string]manifest.Compute{
-		"only": {},
-	}
+	p := &manifest.Plan{Slices: make(map[string]manifest.Slice)}
 
-	got := binPack(results, compute)
-	if got["a"] != "only" || got["b"] != "only" {
-		t.Fatalf("binPack = %v, want both on \"only\"", got)
+	addSlices(p, "prod", results, "only")
+	if len(p.Slices) != 2 {
+		t.Fatalf("slices = %d, want 2, one for each service", len(p.Slices))
 	}
-
-	// With no compute, services map to no compute.
-	empty := binPack(results, map[string]manifest.Compute{})
-	if empty["a"] != "" || empty["b"] != "" {
-		t.Fatalf("binPack without compute = %v, want no compute", empty)
+	for id, s := range p.Slices {
+		if s.Compute != "only" {
+			t.Errorf("slice %s compute = %q, want \"only\"", id, s.Compute)
+		}
 	}
 }
 

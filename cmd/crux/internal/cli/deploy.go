@@ -67,14 +67,9 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-
-	provider, err := compute.ProviderFor(compute.ProviderName(c.Provider))
+	a, err := connectAgent(ctx, c.Provider, instance, descDeploy)
 	if err != nil {
 		return err
-	}
-	a, err := provider.ConnectInstance(ctx, instance)
-	if err != nil {
-		return localError(err, descDeploy, "Run 'crux local start' to start the local environment first.")
 	}
 	defer a.Close()
 
@@ -165,27 +160,10 @@ func builtPlan() (*manifest.Plan, error) {
 // The service becomes the only service of a blueprint named after it,
 // from the package 'crux build' made, at the service version.
 func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *manifest.Manifest) (*manifest.Plan, error) {
-	pkg := resource.PackagePath(RootCmd.Context)
-	if _, err := os.Stat(pkg); errors.Is(err, fs.ErrNotExist) {
-		return nil, crex.From(err).
-			Reason("the service has not been built").
-			Recovery("Run 'crux build' first.").
-			Blame(crex.BlameUser).
-			Err()
-	} else if err != nil {
-		return nil, crex.From(crex.Explain(err)).
-			Reason("the package at %s could not be read", pkg).
-			Err()
-	}
-	id, err := reference.NewLocalIdentifier(string(manifest.TypeService), pkg)
+	ref, err := packageReference()
 	if err != nil {
 		return nil, err
 	}
-	ref, err := reference.New(id, "", nil)
-	if err != nil {
-		return nil, err
-	}
-
 	cfg := &manifest.Blueprint{
 		Services: []manifest.Ref{
 			{ID: resourceID(man.Resource.Name), Ref: ref.String()},
@@ -211,11 +189,33 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 	return p, nil
 }
 
+// Returns the reference of the package 'crux build' made for the service of
+// the project, as a local resource.
+func packageReference() (*reference.Reference, error) {
+	pkg := resource.PackagePath(RootCmd.Context)
+	if _, err := os.Stat(pkg); errors.Is(err, fs.ErrNotExist) {
+		return nil, crex.From(err).
+			Reason("the service has not been built").
+			Recovery("Run 'crux build' first.").
+			Blame(crex.BlameUser).
+			Err()
+	} else if err != nil {
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the package at %s could not be read", pkg).
+			Err()
+	}
+	id, err := reference.NewLocalIdentifier(string(manifest.TypeService), pkg)
+	if err != nil {
+		return nil, err
+	}
+	return reference.New(id, "", nil)
+}
+
 // Returns the compute of plan p that the provider runs, and the instance that
 // runs it.
 //
-// Only the local provider can be deployed to for now. Its one instance runs
-// the one local compute of the plan.
+// Only the local provider can be deployed to. Its one instance runs the one
+// local compute of the plan.
 func (c *DeployCmd) target(p *manifest.Plan) (string, string, error) {
 	if err := checkProvider(c.Provider); err != nil {
 		return "", "", err
@@ -237,7 +237,7 @@ func (c *DeployCmd) target(p *manifest.Plan) (string, string, error) {
 }
 
 // Returns an error unless blueprints can be deployed through the provider
-// named name. Only the local provider can for now.
+// named name. Only the local provider can.
 func checkProvider(name string) error {
 	if compute.ProviderName(name) != compute.Local {
 		return crex.Fail(nil).
@@ -247,6 +247,21 @@ func checkProvider(name string) error {
 			Err()
 	}
 	return nil
+}
+
+// Connects to the agent of instance through the provider named provider.
+//
+// description describes a failure to connect ([localError]).
+func connectAgent(ctx context.Context, provider, instance, description string) (agent.Agent, error) {
+	p, err := compute.ProviderFor(compute.ProviderName(provider))
+	if err != nil {
+		return nil, err
+	}
+	a, err := p.ConnectInstance(ctx, instance)
+	if err != nil {
+		return nil, localError(err, description, "Run 'crux local start' to start the local environment first.")
+	}
+	return a, nil
 }
 
 // Stops and removes every version of the blueprint named name on the instance,
@@ -261,23 +276,28 @@ func removeBlueprints(ctx context.Context, a agent.Agent, name string) (int, err
 		if b.Name != name {
 			continue
 		}
-		state, err := a.ReadBlueprint(ctx, b)
-		if err != nil {
-			return removed, err
-		}
-		if state.Started {
-			slog.Info("stopping blueprint...", "blueprint", b)
-			if err := a.StopBlueprint(ctx, b); err != nil {
-				return removed, err
-			}
-		}
-		slog.Info("removing blueprint...", "blueprint", b)
-		if err := a.RemoveBlueprint(ctx, b); err != nil {
+		if err := removeBlueprint(ctx, a, b); err != nil {
 			return removed, err
 		}
 		removed++
 	}
 	return removed, nil
+}
+
+// Stops blueprint id on the instance when it is started, and removes it.
+func removeBlueprint(ctx context.Context, a agent.Agent, id manifest.BlueprintID) error {
+	state, err := a.ReadBlueprint(ctx, id)
+	if err != nil {
+		return err
+	}
+	if state.Started {
+		slog.Info("stopping blueprint...", "blueprint", id)
+		if err := a.StopBlueprint(ctx, id); err != nil {
+			return err
+		}
+	}
+	slog.Info("removing blueprint...", "blueprint", id)
+	return a.RemoveBlueprint(ctx, id)
 }
 
 // Imports the package of every local resource among services into the agent.

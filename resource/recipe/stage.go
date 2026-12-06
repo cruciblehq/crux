@@ -1,6 +1,7 @@
 package recipe
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -35,31 +36,19 @@ type stageState struct {
 // stage has a name, making it available as a copy source for later stages.
 // The caller is responsible for removing the returned container.
 func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.ContainerID, error) {
-	// Build steps need network access (e.g. to fetch packages). Until manifests
-	// can declare a network policy for each resource, the build uses the
-	// instance's network instead of the restrictive default.
+	// Build steps need network access, such as to fetch packages, so the build
+	// uses the instance's network instead of the restrictive default.
 	ctr, err := b.importBase(ctx, lease, stage, agent.ExecOptions{HostNetwork: true})
 	if err != nil {
 		return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 	}
 
-	state := &stageState{name: stage.Name}
-	if state.name == "" {
-		state.name = strconv.Itoa(num)
-	}
+	state := &stageState{name: cmp.Or(stage.Name, strconv.Itoa(num))}
 	for j := range stage.Steps {
 		step := &stage.Steps[j]
 		if err := b.executeStep(ctx, ctr, step, state, stageImages); err != nil {
 			b.agent.RemoveContainer(ctx, ctr)
-			err = crex.AtName(crex.At(crex.Wrap(ErrBuild, err), "line", step.Position.Line), "stage", state.name)
-			if errors.Is(err, ErrStepFailed) {
-				return "", crex.From(err).
-					Description("build step %s failed", stepLabel(state.name, step)).
-					Recovery("Check the output above, fix the step in crucible.yaml, then build again.").
-					Blame(crex.BlameUser).
-					Err()
-			}
-			return "", err
+			return "", stepError(err, state.name, step)
 		}
 	}
 
@@ -73,6 +62,21 @@ func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, st
 	}
 
 	return ctr, nil
+}
+
+// Adds to err, the failure of step in the stage named stage, where the step
+// is. A command that failed is the user's fault, and the user can fix the
+// step.
+func stepError(err error, stage string, step *manifest.Step) error {
+	err = crex.AtName(crex.At(crex.Wrap(ErrBuild, err), "line", step.Position.Line), "stage", stage)
+	if !errors.Is(err, ErrStepFailed) {
+		return err
+	}
+	return crex.From(err).
+		Description("build step %s failed", stepLabel(stage, step)).
+		Recovery("Check the output above, fix the step in crucible.yaml, then build again.").
+		Blame(crex.BlameUser).
+		Err()
 }
 
 // Resolves and imports the base image for a stage into the lease, and creates

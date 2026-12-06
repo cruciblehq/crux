@@ -69,17 +69,17 @@ func (b *Builder) Plan(ctx context.Context, cfg *manifest.Blueprint) (*manifest.
 	return resolvePlan(ctx, cfg, b.env, b.resource, b.src, b.dir, b.compute)
 }
 
-// Produces the plan for a blueprint without writing it to disk.
+// Produces the plan for a blueprint.
 //
 // The plan holds the blueprint resource, with its version in canonical form
 // ([reference.Version.String]), since the plan's blueprint identity uses it.
 // The selected environment is located by envID, then every service is resolved.
 // Its manifest is pulled from src, or read from its directory resolved against
 // dir. Its environment variables are validated. compute becomes the plan's
-// default compute, and every service gets one replica in a slice of its own, on
-// compute chosen by [binPack]. Network entries of the infrastructure are
-// derived from the network specs of the containers. Returns the assembled
-// plan, or an error from environment lookup or any service resolution.
+// only compute, and every service gets one replica in a slice of its own on
+// it. Network entries of the infrastructure are derived from the network specs
+// of the containers. Returns the assembled plan, or an error from environment
+// lookup or any service resolution.
 func resolvePlan(ctx context.Context, cfg *manifest.Blueprint, envID string, resource manifest.Resource, src registry.Source, dir string, compute manifest.Compute) (*manifest.Plan, error) {
 	env, err := findEnvironment(cfg, envID)
 	if err != nil {
@@ -101,8 +101,7 @@ func resolvePlan(ctx context.Context, cfg *manifest.Blueprint, envID string, res
 		p.Services = append(p.Services, r.service)
 	}
 
-	placement := binPack(results, p.Infrastructure.Compute)
-	addSlices(p, env.ID, results, placement)
+	addSlices(p, env.ID, results, defaultComputeID)
 
 	p.Environments[env.ID] = *env
 	deriveNetworks(p)
@@ -148,16 +147,16 @@ func resolveServices(ctx context.Context, services []manifest.Ref, env *manifest
 	return results, nil
 }
 
-// Gives every service one replica in a slice of its own, on the compute
-// placement chose for it.
+// Gives every service one replica in a slice of its own, on the compute with
+// ID computeID.
 //
 // The slices are numbered in the order of results. Each replica gets an ID
 // ([replicaID]) and one worker with the service's container spec, and gets
 // the selected environment.
-func addSlices(p *manifest.Plan, envID string, results []serviceResult, placement map[string]string) {
+func addSlices(p *manifest.Plan, envID string, results []serviceResult, computeID string) {
 	for i, r := range results {
 		p.Slices[fmt.Sprintf("slice-%d", i+1)] = manifest.Slice{
-			Compute: placement[r.service.ID],
+			Compute: computeID,
 			Replicas: []manifest.Replica{{
 				ID:          replicaID(r.service.ID),
 				Service:     r.service.ID,
@@ -250,24 +249,6 @@ func validateEnvironment(schema *manifest.Schema, env *manifest.Environment) err
 		}
 	}
 	return nil
-}
-
-// Places services on compute, returning the compute ID of each service.
-//
-// All services go to one compute, picked in map order, which is arbitrary
-// when compute holds more than one. This is a placeholder. A real packer can
-// replace it without changing callers.
-func binPack(results []serviceResult, compute map[string]manifest.Compute) map[string]string {
-	var computeID string
-	for id := range compute {
-		computeID = id
-		break
-	}
-	placement := make(map[string]string, len(results))
-	for _, r := range results {
-		placement[r.service.ID] = computeID
-	}
-	return placement
 }
 
 // Loads a service's manifest config and returns it with the reference of the

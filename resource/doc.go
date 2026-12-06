@@ -5,10 +5,10 @@
 // checks a build directory, [Pack] produces an archive, and [Push] uploads it
 // to the registry. [Build] unwraps the typed config from the manifest,
 // dispatches to the matching type builder, and writes the resolved manifest
-// alongside the artifacts. Some resource types, such as machine, currently
-// participate only in packaging and registry operations and do not have a
-// builder yet. Container lifecycle operations (start, stop, exec, and so on)
-// go through the agent on the instance, not through this package.
+// alongside the artifacts. Some resource types, such as machine, participate
+// only in packaging and registry operations and have no builder. Container
+// lifecycle operations (start, stop, exec, and so on) go through the agent on
+// the instance, not through this package.
 //
 // The type builder layer lives in subpackages, one per resource type, each
 // taking a typed config rather than a manifest: [runtime], [service], [widget],

@@ -59,17 +59,8 @@ func (c *PullCmd) Run(ctx context.Context) error {
 	}
 
 	result, err := src.Pull(ctx, ref)
-	if errors.Is(err, registry.ErrReleaseNotFound) {
-		return crex.From(err).
-			Description(descPullResource).
-			Recovery("Check the reference and its version, then try again.").
-			Blame(crex.BlameUser).
-			Err()
-	}
 	if err != nil {
-		return crex.From(blameUserForRefusal(err)).
-			Description(descPullResource).
-			Err()
+		return pullError(err)
 	}
 
 	slog.Info("resource pulled",
@@ -78,4 +69,21 @@ func (c *PullCmd) Run(ctx context.Context) error {
 	)
 
 	return nil
+}
+
+// Wraps err, a failure to pull the resource, with a description.
+//
+// The reference is an argument of the user, so a release the registry does not
+// have, and a refusal of the registry, are the user's fault.
+func pullError(err error) error {
+	if errors.Is(err, registry.ErrReleaseNotFound) {
+		return crex.From(err).
+			Description(descPullResource).
+			Recovery("Check the reference and its version, then try again.").
+			Blame(crex.BlameUser).
+			Err()
+	}
+	return crex.From(blameUserForRefusal(err)).
+		Description(descPullResource).
+		Err()
 }

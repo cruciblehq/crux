@@ -36,14 +36,22 @@ type localProvider struct{}
 // file stays until [localProvider.RemoveMachineImage], because CreateInstance
 // reads it.
 func (p localProvider) ImportMachineImage(ctx context.Context, r io.Reader) (string, error) {
-	const description = "cannot import machine image"
-
 	// The Lima driver reads the image path during a later call to
 	// CreateInstance, so this path must remain valid after this returns.
 	if f, ok := r.(*os.File); ok {
 		return lima.ImportMachineImage(ctx, f.Name())
 	}
+	name, err := writeTempImage(r)
+	if err != nil {
+		return "", err
+	}
+	return lima.ImportMachineImage(ctx, name)
+}
 
+// Writes the machine disk image r to a new temporary file and returns its
+// path. The file is removed when it cannot be written in full.
+func writeTempImage(r io.Reader) (string, error) {
+	const description = "cannot import machine image"
 	f, err := createTemp("import-*.img")
 	if err != nil {
 		return "", crex.From(crex.Explain(err)).
@@ -51,21 +59,18 @@ func (p localProvider) ImportMachineImage(ctx context.Context, r io.Reader) (str
 			Reason("a temporary file for the image could not be created").
 			Err()
 	}
-	name := f.Name()
-	if _, err := io.Copy(f, r); err != nil {
-		f.Close()
+	_, err = io.Copy(f, r)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
 		return "", crex.From(crex.Explain(err)).
 			Description(description).
 			Reason("the image could not be written to a temporary file").
 			Err()
 	}
-	if err := f.Close(); err != nil {
-		return "", crex.From(crex.Explain(err)).
-			Description(description).
-			Reason("the image could not be written to a temporary file").
-			Err()
-	}
-	return lima.ImportMachineImage(ctx, name)
+	return f.Name(), nil
 }
 
 // Removes a previously imported machine image.

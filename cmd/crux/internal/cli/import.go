@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,19 +27,9 @@ type ImportCmd struct {
 
 // Pulls a remote OCI image and saves it as a local OCI archive.
 func (c *ImportCmd) Run(ctx context.Context) error {
-	platform := c.Platform
-	if platform == "" {
-		platform = fmt.Sprintf("linux/%s", runtime.GOARCH)
-	}
-
-	p, err := v1.ParsePlatform(platform)
+	p, err := c.platform()
 	if err != nil {
-		return crex.From(err).
-			Description(descImportImage).
-			Reason("%q is not a valid platform", platform).
-			Recovery("Use a platform such as 'linux/amd64' or 'linux/arm64'.").
-			Blame(crex.BlameUser).
-			Err()
+		return err
 	}
 
 	parsed, err := name.ParseReference(c.Image)
@@ -53,7 +44,7 @@ func (c *ImportCmd) Run(ctx context.Context) error {
 
 	slog.Info("pulling image...",
 		"image", parsed.String(),
-		"platform", platform,
+		"platform", p.String(),
 	)
 
 	img, err := remote.Image(parsed, remote.WithContext(ctx), remote.WithPlatform(*p))
@@ -70,6 +61,22 @@ func (c *ImportCmd) Run(ctx context.Context) error {
 		"output", c.Output,
 	)
 	return nil
+}
+
+// Returns the platform to import the image for: the one --platform sets, or
+// linux with the architecture of this computer.
+func (c *ImportCmd) platform() (*v1.Platform, error) {
+	platform := cmp.Or(c.Platform, fmt.Sprintf("linux/%s", runtime.GOARCH))
+	p, err := v1.ParsePlatform(platform)
+	if err != nil {
+		return nil, crex.From(err).
+			Description(descImportImage).
+			Reason("%q is not a valid platform", platform).
+			Recovery("Use a platform such as 'linux/amd64' or 'linux/arm64'.").
+			Blame(crex.BlameUser).
+			Err()
+	}
+	return p, nil
 }
 
 // Wraps err, a failure to import the image, with a description.

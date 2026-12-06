@@ -67,36 +67,35 @@ func (c *BuildCmd) Run(ctx context.Context) error {
 // until the provided context is canceled, which is how watch mode ends, so it
 // then returns nil.
 func (c *BuildCmd) watchAndRebuild(ctx context.Context, src registry.Source) error {
-	callback := func(we *watch.Event) error {
-
-		// Check for cancellation
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-
-		slog.Info("change detected, rebuilding...", "file", we.Path)
-
-		if _, err := c.build(ctx, src); err != nil {
-			crex.LogError(slog.Default(), crex.From(err).
-				Description(descBuildResource).
-				Err())
-			return nil
-		}
-
-		slog.Info("rebuild completed successfully")
-
-		return nil
+	rebuild := func(we *watch.Event) error {
+		return c.rebuild(ctx, src, we)
 	}
-
-	if _, err := watch.WatchRecursive(RootCmd.Context, callback); err != nil {
+	if _, err := watch.WatchRecursive(RootCmd.Context, rebuild); err != nil {
 		return crex.From(err).
 			Description("cannot watch for changes").
 			Recovery("Run the command again without watch mode.").
 			Err()
 	}
-
-	// Wait for cancellation
 	<-ctx.Done()
+	return nil
+}
+
+// Builds the resource again after the change we.
+//
+// A build that fails is logged and not returned, so watching goes on. Returns
+// the error of ctx once it ends.
+func (c *BuildCmd) rebuild(ctx context.Context, src registry.Source, we *watch.Event) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	slog.Info("change detected, rebuilding...", "file", we.Path)
+	if _, err := c.build(ctx, src); err != nil {
+		crex.LogError(slog.Default(), crex.From(err).
+			Description(descBuildResource).
+			Err())
+		return nil
+	}
+	slog.Info("rebuild completed successfully")
 	return nil
 }
 
@@ -118,19 +117,8 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 	}
 
 	result, err := resource.Build(ctx, *man, src, RootCmd.Context, c.Environment, output)
-	if errors.Is(err, resource.ErrUnsupportedType) {
-		return nil, crex.From(err).
-			Recovery("Set resource.type in crucible.yaml to a type crux can build.").
-			Blame(crex.BlameUser).
-			Err()
-	}
-	if errors.Is(err, agent.ErrEndpointNotFound) {
-		return nil, crex.From(err).
-			Recovery(recoveryUpdateLocal).
-			Err()
-	}
 	if err != nil {
-		return nil, blameUserForRefusal(err)
+		return nil, buildError(err)
 	}
 
 	pkg := resource.PackagePath(RootCmd.Context)
@@ -140,6 +128,26 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 	slog.Info("package created", "path", pkg)
 
 	return result, nil
+}
+
+// Adds to err, a failure to build the resource, what the user can do about it.
+//
+// A type crux cannot build and a refusal of a registry are the user's fault.
+// An agent that does not serve a request of the build is older than crux, and
+// resetting the local instance updates it.
+func buildError(err error) error {
+	if errors.Is(err, resource.ErrUnsupportedType) {
+		return crex.From(err).
+			Recovery("Set resource.type in crucible.yaml to a type crux can build.").
+			Blame(crex.BlameUser).
+			Err()
+	}
+	if errors.Is(err, agent.ErrEndpointNotFound) {
+		return crex.From(err).
+			Recovery(recoveryUpdateLocal).
+			Err()
+	}
+	return blameUserForRefusal(err)
 }
 
 // Reads and validates the manifest of the project in the directory set by -C.

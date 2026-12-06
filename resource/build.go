@@ -134,19 +134,8 @@ func buildMachine(m *manifest.Manifest, output string) (*BuildResult, error) {
 	}
 	for _, arch := range manifest.MachineArchs() {
 		for _, name := range []string{manifest.MachineDiskFile(arch), manifest.MachineAgentFile(arch)} {
-			if _, err := os.Stat(filepath.Join(output, name)); errors.Is(err, fs.ErrNotExist) {
-				return nil, crex.From(err).
-					Is(ErrBuildOutputNotFound).
-					Description(descBuildMachine).
-					Reason("the build directory has no %s", name).
-					Recovery("Stage the disk images and agents into the build directory, then build again.").
-					Blame(crex.BlameUser).
-					Err()
-			} else if err != nil {
-				return nil, crex.From(crex.Explain(err)).
-					Description(descBuildMachine).
-					Reason("%s in the build directory could not be read", name).
-					Err()
+			if err := checkStaged(output, name); err != nil {
+				return nil, err
 			}
 		}
 		if err := checkAgent(filepath.Join(output, manifest.MachineAgentFile(arch)), cfg.Agent); err != nil {
@@ -154,6 +143,27 @@ func buildMachine(m *manifest.Manifest, output string) (*BuildResult, error) {
 		}
 	}
 	return writeResult(m, output)
+}
+
+// Checks that the file name of a machine is staged in the build directory output.
+func checkStaged(output, name string) error {
+	_, err := os.Stat(filepath.Join(output, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return crex.From(err).
+			Is(ErrBuildOutputNotFound).
+			Description(descBuildMachine).
+			Reason("the build directory has no %s", name).
+			Recovery("Stage the disk images and agents into the build directory, then build again.").
+			Blame(crex.BlameUser).
+			Err()
+	}
+	if err != nil {
+		return crex.From(crex.Explain(err)).
+			Description(descBuildMachine).
+			Reason("%s in the build directory could not be read", name).
+			Err()
+	}
+	return nil
 }
 
 // Checks that the agent binary at path was built from a clean checkout of

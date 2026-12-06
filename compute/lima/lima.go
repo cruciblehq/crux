@@ -131,8 +131,6 @@ func limaURL() string {
 // it downloads the release tarball for the host OS and architecture, extracts
 // it, and verifies the limactl binary is present.
 func ensureLima(ctx context.Context) error {
-	const description = "cannot download Lima"
-
 	if _, err := os.Stat(limactlBin()); err == nil {
 		return nil
 	}
@@ -141,38 +139,47 @@ func ensureLima(ctx context.Context) error {
 		"version", limaVersion,
 		"arch", limaDownloadArch(),
 	)
+	body, err := downloadLima(ctx)
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+
+	slog.Debug("download complete, extracting Lima",
+		"version", limaVersion,
+	)
+	return extractLima(body, dirs.Lima())
+}
+
+// Requests the Lima release for the host OS and architecture, and returns the
+// body of the answer, which the caller must close.
+func downloadLima(ctx context.Context) (io.ReadCloser, error) {
+	const description = "cannot download Lima"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, limaURL(), nil)
 	if err != nil {
-		return crex.From(err).
+		return nil, crex.From(err).
 			Description(description).
 			Reason("the download address of Lima is not valid").
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
-
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return crex.From(crex.Explain(err)).
+		return nil, crex.From(crex.Explain(err)).
 			Description(description).
 			Recovery("Check your network connection, then try again.").
 			Err()
 	}
-	defer resp.Body.Close()
-
 	if resp.StatusCode != http.StatusOK {
-		return crex.Fail(nil).
+		resp.Body.Close()
+		return nil, crex.Fail(nil).
 			Description(description).
 			Reason("the download server answered %s with HTTP status %d", limaURL(), crex.Safe(resp.StatusCode)).
 			Blame(crex.BlameSystem).
 			Err()
 	}
-
-	slog.Debug("download complete, extracting Lima",
-		"version", limaVersion,
-	)
-
-	return extractLima(resp.Body, dirs.Lima())
+	return resp.Body, nil
 }
 
 // Extracts the Lima distribution from a gzipped tar archive.
