@@ -32,7 +32,7 @@ func (c *Client) checkConfinement(info agent.BlueprintInfo) error {
 		for _, rp := range info.Slices[sliceID].Replicas {
 			for _, w := range rp.Workers {
 				if err := c.checkWorkerSpec(w.Spec.OCI); err != nil {
-					return crex.AtName(crex.AtName(err, "worker", w.Name), "replica", rp.ID)
+					return atWorker(err, rp, w)
 				}
 			}
 		}

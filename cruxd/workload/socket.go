@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/opencontainers/runtime-spec/specs-go"
 
@@ -25,14 +24,6 @@ import (
 const (
 	descOpenSocket  = "cannot open the socket of a worker"
 	descCloseSocket = "cannot close the socket of a worker"
-)
-
-// Limits on what one request of a worker may hold.
-const (
-	maxHeaderBytes    = 8 << 10          // Size of the headers of a request.
-	maxBodyBytes      = 1 << 20          // Size of the body of a request.
-	readHeaderTimeout = 5 * time.Second  // Time to send the headers of a request.
-	idleTimeout       = 60 * time.Second // Time a connection may stay idle.
 )
 
 // Permission mode of the socket of a worker. Any user of the worker may open
@@ -88,11 +79,8 @@ func openSocket(dir string, identity workload.Identity, cgroup func() string) (*
 		cgroup:   cgroup,
 	}
 	s.server = &http.Server{
-		Handler:           s.handler(),
-		ReadHeaderTimeout: readHeaderTimeout,
-		IdleTimeout:       idleTimeout,
-		MaxHeaderBytes:    maxHeaderBytes,
-		ConnContext:       withPeer,
+		Handler:     s.handler(),
+		ConnContext: withPeer,
 	}
 	go s.serve(listener)
 	return s, nil
@@ -199,7 +187,6 @@ func (s *Socket) handler() http.Handler {
 			writeError(w, workload.ErrorCodeWorkerNotIdentified, msgNotIdentified)
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		routed.ServeHTTP(w, r)
 	})
 }

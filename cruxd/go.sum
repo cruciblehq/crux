@@ -45,10 +45,10 @@ github.com/containerd/ttrpc v1.2.7 h1:qIrroQvuOL9HQ1X6KHe2ohc7p+HP/0VE6XPU7elJRq
 github.com/containerd/ttrpc v1.2.7/go.mod h1:YCXHsb32f+Sq5/72xHubdiJRQY9inL4a4ZQrAbN1q9o=
 github.com/containerd/typeurl/v2 v2.2.3 h1:yNA/94zxWdvYACdYO8zofhrTVuQY73fFU1y++dYSw40=
 github.com/containerd/typeurl/v2 v2.2.3/go.mod h1:95ljDnPfD3bAbDJRugOiShd/DlAAsxGtUBhJxIn7SCk=
-github.com/cruciblehq/spec v0.0.0-20261206170743-6b2f29da7418 h1:lWkfumkI2/Lyb1shS2mAHtrKUOpikdNxUEx5ZWstOHA=
-github.com/cruciblehq/spec v0.0.0-20261206170743-6b2f29da7418/go.mod h1:EsbClk06u25dXYMA69dtnQBjlapp+JtKnX/g4cC04R8=
-github.com/cruciblehq/utils-go v0.0.0-20261206170723-8ecbe426c277 h1:wJSqQe0rzKw9NC81JzAo+pP+BIfjuilZnN4XluRypYE=
-github.com/cruciblehq/utils-go v0.0.0-20261206170723-8ecbe426c277/go.mod h1:20nYc0lBiikoqgI6PSoQoYoZJbK7lrsSUMoAhJnQrNs=
+github.com/cruciblehq/spec v0.0.0-20261206222442-ee81359891c9 h1:rKd36ZO5EJ/rLZCRH88oq79MJBklsSoRmYI3g7ODlsM=
+github.com/cruciblehq/spec v0.0.0-20261206222442-ee81359891c9/go.mod h1:EsbClk06u25dXYMA69dtnQBjlapp+JtKnX/g4cC04R8=
+github.com/cruciblehq/utils-go v0.0.0-20261206222410-7129cc59e2b3 h1:rO7h21lVLiT0lVCL9G91W5PYNbAnGUE2f4rjZOYVO0A=
+github.com/cruciblehq/utils-go v0.0.0-20261206222410-7129cc59e2b3/go.mod h1:20nYc0lBiikoqgI6PSoQoYoZJbK7lrsSUMoAhJnQrNs=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=

@@ -299,12 +299,7 @@ func (c *Client) startRestoredWorkers(ctx context.Context, b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := c.startWorker(ctx, b, rp, w); err != nil {
-				logFailure("cannot start a worker of a restored blueprint", recoveryWorker, err,
-					"blueprint", b.id,
-					"service", rp.desc.Service,
-					"replica", rp.desc.ID,
-					"worker", w.desc.Name,
-				)
+				logFailure("cannot start a worker of a restored blueprint", recoveryWorker, err, "blueprint", b.id)
 			}
 		}
 	}

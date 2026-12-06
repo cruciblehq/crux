@@ -7,8 +7,8 @@ require (
 	github.com/containerd/containerd/v2 v2.0.2
 	github.com/containerd/errdefs v1.0.0
 	github.com/containerd/platforms v1.0.0-rc.1
-	github.com/cruciblehq/spec v0.0.0-20261206170743-6b2f29da7418
-	github.com/cruciblehq/utils-go v0.0.0-20261206170723-8ecbe426c277
+	github.com/cruciblehq/spec v0.0.0-20261206222442-ee81359891c9
+	github.com/cruciblehq/utils-go v0.0.0-20261206222410-7129cc59e2b3
 	github.com/opencontainers/go-digest v1.0.0
 	github.com/opencontainers/image-spec v1.1.1
 	github.com/opencontainers/runtime-spec v1.2.0

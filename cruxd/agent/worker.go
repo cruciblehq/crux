@@ -67,16 +67,16 @@ func (c *Client) startWorkers(ctx context.Context, b *blueprint) error {
 // Workers use the network of the instance.
 func (c *Client) startWorker(ctx context.Context, b *blueprint, rp *replica, w *worker) error {
 	if err := c.openSocket(b, rp, w); err != nil {
-		return crex.Wrapf(ErrBlueprint, err, "socket of worker %q of replica %q of service %q cannot be opened", w.desc.Name, rp.desc.ID, rp.desc.Service)
+		return atWorker(crex.Wrapf(ErrBlueprint, err, "the socket of the worker could not be opened"), rp.desc, w.desc)
 	}
 	mounts := []specs.Mount{w.socket.Mount()}
 	ctr, err := c.createContainer(ctx, b.namespace, w.cgroup, b.images[rp.desc.Service], w.opts, mounts)
 	if err != nil {
-		return crex.Wrapf(ErrBlueprint, err, "container of worker %q of replica %q of service %q cannot be created", w.desc.Name, rp.desc.ID, rp.desc.Service)
+		return atWorker(crex.Wrapf(ErrBlueprint, err, "the container of the worker could not be created"), rp.desc, w.desc)
 	}
 	if err := ctr.start(ctx); err != nil {
 		_ = ctr.remove(context.WithoutCancel(ctx))
-		return crex.Wrapf(ErrBlueprint, err, "worker %q of replica %q of service %q cannot be started", w.desc.Name, rp.desc.ID, rp.desc.Service)
+		return atWorker(crex.Wrapf(ErrBlueprint, err, "the container of the worker could not be started"), rp.desc, w.desc)
 	}
 	w.ctr = ctr
 	w.started = time.Now()
@@ -123,10 +123,7 @@ func closeSockets(b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := closeSocket(w); err != nil {
-				logFailure("cannot close the socket of a worker", recoverySocket, err,
-					"blueprint", b.id,
-					"worker", w.desc.Name,
-				)
+				logFailure("cannot close the socket of a worker", recoverySocket, atWorker(err, rp.desc, w.desc), "blueprint", b.id)
 			}
 		}
 	}
@@ -173,11 +170,7 @@ func (c *Client) superviseWorker(ctx context.Context, b *blueprint, rp *replica,
 			return
 		}
 		if err := c.startWorker(ctx, b, rp, w); err != nil {
-			logFailure("cannot start a worker again", recoveryWorker, err,
-				"blueprint", b.id,
-				"service", rp.desc.Service,
-				"worker", w.desc.Name,
-			)
+			logFailure("cannot start a worker again", recoveryWorker, err, "blueprint", b.id)
 			continue
 		}
 		w.mu.Lock()
@@ -201,11 +194,7 @@ func (c *Client) awaitWorkerExit(ctx context.Context, b *blueprint, rp *replica,
 	}
 	ran := time.Since(w.started)
 	if err := c.discardWorker(context.WithoutCancel(ctx), w); err != nil {
-		logFailure("cannot remove the container of an exited worker", recoveryContainerd, err,
-			"blueprint", b.id,
-			"service", rp.desc.Service,
-			"worker", w.desc.Name,
-		)
+		logFailure("cannot remove the container of an exited worker", recoveryContainerd, atWorker(err, rp.desc, w.desc), "blueprint", b.id)
 	}
 	return ran, true
 }
@@ -221,12 +210,18 @@ func (c *Client) stopWorkers(ctx context.Context, b *blueprint) error {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := c.discardWorker(ctx, w); err != nil {
-				return err
+				return atWorker(err, rp.desc, w.desc)
 			}
 			if err := closeSocket(w); err != nil {
-				return err
+				return atWorker(err, rp.desc, w.desc)
 			}
 		}
 	}
 	return removeCgroup(filepath.Join(cgroupRoot, b.namespace))
+}
+
+// Wraps err, a failure of worker w of replica rp, with where the worker is in
+// its blueprint.
+func atWorker(err error, rp manifest.Replica, w manifest.Worker) error {
+	return crex.AtName(crex.AtName(err, "worker", w.Name), "replica", rp.ID)
 }
