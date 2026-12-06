@@ -10,6 +10,7 @@ Generic Go utility packages.
 * `httpx` HTTP request decoding, responses, multipart bodies, and graceful serving.
 * `iox` Small readers and writers: a reader with a close function, a writer that splits lines, and a writer that records whether anything was written.
 * `mediatype` Media types with structured syntax suffixes.
+* `peer` Tells which process, by its cgroup, is at the other end of a Unix socket connection.
 * `process` Runs external commands and builds their environments.
 * `retry` Repeats an operation until it succeeds or time runs out.
 * `watch` Watches file system paths for changes.
