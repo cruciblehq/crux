@@ -245,17 +245,11 @@ func parseTokens(tokens []string) ([]constraint, error) {
 
 	for i < len(tokens) {
 		if i+2 < len(tokens) && isHyphenOperator(tokens[i+1]) {
-			lower, err := parseRangeBound(opGreaterEqual, tokens[i])
+			bounds, err := parseHyphenRange(tokens[i], tokens[i+2])
 			if err != nil {
 				return nil, err
 			}
-
-			upper, err := parseRangeBound(opLessEqual, tokens[i+2])
-			if err != nil {
-				return nil, err
-			}
-
-			constraints = append(constraints, lower, upper)
+			constraints = append(constraints, bounds...)
 			i += 3
 			continue
 		}
@@ -271,6 +265,20 @@ func parseTokens(tokens []string) ([]constraint, error) {
 	return constraints, nil
 }
 
+// Parses the hyphen range "lower - upper" into a >= constraint on lower and a
+// <= constraint on upper.
+func parseHyphenRange(lower, upper string) ([]constraint, error) {
+	from, err := parseRangeBound(opGreaterEqual, lower)
+	if err != nil {
+		return nil, err
+	}
+	to, err := parseRangeBound(opLessEqual, upper)
+	if err != nil {
+		return nil, err
+	}
+	return []constraint{from, to}, nil
+}
+
 // Validates that hyphen tokens are in valid positions.
 //
 // A hyphen must have a version token before and after it. Consecutive hyphens,
@@ -280,26 +288,34 @@ func validateHyphenPositions(tokens []string) error {
 		if !isHyphenOperator(token) {
 			continue
 		}
-
-		if i == 0 {
-			return crex.Newf(ErrInvalidVersionConstraint, "version range %q starts with a hyphen", strings.Join(tokens, " "))
+		if err := validateHyphen(tokens, i); err != nil {
+			return err
 		}
+	}
+	return nil
+}
 
-		if i == len(tokens)-1 {
-			return crex.Newf(ErrInvalidVersionConstraint, "version range %q ends with a hyphen", strings.Join(tokens, " "))
-		}
+// Validates the hyphen at index i of tokens, which needs a bare version on
+// each side.
+func validateHyphen(tokens []string, i int) error {
+	if i == 0 {
+		return crex.Newf(ErrInvalidVersionConstraint, "version range %q starts with a hyphen", strings.Join(tokens, " "))
+	}
 
-		if isHyphenOperator(tokens[i-1]) || isHyphenOperator(tokens[i+1]) {
-			return crex.Newf(ErrInvalidVersionConstraint, "version range %q has two hyphens in a row", strings.Join(tokens, " "))
-		}
+	if i == len(tokens)-1 {
+		return crex.Newf(ErrInvalidVersionConstraint, "version range %q ends with a hyphen", strings.Join(tokens, " "))
+	}
 
-		if startsWithOperator(tokens[i-1]) {
-			return crex.Newf(ErrInvalidVersionConstraint, "range bound %q of a hyphen range must not have an operator", tokens[i-1])
-		}
+	if isHyphenOperator(tokens[i-1]) || isHyphenOperator(tokens[i+1]) {
+		return crex.Newf(ErrInvalidVersionConstraint, "version range %q has two hyphens in a row", strings.Join(tokens, " "))
+	}
 
-		if startsWithOperator(tokens[i+1]) {
-			return crex.Newf(ErrInvalidVersionConstraint, "range bound %q of a hyphen range must not have an operator", tokens[i+1])
-		}
+	if startsWithOperator(tokens[i-1]) {
+		return crex.Newf(ErrInvalidVersionConstraint, "range bound %q of a hyphen range must not have an operator", tokens[i-1])
+	}
+
+	if startsWithOperator(tokens[i+1]) {
+		return crex.Newf(ErrInvalidVersionConstraint, "range bound %q of a hyphen range must not have an operator", tokens[i+1])
 	}
 
 	return nil
@@ -368,8 +384,6 @@ func parseConstraint(s string) (constraint, error) {
 // If the version contains wildcards (x or X), delegates to parseWildcard.
 // Otherwise, extracts major, minor, patch, and prerelease components.
 func parseSingleConstraint(op, version string) (constraint, error) {
-	c := constraint{operator: op}
-
 	core, _, _ := strings.Cut(version, "-")
 	if strings.Contains(core, "x") || strings.Contains(core, "X") {
 		return parseWildcard(fmt.Sprintf("%s%s", op, version))
@@ -377,19 +391,34 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 
 	match := versionPattern.FindStringSubmatch(version)
 	if match == nil {
-		return c, crex.Newf(ErrInvalidVersionConstraint, "version %q in a constraint must be written as major, major.minor, or major.minor.patch", version)
+		return constraint{}, crex.Newf(ErrInvalidVersionConstraint, "version %q in a constraint must be written as major, major.minor, or major.minor.patch", version)
 	}
 
+	c := constraint{operator: op}
+	if err := c.setNumbers(match, version); err != nil {
+		return constraint{}, err
+	}
+	if match[4] != "" {
+		if err := c.setPrerelease(match[4], version); err != nil {
+			return constraint{}, err
+		}
+	}
+	return c, nil
+}
+
+// Sets the major, minor, and patch numbers of c from match, the submatches of
+// [versionPattern] in version. The minor and patch numbers may be missing.
+func (c *constraint) setNumbers(match []string, version string) error {
 	major, err := strconv.Atoi(match[1])
 	if err != nil {
-		return c, crex.Newf(ErrInvalidVersionConstraint, "major version %q in %q is not a number", match[1], version)
+		return crex.Newf(ErrInvalidVersionConstraint, "major version %q in %q is not a number", match[1], version)
 	}
 	c.major = major
 
 	if match[2] != "" {
 		minor, err := strconv.Atoi(match[2])
 		if err != nil {
-			return c, crex.Newf(ErrInvalidVersionConstraint, "minor version %q in %q is not a number", match[2], version)
+			return crex.Newf(ErrInvalidVersionConstraint, "minor version %q in %q is not a number", match[2], version)
 		}
 		c.minor = minor
 		c.minorSet = true
@@ -398,23 +427,25 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 	if match[3] != "" {
 		patch, err := strconv.Atoi(match[3])
 		if err != nil {
-			return c, crex.Newf(ErrInvalidVersionConstraint, "patch version %q in %q is not a number", match[3], version)
+			return crex.Newf(ErrInvalidVersionConstraint, "patch version %q in %q is not a number", match[3], version)
 		}
 		c.patch = patch
 		c.patchSet = true
 	}
+	return nil
+}
 
-	if match[4] != "" {
-		if op != opEqual || !c.patchSet {
-			return c, crex.Newf(ErrInvalidVersionConstraint, "version %q has a prerelease, which only an exact version such as 1.2.3-alpha.1 may have", version)
-		}
-		if !prereleasePattern.MatchString(match[4]) {
-			return c, crex.Newf(ErrInvalidVersionConstraint, "prerelease %q must be %s", match[4], prereleaseRule)
-		}
-		c.prerelease = match[4]
+// Sets the prerelease of c, from version, to prerelease. Only an exact
+// version may have one.
+func (c *constraint) setPrerelease(prerelease, version string) error {
+	if c.operator != opEqual || !c.patchSet {
+		return crex.Newf(ErrInvalidVersionConstraint, "version %q has a prerelease, which only an exact version such as 1.2.3-alpha.1 may have", version)
 	}
-
-	return c, nil
+	if !prereleasePattern.MatchString(prerelease) {
+		return crex.Newf(ErrInvalidVersionConstraint, "prerelease %q must be %s", prerelease, prereleaseRule)
+	}
+	c.prerelease = prerelease
+	return nil
 }
 
 // Validates that a wildcard expression has the correct format.

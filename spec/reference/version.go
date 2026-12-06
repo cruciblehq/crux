@@ -45,49 +45,49 @@ func ParseVersion(version string) (*Version, error) {
 	s = strings.TrimPrefix(s, "v")
 	s = strings.TrimPrefix(s, "V")
 
-	v := &Version{}
-
-	// Extract build metadata
-	if idx := strings.Index(s, "+"); idx != -1 {
-		v.Build = s[idx+1:]
-		s = s[:idx]
-		if v.Build == "" {
-			return nil, crex.Newf(ErrInvalidVersion, "version %q has a plus sign but no build metadata", version)
-		}
+	s, build, hasBuild := strings.Cut(s, "+")
+	if hasBuild && build == "" {
+		return nil, crex.Newf(ErrInvalidVersion, "version %q has a plus sign but no build metadata", version)
+	}
+	s, prerelease, hasPrerelease := strings.Cut(s, "-")
+	if hasPrerelease && prerelease == "" {
+		return nil, crex.Newf(ErrInvalidVersion, "version %q has a hyphen but no prerelease", version)
 	}
 
-	// Extract prerelease
-	if idx := strings.Index(s, "-"); idx != -1 {
-		v.Prerelease = s[idx+1:]
-		s = s[:idx]
-		if v.Prerelease == "" {
-			return nil, crex.Newf(ErrInvalidVersion, "version %q has a hyphen but no prerelease", version)
-		}
+	v := &Version{
+		Prerelease: prerelease,
+		Build:      build,
 	}
-
-	// Parse version numbers
-	parts := strings.Split(s, ".")
-	if len(parts) != versionComponents {
-		return nil, crex.Newf(ErrInvalidVersion, "version %q is not three numbers in the form major.minor.patch", version)
+	if err := v.parseNumbers(s, version); err != nil {
+		return nil, err
 	}
-
-	var err error
-	if v.Major, err = strconv.Atoi(parts[0]); err != nil {
-		return nil, crex.Newf(ErrInvalidVersion, "major version %q in %q is not a number", parts[0], version)
-	}
-
-	if v.Minor, err = strconv.Atoi(parts[1]); err != nil {
-		return nil, crex.Newf(ErrInvalidVersion, "minor version %q in %q is not a number", parts[1], version)
-	}
-
-	if v.Patch, err = strconv.Atoi(parts[2]); err != nil {
-		return nil, crex.Newf(ErrInvalidVersion, "patch version %q in %q is not a number", parts[2], version)
-	}
-
 	if err := v.Validate(); err != nil {
 		return nil, err
 	}
 	return v, nil
+}
+
+// Sets the major, minor, and patch numbers of v from s, the part of version
+// written as major.minor.patch.
+func (v *Version) parseNumbers(s, version string) error {
+	parts := strings.Split(s, ".")
+	if len(parts) != versionComponents {
+		return crex.Newf(ErrInvalidVersion, "version %q is not three numbers in the form major.minor.patch", version)
+	}
+
+	var err error
+	if v.Major, err = strconv.Atoi(parts[0]); err != nil {
+		return crex.Newf(ErrInvalidVersion, "major version %q in %q is not a number", parts[0], version)
+	}
+
+	if v.Minor, err = strconv.Atoi(parts[1]); err != nil {
+		return crex.Newf(ErrInvalidVersion, "minor version %q in %q is not a number", parts[1], version)
+	}
+
+	if v.Patch, err = strconv.Atoi(parts[2]); err != nil {
+		return crex.Newf(ErrInvalidVersion, "patch version %q in %q is not a number", parts[2], version)
+	}
+	return nil
 }
 
 // Validates the version numbers, prerelease and build metadata.

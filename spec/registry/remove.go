@@ -29,7 +29,11 @@ func (s Source) RemoveRelease(ctx context.Context, ref *reference.Reference) err
 	if err := client.RemoveRelease(ctx, ref.Namespace(), ref.Name(), version.String()); err != nil {
 		return err
 	}
+	return s.deleteCached(ref)
+}
 
+// Deletes the entries of the local cache that ref describes ([Cached]).
+func (s Source) deleteCached(ref *reference.Reference) error {
 	c, err := cache.Open(s.cache)
 	if err != nil {
 		return err

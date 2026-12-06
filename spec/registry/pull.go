@@ -62,11 +62,34 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 	if client == nil {
 		return nil, crex.Developerf(ErrMissingClient, "%q names a resource in a registry, which is pulled through a client", ref)
 	}
-
 	rel, err := ResolveRelease(ctx, client, ref)
 	if err != nil {
 		return nil, err
 	}
+	frozen, err := freeze(ref, rel)
+	if err != nil {
+		return nil, err
+	}
+	entry, err := fetchArchive(ctx, client, c, frozen, rel.Version)
+	if err != nil {
+		return nil, err
+	}
+	return &PullResult{
+		Reference: frozen.String(),
+		Version:   rel.Version,
+		Digest:    entry.Digest,
+		Size:      entry.Size,
+	}, nil
+}
+
+// Returns ref frozen to rel, the release it resolves to: the version of rel
+// and the digest of its build.
+//
+// A ref frozen to another build is refused with an error wrapping
+// [cache.ErrInvalidArchive]. A release with an invalid digest or
+// version is the fault of the registry, and fails with an error
+// wrapping [ErrInvalidRelease].
+func freeze(ref *reference.Reference, rel *Release) (*reference.Reference, error) {
 	digest, err := reference.ParseDigest(rel.Digest)
 	if err != nil {
 		return nil, crex.From(err).
@@ -84,28 +107,26 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 			Blame(crex.BlameSystem).
 			Err()
 	}
+	return frozen, nil
+}
 
-	entry, err := c.Get(digest.String())
-	if errors.Is(err, cache.ErrEntryNotFound) {
-		body, err := client.DownloadArchive(ctx, ref.Namespace(), ref.Name(), rel.Version)
-		if err != nil {
-			return nil, err
-		}
-		defer body.Close()
-		entry, err = c.PutWithDigest(frozen.String(), digest.String(), body)
-		if err != nil {
-			return nil, err
-		}
-	} else if err != nil {
+// Returns the entry of c that holds the archive frozen names, downloading
+// the archive of version through client when c does not hold it.
+func fetchArchive(ctx context.Context, client *Client, c *cache.Cache, frozen *reference.Reference, version string) (*cache.Entry, error) {
+	digest := frozen.Digest().String()
+	entry, err := c.Get(digest)
+	if err == nil {
+		return entry, nil
+	}
+	if !errors.Is(err, cache.ErrEntryNotFound) {
 		return nil, err
 	}
-
-	return &PullResult{
-		Reference: frozen.String(),
-		Version:   rel.Version,
-		Digest:    entry.Digest,
-		Size:      entry.Size,
-	}, nil
+	body, err := client.DownloadArchive(ctx, frozen.Namespace(), frozen.Name(), version)
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	return c.PutWithDigest(frozen.String(), digest, body)
 }
 
 // Stores the local package archive ref names in c, unless ref is frozen and c

@@ -307,23 +307,29 @@ func (c *Cache) Delete(digest string) error {
 		os.RemoveAll(dir),
 		os.RemoveAll(extracted),
 	)
+	c.removeEmptyParents(dir, extracted)
+	return crex.From(crex.Explain(err)).
+		Description(descDeleteEntry).
+		Err()
+}
 
-	// Best effort removal of the directories left empty.
+// Removes the directories above dir and extracted, the directories of a
+// deleted entry, that the deletion left empty.
+//
+// A directory that cannot be removed is logged at debug level, since an empty
+// directory does no harm.
+func (c *Cache) removeEmptyParents(dir, extracted string) {
 	for _, pair := range [][2]string{
 		{filepath.Dir(dir), c.archivesRoot()},
 		{filepath.Dir(extracted), c.extractedRoot()},
 	} {
-		if pErr := file.RemoveEmptyParents(pair[0], pair[1]); pErr != nil {
+		if err := file.RemoveEmptyParents(pair[0], pair[1]); err != nil {
 			slog.Debug("empty cache directory was not removed",
 				"dir", pair[0],
-				"error", pErr,
+				"error", err,
 			)
 		}
 	}
-
-	return crex.From(crex.Explain(err)).
-		Description(descDeleteEntry).
-		Err()
 }
 
 // Returns the entries of all stored archives.
@@ -419,15 +425,9 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	metaPath := filepath.Join(dir, metaFilename)
-
-	existing, err := readMeta(metaPath)
+	existing, err := readMeta(filepath.Join(dir, metaFilename))
 	if err == nil {
-		if ref == "" || ref == existing.Reference {
-			return existing, nil
-		}
-		existing.Reference = ref
-		if err := writeMeta(metaPath, existing); err != nil {
+		if err := setReference(dir, existing, ref); err != nil {
 			return nil, err
 		}
 		return existing, nil
@@ -435,7 +435,22 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 	if !errors.Is(err, ErrEntryNotFound) {
 		return nil, err
 	}
+	return addEntry(dir, staged, digest, size, ref)
+}
 
+// Sets the reference of entry, whose entry directory is dir, to ref, unless
+// ref is empty or is the reference of entry already.
+func setReference(dir string, entry *Entry, ref string) error {
+	if ref == "" || ref == entry.Reference {
+		return nil
+	}
+	entry.Reference = ref
+	return writeMeta(filepath.Join(dir, metaFilename), entry)
+}
+
+// Moves staged, the archive with digest and size, into the entry directory
+// dir, and writes the metadata of the new entry, with ref as its reference.
+func addEntry(dir string, staged *file.AtomicFile, digest string, size int64, ref string) (*Entry, error) {
 	if err := os.MkdirAll(dir, file.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description(descWriteEntry).
@@ -446,15 +461,15 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 			Description(descWriteEntry).
 			Err()
 	}
-
+	now := time.Now().Unix()
 	entry := &Entry{
 		Digest:    digest,
 		Size:      size,
 		Reference: ref,
-		CreatedAt: time.Now().Unix(),
+		CreatedAt: now,
+		UsedAt:    now,
 	}
-	entry.UsedAt = entry.CreatedAt
-	if err := writeMeta(metaPath, entry); err != nil {
+	if err := writeMeta(filepath.Join(dir, metaFilename), entry); err != nil {
 		return nil, err
 	}
 	return entry, nil
