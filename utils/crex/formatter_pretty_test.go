@@ -362,7 +362,7 @@ func TestPrettyFormatter_Write_LongValueKeepsAlignment(t *testing.T) {
 	}
 }
 
-func TestPrettyFormatter_Write_ColorFadesKeys(t *testing.T) {
+func TestPrettyFormatter_Write_ColorLeavesKeysPlain(t *testing.T) {
 	f := NewPrettyFormatter(true)
 	f.Verbose = true
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "server started", 0)
@@ -370,8 +370,8 @@ func TestPrettyFormatter_Write_ColorFadesKeys(t *testing.T) {
 
 	got := writeRecord(t, f, record)
 
-	if !strings.Contains(got, fmt.Sprintf("%shost:%s", colorFaint, colorReset)) {
-		t.Errorf("output = %q, want the key faded", got)
+	if !strings.Contains(got, "\n  host: localhost\n") {
+		t.Errorf("output = %q, want the key without color", got)
 	}
 }
 

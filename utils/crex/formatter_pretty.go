@@ -8,11 +8,8 @@ import (
 	"time"
 )
 
-// ANSI escape codes for the terminal.
-const (
-	colorReset = "\033[0m" // Ends a color.
-	colorFaint = "\033[2m" // Fades text, for the keys of fields.
-)
+// ANSI escape code that ends a color.
+const colorReset = "\033[0m"
 
 // Indent of the lines of fields below the message of a record.
 const fieldIndent = "  "
@@ -43,7 +40,7 @@ const fieldIndent = "  "
 //	  blame:  system
 //	  origin: example.com/app/config.Save (save.go:42)
 type PrettyFormatter struct {
-	UseColor bool // Whether to color the level and fade the keys, with ANSI escape codes.
+	UseColor bool // Whether to color the level, with ANSI escape codes.
 	Verbose  bool // Whether to show every fact of the record below its message.
 }
 
@@ -175,9 +172,6 @@ func (f *PrettyFormatter) writeFields(sb *strings.Builder, fields []slog.Attr) {
 	continuation := fmt.Sprintf("\n%s", strings.Repeat(" ", len(fieldIndent)+width+2))
 	for _, field := range fields {
 		key := fmt.Sprintf("%s:", field.Key)
-		if f.UseColor {
-			key = fmt.Sprintf("%s%s%s", colorFaint, key, colorReset)
-		}
 		padding := strings.Repeat(" ", width-len(field.Key)+1)
 		value := strings.ReplaceAll(formatValue(field.Value), "\n", continuation)
 		fmt.Fprintf(sb, "%s%s%s%s\n", fieldIndent, key, padding, value)

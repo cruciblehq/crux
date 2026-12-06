@@ -60,12 +60,15 @@ func (c *Codec) FromMap(src map[string]any, dst any) error {
 // If v (or any nested field) implements [Decodable], its Decode method is
 // called with the raw parsed value at that point in the tree. JSON carries
 // []byte values as base64 strings, so JSON input decodes them back to bytes.
+// YAML keeps positions, which fill the [Position] fields of structs.
 func (c *Codec) Decode(data []byte, v any, f Format) error {
-	m, err := decodeMap(data, f)
+	m, positions, err := decodeMap(data, f)
 	if err != nil {
 		return err
 	}
-	return c.forFormat(f).FromMap(m, v)
+	copied := c.forFormat(f)
+	copied.positions = positions
+	return copied.FromMap(m, v)
 }
 
 // Returns a copy of c configured for values parsed from format f.
@@ -135,50 +138,63 @@ func (c *Codec) Field(src map[string]any, v any, fieldName string) error {
 }
 
 // Returns a decode hook that delegates to [Decodable.Decode] for any target
-// type that implements [Decodable].
+// type that implements [Decodable], and fills [Position] fields.
 //
 // When the codec decodes base64 bytes, a string bound for a []byte target is
 // base64 decoded first.
-func (c *Codec) decoderHook() mapstructure.DecodeHookFuncType {
+func (c *Codec) decoderHook() mapstructure.DecodeHookFuncValue {
 	iface := reflect.TypeFor[Decodable]()
 	bytesType := reflect.TypeFor[[]byte]()
-	return func(from, to reflect.Type, data any) (any, error) {
-		if s, ok := data.(string); ok && c.base64Bytes && to == bytesType {
+	return func(from, to reflect.Value) (any, error) {
+		data := from.Interface()
+		if s, ok := data.(string); ok && c.base64Bytes && to.Type() == bytesType {
 			b, err := base64.StdEncoding.DecodeString(s)
 			if err != nil {
 				return nil, crex.Wrap(ErrInvalidBase64, err)
 			}
 			return b, nil
 		}
-		ptr := reflect.PointerTo(to)
-		if !ptr.Implements(iface) {
+		if !reflect.PointerTo(to.Type()).Implements(iface) {
+			c.setPosition(to, from)
 			return data, nil
 		}
-		result := reflect.New(to)
+		result := reflect.New(to.Type())
 		if err := result.Interface().(Decodable).Decode(c, data); err != nil {
 			return nil, err
 		}
+		c.setPosition(result.Elem(), from)
 		return result.Elem().Interface(), nil
 	}
 }
 
-// Deserializes bytes into a map from the given format.
+// Deserializes bytes into a map from the given format, with the position of
+// each map when the format keeps them.
 //
 // Delegates to [json.Unmarshal] or [yaml.Unmarshal] depending on the format.
 // Returns [ErrUnsupportedFormat] for unknown formats.
-func decodeMap(data []byte, f Format) (map[string]any, error) {
+func decodeMap(data []byte, f Format) (map[string]any, map[uintptr]Position, error) {
 	var m map[string]any
 	switch f {
 	case JSON:
 		if err := json.Unmarshal(data, &m); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		return m, nil, nil
 	case YAML:
-		if err := yaml.Unmarshal(data, &m); err != nil {
-			return nil, err
+		var n yaml.Node
+		if err := yaml.Unmarshal(data, &n); err != nil {
+			return nil, nil, err
 		}
+		if len(n.Content) == 0 {
+			return nil, nil, nil
+		}
+		if err := n.Decode(&m); err != nil {
+			return nil, nil, err
+		}
+		positions := make(map[uintptr]Position)
+		collectPositions(&n, m, positions)
+		return m, positions, nil
 	default:
-		return nil, crex.Developerf(ErrUnsupportedFormat, "codec format %q is not one this package knows", crex.Safe(f))
+		return nil, nil, crex.Developerf(ErrUnsupportedFormat, "codec format %q is not one this package knows", crex.Safe(f))
 	}
-	return m, nil
 }
