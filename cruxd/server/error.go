@@ -38,7 +38,7 @@ func writeError(w http.ResponseWriter, code agent.ErrorCode, message string) {
 func fail(w http.ResponseWriter, err error) {
 	e := answer(err)
 	id := w.Header().Get(httpx.HeaderRequestID)
-	if refused(e.Code) {
+	if e.Code.Refusal() {
 		slog.Info("request refused",
 			"error", err,
 			httpx.RequestIDKey, id,
@@ -63,7 +63,7 @@ func fail(w http.ResponseWriter, err error) {
 // its logs.
 func answer(err error) agent.Error {
 	code := classify(err)
-	if refused(code) {
+	if code.Refusal() {
 		return agent.Error{
 			Code:    code,
 			Message: crex.Reason(err),
@@ -85,12 +85,6 @@ func answer(err error) agent.Error {
 		Code:    code,
 		Message: errMsgInternal,
 	}
-}
-
-// Whether code refuses the request, rather than report a failure of the
-// agent.
-func refused(code agent.ErrorCode) bool {
-	return code != agent.ErrorCodeInternalError && code != agent.ErrorCodeUnavailable
 }
 
 // Returns the error code of err.
