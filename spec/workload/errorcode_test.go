@@ -13,7 +13,6 @@ func TestErrorCodeHTTPStatus(t *testing.T) {
 	}{
 		{ErrorCodeWorkerNotIdentified, http.StatusForbidden},
 		{ErrorCodeEndpointNotFound, http.StatusNotFound},
-		{ErrorCodeTooManyRequests, http.StatusTooManyRequests},
 		{ErrorCodeInternalError, http.StatusInternalServerError},
 		{"unknown", http.StatusInternalServerError},
 	}

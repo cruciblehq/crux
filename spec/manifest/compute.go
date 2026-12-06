@@ -27,8 +27,8 @@ type Compute struct {
 	// Provider type.
 	//
 	// Determines the type of [Compute.Config], which holds the configuration
-	// fields specific to that provider. Currently supported providers are
-	// [ComputeTypeAWS] for AWS EC2 and [ComputeTypeLocal].
+	// fields specific to that provider. The providers are [ComputeTypeAWS] for
+	// AWS EC2 and [ComputeTypeLocal].
 	Type ComputeType `codec:"type"`
 
 	// Configuration specific to the provider.

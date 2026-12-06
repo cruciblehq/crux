@@ -9,8 +9,6 @@ const MaxExecMessageSize = 16 << 20
 //
 // Each field configures one aspect of the process's environment. Fields with
 // zero values fall back to defaults from the OCI spec or image configuration.
-// HostNetwork is a placeholder for future network policy controls. Until
-// Crucible's security policy exists, it is the only way to relax the network.
 type ExecOptions struct {
 
 	// OCI runtime spec applied as the base configuration at container start.
@@ -28,12 +26,9 @@ type ExecOptions struct {
 	// User identity as numeric "uid" or "uid:gid".
 	User string `codec:"user,omitempty"`
 
-	// The network baseline for containers is a restricted network. This field
-	// relaxes that restriction to use the host network.
-	//
-	// Note: this is just a placeholder for future network policy controls. For
-	// now, it enables the use of the host network while Crucible's security
-	// policy is not implemented.
+	// Whether the container uses the network of the instance instead of a
+	// network of its own, which has no connections. Build steps and workers
+	// use it to reach the network.
 	HostNetwork bool `codec:"host_network,omitempty"`
 }
 
