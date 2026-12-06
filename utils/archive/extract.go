@@ -23,37 +23,62 @@ const descExtractArchive = "cannot extract archive"
 // tree. dest must not exist; if it does, the error wraps [os.ErrExist]. Parent
 // directories are created as needed. dest gets mode [file.DefaultDirMode].
 func Extract(r io.Reader, dest string, f Format) error {
-	if _, err := os.Lstat(dest); err == nil {
-		return crex.Fail(os.ErrExist).
-			Description(descExtractArchive).
-			Reason("%q exists", dest).
-			Err()
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return crex.From(err).
-			Description(descExtractArchive).
-			Reason("the destination could not be checked").
-			Err()
+	if err := checkMissing(dest); err != nil {
+		return err
 	}
-
-	parent := filepath.Dir(dest)
-	if err := os.MkdirAll(parent, os.ModePerm); err != nil {
-		return crex.From(err).
-			Description(descExtractArchive).
-			Reason("the parent directory could not be created").
-			Err()
-	}
-	tmp, err := os.MkdirTemp(parent, fmt.Sprintf("%s*", file.TempPrefix))
+	tmp, err := tempDirFor(dest)
 	if err != nil {
-		return crex.From(err).
-			Description(descExtractArchive).
-			Reason("a temporary directory could not be created").
-			Err()
+		return err
 	}
 	defer os.RemoveAll(tmp)
 
 	if err := extract(r, tmp, f); err != nil {
 		return err
 	}
+	return moveIntoPlace(tmp, dest)
+}
+
+// Checks that dest does not exist. When it does, the error wraps [os.ErrExist].
+func checkMissing(dest string) error {
+	_, err := os.Lstat(dest)
+	if err == nil {
+		return crex.Fail(os.ErrExist).
+			Description(descExtractArchive).
+			Reason("%q exists", dest).
+			Err()
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return crex.From(err).
+			Description(descExtractArchive).
+			Reason("the destination could not be checked").
+			Err()
+	}
+	return nil
+}
+
+// Creates a temporary directory next to dest, creating the parent of dest as
+// needed, and returns its path.
+func tempDirFor(dest string) (string, error) {
+	parent := filepath.Dir(dest)
+	if err := os.MkdirAll(parent, os.ModePerm); err != nil {
+		return "", crex.From(err).
+			Description(descExtractArchive).
+			Reason("the parent directory could not be created").
+			Err()
+	}
+	tmp, err := os.MkdirTemp(parent, fmt.Sprintf("%s*", file.TempPrefix))
+	if err != nil {
+		return "", crex.From(err).
+			Description(descExtractArchive).
+			Reason("a temporary directory could not be created").
+			Err()
+	}
+	return tmp, nil
+}
+
+// Gives tmp, an extracted tree, mode [file.DefaultDirMode] and renames it to
+// dest.
+func moveIntoPlace(tmp, dest string) error {
 	if err := os.Chmod(tmp, file.DefaultDirMode); err != nil {
 		return crex.From(err).
 			Description(descExtractArchive).
@@ -114,24 +139,26 @@ func readTar(tr *tar.Reader, dest string) error {
 		if err != nil {
 			return crex.Wrap(ErrInvalidArchive, err)
 		}
-
-		target, err := validateAndJoinPath(dest, header.Name)
-		if err != nil {
-			return err
-		}
-
-		if target == "" {
-			continue
-		}
-
-		if err := validatePathComponents(dest, filepath.Dir(target)); err != nil {
-			return err
-		}
-
-		if err := extractEntry(header, tr, dest, target); err != nil {
+		if err := extractChecked(header, tr, dest); err != nil {
 			return err
 		}
 	}
+}
+
+// Extracts the entry of header, read from tr, into dest, once its path is
+// checked to stay inside dest. The entry for dest itself is skipped.
+func extractChecked(header *tar.Header, tr *tar.Reader, dest string) error {
+	target, err := validateAndJoinPath(dest, header.Name)
+	if err != nil {
+		return err
+	}
+	if target == "" {
+		return nil
+	}
+	if err := validatePathComponents(dest, filepath.Dir(target)); err != nil {
+		return err
+	}
+	return extractEntry(header, tr, dest, target)
 }
 
 // Validates and joins an archive path with the destination directory.
@@ -180,29 +207,10 @@ func extractEntry(header *tar.Header, tr *tar.Reader, dest, target string) error
 		return extractFile(tr, target, os.FileMode(header.Mode)&os.ModePerm)
 
 	case tar.TypeSymlink:
-		if err := validateSymlink(dest, target, header.Linkname); err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
-			return err
-		}
-		if err := removeExisting(target); err != nil {
-			return err
-		}
-		return os.Symlink(header.Linkname, target)
+		return extractSymlink(header, dest, target)
 
 	case tar.TypeLink:
-		linkTarget, err := validateHardlink(dest, header.Linkname)
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
-			return err
-		}
-		if err := removeExisting(target); err != nil {
-			return err
-		}
-		return os.Link(linkTarget, target)
+		return extractHardlink(header, dest, target)
 
 	case tar.TypeXHeader, tar.TypeXGlobalHeader, tar.TypeGNULongName, tar.TypeGNULongLink:
 		return nil
@@ -210,6 +218,37 @@ func extractEntry(header *tar.Header, tr *tar.Reader, dest, target string) error
 	default:
 		return ErrUnsupportedFileType
 	}
+}
+
+// Creates the symlink of header at target, once its link is checked to stay
+// inside dest.
+func extractSymlink(header *tar.Header, dest, target string) error {
+	if err := validateSymlink(dest, target, header.Linkname); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
+		return err
+	}
+	if err := removeExisting(target); err != nil {
+		return err
+	}
+	return os.Symlink(header.Linkname, target)
+}
+
+// Creates the hard link of header at target, once its link is checked to stay
+// inside dest.
+func extractHardlink(header *tar.Header, dest, target string) error {
+	linkTarget, err := validateHardlink(dest, header.Linkname)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
+		return err
+	}
+	if err := removeExisting(target); err != nil {
+		return err
+	}
+	return os.Link(linkTarget, target)
 }
 
 // Rejects symlinks whose resolved target escapes the destination tree.
@@ -251,20 +290,32 @@ func validatePathComponents(dest, dir string) error {
 			continue
 		}
 		current = filepath.Join(current, part)
-		info, err := os.Lstat(current)
-		if os.IsNotExist(err) {
-			return nil
-		}
+		exists, err := checkComponent(current, cleanDest)
 		if err != nil {
-			return ErrInvalidPath
+			return err
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			if err := checkSymlinkEscape(current, cleanDest); err != nil {
-				return err
-			}
+		if !exists {
+			return nil
 		}
 	}
 	return nil
+}
+
+// Checks current, a component of a path inside cleanDest: a symlink must
+// resolve inside cleanDest. Returns false when current does not exist, so
+// nothing below it exists either.
+func checkComponent(current, cleanDest string) (bool, error) {
+	info, err := os.Lstat(current)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, ErrInvalidPath
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return true, checkSymlinkEscape(current, cleanDest)
+	}
+	return true, nil
 }
 
 // Rejects symlinks that escape the destination tree.

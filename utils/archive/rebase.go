@@ -35,37 +35,52 @@ func Rebase(w io.Writer, r io.Reader, from, to string) error {
 		if err != nil {
 			return crex.Wrap(ErrInvalidArchive, err)
 		}
-
-		name := rebaseName(cleanName(hdr.Name), from, to)
-		if name == "" {
+		if !rebaseHeader(hdr, from, to) {
 			continue
 		}
-		hdr.Name = name
-		if hdr.Typeflag == tar.TypeDir {
-			hdr.Name = fmt.Sprintf("%s/", name)
-		}
-		if hdr.Typeflag == tar.TypeLink {
-			hdr.Linkname = rebaseName(cleanName(hdr.Linkname), from, to)
-		}
-		hdr.Format = tar.FormatUnknown
-
-		if err := tw.WriteHeader(hdr); err != nil {
-			return crex.From(err).
-				Description(descWriteArchive).
-				Reason("the header of an entry could not be written").
-				Err()
-		}
-		if _, err := io.Copy(tw, tr); err != nil {
-			return crex.From(err).
-				Description(descWriteArchive).
-				Reason("an entry could not be copied").
-				Err()
+		if err := copyEntry(tw, hdr, tr); err != nil {
+			return err
 		}
 	}
 	if err := tw.Close(); err != nil {
 		return crex.From(err).
 			Description(descWriteArchive).
 			Reason("the end of the archive could not be written").
+			Err()
+	}
+	return nil
+}
+
+// Renames the entry of hdr, and the target of a hard link, as [rebaseName]
+// does. Returns false for the entry of the archive root, which is dropped.
+func rebaseHeader(hdr *tar.Header, from, to string) bool {
+	name := rebaseName(cleanName(hdr.Name), from, to)
+	if name == "" {
+		return false
+	}
+	hdr.Name = name
+	if hdr.Typeflag == tar.TypeDir {
+		hdr.Name = fmt.Sprintf("%s/", name)
+	}
+	if hdr.Typeflag == tar.TypeLink {
+		hdr.Linkname = rebaseName(cleanName(hdr.Linkname), from, to)
+	}
+	hdr.Format = tar.FormatUnknown
+	return true
+}
+
+// Writes hdr to tw, followed by the content of its entry, read from r.
+func copyEntry(tw *tar.Writer, hdr *tar.Header, r io.Reader) error {
+	if err := tw.WriteHeader(hdr); err != nil {
+		return crex.From(err).
+			Description(descWriteArchive).
+			Reason("the header of an entry could not be written").
+			Err()
+	}
+	if _, err := io.Copy(tw, r); err != nil {
+		return crex.From(err).
+			Description(descWriteArchive).
+			Reason("an entry could not be copied").
 			Err()
 	}
 	return nil

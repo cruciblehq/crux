@@ -48,14 +48,19 @@ func writeTree(tw *tar.Writer, src, name string) error {
 	if err != nil {
 		return err
 	}
-	if !info.IsDir() {
-		name = cleanName(name)
-		if name == "" {
-			name = filepath.Base(src)
-		}
-		return writeEntry(tw, src, name, info)
+	name = cleanName(name)
+	if info.IsDir() {
+		return writeDir(tw, src, name)
 	}
-	prefix := cleanName(name)
+	if name == "" {
+		name = filepath.Base(src)
+	}
+	return writeEntry(tw, src, name, info)
+}
+
+// Writes the directory tree at src to tw, with names relative to src under
+// prefix. src itself gets an entry unless prefix is the archive root.
+func writeDir(tw *tar.Writer, src, prefix string) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

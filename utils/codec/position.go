@@ -34,14 +34,20 @@ func collectPositions(n *yaml.Node, v any, out map[uintptr]Position) {
 	case yaml.MappingNode:
 		collectMappingPositions(n, v, out)
 	case yaml.SequenceNode:
-		s, ok := v.([]any)
-		if !ok {
-			return
-		}
-		for i, child := range n.Content {
-			if i < len(s) {
-				collectPositions(child, s[i], out)
-			}
+		collectSequencePositions(n, v, out)
+	}
+}
+
+// Adds the positions of the mappings under the sequence n, decoded into v, to
+// out.
+func collectSequencePositions(n *yaml.Node, v any, out map[uintptr]Position) {
+	s, ok := v.([]any)
+	if !ok {
+		return
+	}
+	for i, child := range n.Content {
+		if i < len(s) {
+			collectPositions(child, s[i], out)
 		}
 	}
 }

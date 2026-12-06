@@ -88,36 +88,55 @@ func (c *Codec) forFormat(f Format) *Codec {
 // the tag-declared default (if any) is applied. Returns a programming error
 // if fieldName does not exist on v's type or v is not a pointer to a struct.
 func (c *Codec) Field(src map[string]any, v any, fieldName string) error {
+	field, sf, err := structField(v, fieldName)
+	if err != nil {
+		return err
+	}
+	key, _, _ := strings.Cut(sf.Tag.Get(c.tag), ",")
+	rawVal, present := src[key]
+	if !present {
+		return c.applyFieldDefault(field, sf, src)
+	}
+	decoded, err := c.decodeAs(rawVal, sf.Type)
+	if err != nil {
+		return err
+	}
+	field.Set(decoded)
+
+	nested, _ := rawVal.(map[string]any)
+	return c.applyDefaults(field, nested)
+}
+
+// Returns the field named name of the struct v points to, with its
+// description.
+//
+// Fails with an error that blames the developer when v is not a pointer to a
+// struct, or the struct has no such field.
+func structField(v any, name string) (reflect.Value, reflect.StructField, error) {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.Elem().Kind() != reflect.Struct {
-		return crex.Fail(nil).
+		return reflect.Value{}, reflect.StructField{}, crex.Fail(nil).
 			Description("cannot decode field").
-			Reason("the decode target is a %s where a pointer to a struct is expected", crex.Safe(rv.Type().String())).
+			Reason("the decode target is a %v where a pointer to a struct is expected", crex.Safe(reflect.TypeOf(v))).
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
 	rv = rv.Elem()
-
-	sf, ok := rv.Type().FieldByName(fieldName)
+	sf, ok := rv.Type().FieldByName(name)
 	if !ok {
-		return crex.Fail(nil).
+		return reflect.Value{}, reflect.StructField{}, crex.Fail(nil).
 			Description("cannot decode field").
-			Reason("%s has no field %q", crex.Safe(rv.Type().Name()), crex.Safe(fieldName)).
+			Reason("%s has no field %q", crex.Safe(rv.Type().Name()), crex.Safe(name)).
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
+	return rv.FieldByIndex(sf.Index), sf, nil
+}
 
-	rawTag := sf.Tag.Get(c.tag)
-	key, _, _ := strings.Cut(rawTag, ",")
-
-	rawVal, present := src[key]
-	field := rv.FieldByIndex(sf.Index)
-
-	if !present {
-		return c.applyFieldDefault(field, sf, src)
-	}
-
-	tmp := reflect.New(sf.Type)
+// Decodes raw into a new value of type t, with type coercion and the hooks of
+// c ([Codec.decoderHook]).
+func (c *Codec) decodeAs(raw any, t reflect.Type) (reflect.Value, error) {
+	tmp := reflect.New(t)
 	d, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		TagName:          c.tag,
 		Result:           tmp.Interface(),
@@ -126,15 +145,12 @@ func (c *Codec) Field(src map[string]any, v any, fieldName string) error {
 		DecodeHook:       c.decoderHook(),
 	})
 	if err != nil {
-		return err
+		return reflect.Value{}, err
 	}
-	if err := d.Decode(rawVal); err != nil {
-		return err
+	if err := d.Decode(raw); err != nil {
+		return reflect.Value{}, err
 	}
-	field.Set(tmp.Elem())
-
-	nested, _ := rawVal.(map[string]any)
-	return c.applyDefaults(field, nested)
+	return tmp.Elem(), nil
 }
 
 // Returns a decode hook that delegates to [Decodable.Decode] for any target
@@ -173,28 +189,34 @@ func (c *Codec) decoderHook() mapstructure.DecodeHookFuncValue {
 // Delegates to [json.Unmarshal] or [yaml.Unmarshal] depending on the format.
 // Returns [ErrUnsupportedFormat] for unknown formats.
 func decodeMap(data []byte, f Format) (map[string]any, map[uintptr]Position, error) {
-	var m map[string]any
 	switch f {
 	case JSON:
+		var m map[string]any
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil, nil, err
 		}
 		return m, nil, nil
 	case YAML:
-		var n yaml.Node
-		if err := yaml.Unmarshal(data, &n); err != nil {
-			return nil, nil, err
-		}
-		if len(n.Content) == 0 {
-			return nil, nil, nil
-		}
-		if err := n.Decode(&m); err != nil {
-			return nil, nil, err
-		}
-		positions := make(map[uintptr]Position)
-		collectPositions(&n, m, positions)
-		return m, positions, nil
+		return decodeYAML(data)
 	default:
 		return nil, nil, crex.Developerf(ErrUnsupportedFormat, "codec format %q is not one this package knows", crex.Safe(f))
 	}
+}
+
+// Deserializes YAML bytes into a map, with the position of each map.
+func decodeYAML(data []byte) (map[string]any, map[uintptr]Position, error) {
+	var n yaml.Node
+	if err := yaml.Unmarshal(data, &n); err != nil {
+		return nil, nil, err
+	}
+	if len(n.Content) == 0 {
+		return nil, nil, nil
+	}
+	var m map[string]any
+	if err := n.Decode(&m); err != nil {
+		return nil, nil, err
+	}
+	positions := make(map[uintptr]Position)
+	collectPositions(&n, m, positions)
+	return m, positions, nil
 }

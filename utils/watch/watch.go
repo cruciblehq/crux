@@ -210,11 +210,7 @@ func (w *Watcher) RemoveAll(paths []string) error {
 // prior error exists.
 func (w *Watcher) run(callback Callback) {
 	defer close(w.stopped)
-	defer func() {
-		if err := w.watcher.Close(); err != nil && w.Err() == nil {
-			w.setErr(err)
-		}
-	}()
+	defer w.closeWatcher()
 
 	for {
 		select {
@@ -222,21 +218,34 @@ func (w *Watcher) run(callback Callback) {
 			return
 
 		case event, ok := <-w.watcher.Events:
-			if !ok {
-				return
-			}
-			if err := callback(&Event{event: event}); err != nil {
-				w.setErr(err)
+			if !ok || !w.handle(callback, event) {
 				return
 			}
 
 		case err, ok := <-w.watcher.Errors:
-			if !ok {
-				return
+			if ok {
+				w.setErr(err)
 			}
-			w.setErr(err)
 			return
 		}
+	}
+}
+
+// Passes event to callback, and keeps the error it returns. Returns false
+// when callback fails, which ends the event loop.
+func (w *Watcher) handle(callback Callback, event fsnotify.Event) bool {
+	if err := callback(&Event{event: event}); err != nil {
+		w.setErr(err)
+		return false
+	}
+	return true
+}
+
+// Closes the underlying watcher, keeping its error unless an earlier error is
+// kept.
+func (w *Watcher) closeWatcher() {
+	if err := w.watcher.Close(); err != nil && w.Err() == nil {
+		w.setErr(err)
 	}
 }
 

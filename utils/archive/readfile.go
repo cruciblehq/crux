@@ -23,6 +23,23 @@ func ReadFile(r io.Reader, f Format, name string, maxSize int64) ([]byte, error)
 	defer dr.Close()
 
 	tr := tar.NewReader(dr)
+	header, err := findFile(tr, name)
+	if err != nil {
+		return nil, err
+	}
+	if header.Size > maxSize {
+		return nil, crex.Newf(ErrFileTooLarge, "file %q in archive has %d bytes, more than the limit of %d", name, header.Size, maxSize)
+	}
+	data, err := io.ReadAll(tr)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidArchive, err)
+	}
+	return data, nil
+}
+
+// Advances tr to the first regular file written as name or as "./name", and
+// returns its header. Fails with [ErrFileNotFound] when there is none.
+func findFile(tr *tar.Reader, name string) (*tar.Header, error) {
 	for {
 		header, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -31,16 +48,8 @@ func ReadFile(r io.Reader, f Format, name string, maxSize int64) ([]byte, error)
 		if err != nil {
 			return nil, crex.Wrap(ErrInvalidArchive, err)
 		}
-		if header.Typeflag != tar.TypeReg || strings.TrimPrefix(header.Name, "./") != name {
-			continue
+		if header.Typeflag == tar.TypeReg && strings.TrimPrefix(header.Name, "./") == name {
+			return header, nil
 		}
-		if header.Size > maxSize {
-			return nil, crex.Newf(ErrFileTooLarge, "file %q in archive has %d bytes, more than the limit of %d", name, header.Size, maxSize)
-		}
-		data, err := io.ReadAll(tr)
-		if err != nil {
-			return nil, crex.Wrap(ErrInvalidArchive, err)
-		}
-		return data, nil
 	}
 }

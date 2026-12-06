@@ -98,32 +98,15 @@ func (m *MultipartWriter) Write(v any, dataType mediatype.MediaType, data io.Rea
 // cannot be decoded. The returned reader reads the data part from body, so
 // body must stay open until the data part is read.
 func ReadMultipart(contentType string, body io.Reader, mt mediatype.MediaType, f codec.Format, v any, dataType mediatype.MediaType) (io.Reader, error) {
-	bodyType, params, err := mime.ParseMediaType(contentType)
-	if err != nil || bodyType != multipartRelated || params[boundaryParam] == "" {
-		return nil, crex.Newf(ErrUnexpectedContentType, "%q is not a multipart body", contentType)
-	}
 	expected := mt.With(f)
-	if !mediatype.Matches(params[typeParam], expected) {
-		return nil, crex.Newf(ErrUnexpectedContentType, "multipart body declares message type %q where %q is expected", params[typeParam], expected)
+	r, err := multipartReader(contentType, body, expected)
+	if err != nil {
+		return nil, err
 	}
-	r := multipart.NewReader(body, params[boundaryParam])
-
+	if err := decodeMessagePart(r, expected, f, v); err != nil {
+		return nil, err
+	}
 	part, err := r.NextRawPart()
-	if err != nil {
-		return nil, crex.Wrap(ErrInvalidBody, err)
-	}
-	if ct := part.Header.Get(HeaderContentType); !mediatype.Matches(ct, expected) {
-		return nil, crex.Newf(ErrUnexpectedContentType, "message part has media type %q where %q is expected", ct, expected)
-	}
-	msg, err := io.ReadAll(part)
-	if err != nil {
-		return nil, crex.Wrap(ErrInvalidBody, err)
-	}
-	if err := codec.Decode(msg, v, f); err != nil {
-		return nil, crex.Wrap(ErrInvalidBody, err)
-	}
-
-	part, err = r.NextRawPart()
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidBody, err)
 	}
@@ -131,4 +114,37 @@ func ReadMultipart(contentType string, body io.Reader, mt mediatype.MediaType, f
 		return nil, crex.Newf(ErrUnexpectedContentType, "data part has media type %q where %q is expected", ct, dataType)
 	}
 	return part, nil
+}
+
+// Returns a reader of the parts of body, a multipart/related body with
+// Content-Type contentType, whose message parts have media type expected.
+func multipartReader(contentType string, body io.Reader, expected string) (*multipart.Reader, error) {
+	bodyType, params, err := mime.ParseMediaType(contentType)
+	if err != nil || bodyType != multipartRelated || params[boundaryParam] == "" {
+		return nil, crex.Newf(ErrUnexpectedContentType, "%q is not a multipart body", contentType)
+	}
+	if !mediatype.Matches(params[typeParam], expected) {
+		return nil, crex.Newf(ErrUnexpectedContentType, "multipart body declares message type %q where %q is expected", params[typeParam], expected)
+	}
+	return multipart.NewReader(body, params[boundaryParam]), nil
+}
+
+// Reads the next part of r, which must have media type expected, and decodes
+// it from format f into v.
+func decodeMessagePart(r *multipart.Reader, expected string, f codec.Format, v any) error {
+	part, err := r.NextRawPart()
+	if err != nil {
+		return crex.Wrap(ErrInvalidBody, err)
+	}
+	if ct := part.Header.Get(HeaderContentType); !mediatype.Matches(ct, expected) {
+		return crex.Newf(ErrUnexpectedContentType, "message part has media type %q where %q is expected", ct, expected)
+	}
+	msg, err := io.ReadAll(part)
+	if err != nil {
+		return crex.Wrap(ErrInvalidBody, err)
+	}
+	if err := codec.Decode(msg, v, f); err != nil {
+		return crex.Wrap(ErrInvalidBody, err)
+	}
+	return nil
 }
