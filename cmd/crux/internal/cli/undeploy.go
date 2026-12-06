@@ -6,7 +6,6 @@ import (
 
 	"github.com/cruciblehq/crux/compute"
 	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/utils-go/crex"
 )
 
@@ -37,7 +36,7 @@ func (c *UndeployCmd) undeploy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if man.Resource.Type != manifest.TypeBlueprint && man.Resource.Type != manifest.TypeService {
+	if !man.Resource.Type.Deployable() {
 		return crex.Fail(nil).
 			Reason("a %s cannot be deployed", man.Resource.Type).
 			Recovery("Undeploy a blueprint or a service.").
