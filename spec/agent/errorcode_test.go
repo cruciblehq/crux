@@ -53,3 +53,12 @@ func TestErrorCodeHTTPStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestErrorCodeRefusal(t *testing.T) {
+	if !ErrorCodeBlueprintNotFound.Refusal() {
+		t.Errorf("ErrorCode(%q).Refusal() = false, want true", ErrorCodeBlueprintNotFound)
+	}
+	if ErrorCodeInternalError.Refusal() || ErrorCodeUnavailable.Refusal() {
+		t.Error("Refusal() = true for internal_error or unavailable, want false")
+	}
+}

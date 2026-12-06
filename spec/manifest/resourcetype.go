@@ -26,6 +26,12 @@ func ParseResourceType(s string) (ResourceType, error) {
 	}
 }
 
+// Whether a resource of type t can be deployed on its own. A service deployed
+// on its own runs in a blueprint named after it.
+func (t ResourceType) Deployable() bool {
+	return t == TypeBlueprint || t == TypeService
+}
+
 // Returns the error for s, which is not a known resource type, classified by
 // sentinel, the sentinel of the caller's subject.
 func unknownResourceTypeError(sentinel error, s string) error {

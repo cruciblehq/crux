@@ -19,3 +19,12 @@ func TestParseResourceType(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceTypeDeployable(t *testing.T) {
+	if !TypeBlueprint.Deployable() || !TypeService.Deployable() {
+		t.Error("Deployable() = false for blueprint or service, want true")
+	}
+	if TypeMachine.Deployable() || TypeWidget.Deployable() {
+		t.Error("Deployable() = true for machine or widget, want false")
+	}
+}

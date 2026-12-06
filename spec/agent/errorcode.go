@@ -73,3 +73,9 @@ func (c ErrorCode) HTTPStatus() int {
 	}
 	return http.StatusInternalServerError
 }
+
+// Whether the code refuses the request, rather than report a failure of the
+// agent.
+func (c ErrorCode) Refusal() bool {
+	return c != ErrorCodeInternalError && c != ErrorCodeUnavailable
+}
