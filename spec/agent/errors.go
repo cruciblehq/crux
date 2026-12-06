@@ -19,5 +19,6 @@ var (
 	ErrBlueprintNotStarted      = crex.New("blueprint not started")
 	ErrUnsupportedLocalResource = crex.New("unsupported local resource")
 	ErrInvalidDigest            = crex.New("invalid digest")
+	ErrEndpointNotFound         = crex.New("endpoint not found")
 	ErrClosed                   = crex.New("agent is closed")
 )

@@ -43,6 +43,7 @@ func TestErrorCodeHTTPStatus(t *testing.T) {
 		{ErrorCodeDigestMismatch, http.StatusConflict},
 		{ErrorCodeAgentNotEnrolled, http.StatusForbidden},
 		{ErrorCodeAgentEnrolled, http.StatusConflict},
+		{ErrorCodeEndpointNotFound, http.StatusNotFound},
 		{ErrorCodeUnavailable, http.StatusServiceUnavailable},
 		{ErrorCodeInternalError, http.StatusInternalServerError},
 		{"unknown", http.StatusInternalServerError},

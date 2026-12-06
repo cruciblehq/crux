@@ -2,10 +2,37 @@ package manifest
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/cruciblehq/utils-go/crex"
 )
+
+func TestStepDecodeKeepsLine(t *testing.T) {
+	const yaml = `version: 0
+resource:
+  type: service
+  name: acme/app
+  version: 1.0.0
+entrypoint: ["/app"]
+stages:
+  - name: service
+    steps:
+      - run: make
+      - run: make test
+`
+	m, err := Decode(strings.NewReader(yaml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := As[*Service](m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := svc.Recipe.Stages[0].Steps[1].Position.Line; got != 11 {
+		t.Errorf("Line = %d, want 11", got)
+	}
+}
 
 func TestStepValidate_Unpack(t *testing.T) {
 	s := Step{Unpack: "rootfs.tar.gz /"}

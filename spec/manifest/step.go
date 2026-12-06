@@ -1,6 +1,9 @@
 package manifest
 
-import "github.com/cruciblehq/utils-go/crex"
+import (
+	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/utils-go/crex"
+)
 
 // A build step in a recipe stage.
 //
@@ -87,6 +90,12 @@ type Step struct {
 	// modifiers set at the group level and follow the same rules as
 	// top-level steps.
 	Steps []Step `codec:"steps,omitempty"`
+
+	// Where the step starts in the manifest, when it was decoded from YAML.
+	//
+	// Neither encoded nor read from the input. The line points people at the
+	// step in crucible.yaml.
+	Position codec.Position `codec:"-"`
 }
 
 // Validates the step.

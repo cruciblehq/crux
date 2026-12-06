@@ -29,6 +29,7 @@ const (
 	ErrorCodeDigestMismatch      ErrorCode = "digest_mismatch"       // An archive does not have the digest its reference names.
 	ErrorCodeAgentNotEnrolled    ErrorCode = "agent_not_enrolled"    // The agent serves only enrollment until it is enrolled.
 	ErrorCodeAgentEnrolled       ErrorCode = "agent_enrolled"        // The agent is enrolled and refuses enrollment.
+	ErrorCodeEndpointNotFound    ErrorCode = "endpoint_not_found"    // The agent serves no such method and path.
 	ErrorCodeUnavailable         ErrorCode = "unavailable"           // A service the agent depends on cannot serve requests.
 	ErrorCodeInternalError       ErrorCode = "internal_error"        // Unexpected failure in the agent.
 )
@@ -50,6 +51,7 @@ var errorCodeStatus = map[ErrorCode]int{
 	ErrorCodeDigestMismatch:      http.StatusConflict,
 	ErrorCodeAgentNotEnrolled:    http.StatusForbidden,
 	ErrorCodeAgentEnrolled:       http.StatusConflict,
+	ErrorCodeEndpointNotFound:    http.StatusNotFound,
 	ErrorCodeUnavailable:         http.StatusServiceUnavailable,
 	ErrorCodeInternalError:       http.StatusInternalServerError,
 }
