@@ -297,14 +297,10 @@ func TestServeHTTPEnrolled(t *testing.T) {
 
 func TestServeHTTPUnknownPath(t *testing.T) {
 	w := serve(newServer(t, &fakeAgent{}), http.MethodGet, "/does-not-exist", "", nil)
-	if w.Code != http.StatusNotFound {
-		t.Errorf("status = %d, want %d", w.Code, http.StatusNotFound)
-	}
+	checkError(t, w, agent.ErrorCodeEndpointNotFound)
 }
 
 func TestServeHTTPWrongMethod(t *testing.T) {
 	w := serve(newServer(t, &fakeAgent{}), http.MethodGet, agent.LeaseContainerListPath("l1"), "", nil)
-	if w.Code != http.StatusMethodNotAllowed {
-		t.Errorf("status = %d, want %d", w.Code, http.StatusMethodNotAllowed)
-	}
+	checkError(t, w, agent.ErrorCodeEndpointNotFound)
 }

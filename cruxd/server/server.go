@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
 )
 
@@ -66,7 +67,15 @@ func New(a agent.Agent, identity *Identity, build Build) *Server {
 
 	s.handle(http.MethodPost, agent.PatternPackageList, s.importPackage)
 
+	s.mux.HandleFunc("/", s.endpointNotFound)
+
 	return s
+}
+
+// Answers unmatched requests with [agent.ErrorCodeEndpointNotFound], so every
+// answer of the agent is an [agent.Error].
+func (s *Server) endpointNotFound(w http.ResponseWriter, r *http.Request) {
+	fail(w, crex.Newf(agent.ErrEndpointNotFound, "the agent does not serve %s %s", r.Method, r.URL.Path))
 }
 
 // Routes requests with method on pattern to handler.

@@ -121,6 +121,8 @@ func classify(err error) agent.ErrorCode {
 		return agent.ErrorCodeLocalResource
 	case errors.Is(err, agent.ErrInvalidDigest):
 		return agent.ErrorCodeDigestMismatch
+	case errors.Is(err, agent.ErrEndpointNotFound):
+		return agent.ErrorCodeEndpointNotFound
 	case errors.Is(err, agent.ErrClosed):
 		return agent.ErrorCodeUnavailable
 	case errors.Is(err, agent.ErrInvalidBlueprintInfo),
