@@ -1,6 +1,6 @@
 github.com/creack/pty v1.1.9/go.mod h1:oKZEueFk5CKHvIhNR5MUki03XCEU+Q6VDXinZuGJ33E=
-github.com/cruciblehq/utils-go v0.0.0-20261205224914-a13e1c960a44 h1:wtQG54mRIaD4/R138If3w93tR3BgmqxKrae07NiUJnA=
-github.com/cruciblehq/utils-go v0.0.0-20261205224914-a13e1c960a44/go.mod h1:TRcHk6g5/W/mcnqTUO8UWzvE6ZqHku8aluUZItefKgo=
+github.com/cruciblehq/utils-go v0.0.0-20261206144431-7712d1df1ed3 h1:YANYeJvkytP4YLEgXQ2dJCqrXL5wNkHwzbvzHU/e0c4=
+github.com/cruciblehq/utils-go v0.0.0-20261206144431-7712d1df1ed3/go.mod h1:TRcHk6g5/W/mcnqTUO8UWzvE6ZqHku8aluUZItefKgo=
 github.com/go-viper/mapstructure/v2 v2.5.0 h1:vM5IJoUAy3d7zRSVtIwQgBj7BiWtMPfmPEgAXnvj1Ro=
 github.com/go-viper/mapstructure/v2 v2.5.0/go.mod h1:oJDH3BJKyqBA2TXFhDsKDGDTlndYOZ6rGS0BRZIxGhM=
 github.com/klauspost/compress v1.18.4 h1:RPhnKRAQ4Fh8zU2FY/6ZFDwTVTxgJ/EMydqSTzE9a2c=
