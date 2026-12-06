@@ -7,8 +7,13 @@ import (
 
 	"github.com/cruciblehq/crux/cmd/crux/internal"
 	"github.com/cruciblehq/crux/compute"
+	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/utils-go/crex"
 )
+
+// Recovery from a local instance that runs a version of Crucible crux does not
+// work with.
+const recoveryUpdateLocal = "Run 'crux local reset' to update the local instance."
 
 // Manages the local Crucible environment: the local instance that 'crux
 // deploy local' deploys to.
@@ -51,6 +56,8 @@ func localError(err error, description, notStarted string) error {
 			Blame(crex.BlameUser)
 	case errors.Is(err, compute.ErrUnsupportedAgentVersion), errors.Is(err, compute.ErrInstanceNotEnrolled):
 		b.Recovery("Run 'crux local reset' to create the local instance again.")
+	case errors.Is(err, agent.ErrEndpointNotFound):
+		b.Recovery(recoveryUpdateLocal)
 	}
 	return b.Err()
 }

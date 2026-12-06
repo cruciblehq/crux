@@ -24,7 +24,7 @@ var _ agent.Agent = (*client)(nil)
 // Codes not listed are failures of cruxd, with [reasonCruxdFailed] as reason.
 var errorCodes = map[agent.ErrorCode]struct {
 	sentinel error  // Sentinel the error matches, or nil.
-	reason   string // Why the request failed, when cruxd gave no message.
+	reason   string // Why the request failed.
 }{
 	agent.ErrorCodeBadRequest:          {nil, "cruxd could not accept the request"},
 	agent.ErrorCodeLeaseNotFound:       {agent.ErrLeaseNotFound, "the lease does not exist on the instance"},
@@ -41,10 +41,14 @@ var errorCodes = map[agent.ErrorCode]struct {
 	agent.ErrorCodeDigestMismatch:      {agent.ErrInvalidDigest, "a package does not have the digest its reference names"},
 	agent.ErrorCodeAgentNotEnrolled:    {ErrInstanceNotEnrolled, "the instance is not enrolled"},
 	agent.ErrorCodeAgentEnrolled:       {nil, "the instance is already enrolled"},
+	agent.ErrorCodeEndpointNotFound:    {agent.ErrEndpointNotFound, reasonVersionMismatch},
 	agent.ErrorCodeUnavailable:         {nil, "a service cruxd depends on is unavailable"},
 }
 
 const reasonCruxdFailed = "cruxd failed to complete the request"
+
+// Reason of a request that cruxd does not serve.
+const reasonVersionMismatch = "the instance runs a version of cruxd that does not work with this version of crux"
 
 // Client for cruxd, the agent on an instance, over HTTPS.
 //
@@ -196,9 +200,11 @@ func decodeResponse(resp *http.Response, status int, mt mediatype.MediaType, out
 // Returns the failure carried by resp, if any.
 //
 // An [agent.Error] body is an operation failure, whatever the status, and is
-// returned by [operationError]. Any other response with a status other than
-// status is a transport failure. When contentType is not empty, the response
-// must carry that content type.
+// returned by [operationError]. A status of 404 or 405 without one comes from
+// a cruxd older than [agent.ErrorCodeEndpointNotFound], which does not serve
+// the request. Any other response with a status other than status is a
+// transport failure. When contentType is not empty, the response must carry
+// that content type.
 func checkResponse(resp *http.Response, status int, contentType string) error {
 	ct := resp.Header.Get(httpx.HeaderContentType)
 	if mediatype.Matches(ct, agent.MediaTypeError.With(agent.BodyFormat)) {
@@ -207,6 +213,13 @@ func checkResponse(resp *http.Response, status int, contentType string) error {
 			return err
 		}
 		return operationError(&e)
+	}
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
+		return crex.Fail(ErrCruxd).
+			Is(agent.ErrEndpointNotFound).
+			Reason(reasonVersionMismatch).
+			Blame(crex.BlameSystem).
+			Err()
 	}
 	if resp.StatusCode != status {
 		return crex.Fail(ErrCruxd).
@@ -227,31 +240,29 @@ func checkResponse(resp *http.Response, status int, contentType string) error {
 // Wraps e, the error cruxd answered with.
 //
 // The returned error matches [ErrCruxd] and the sentinel of the code of e
-// ([errorCodes]), and keeps e in the chain. The message of e becomes the
-// reason, or the meaning of the code when there is no message, and the
-// returned error is public, since cruxd wrote the message for its client. A
-// failure inside cruxd blames the system, since the instance is the
-// environment of crux, and a service that is unavailable may come back. The
-// returned error keeps the identifier of the request, which finds the failure
-// in the logs of cruxd.
+// ([errorCodes]), and keeps e in the chain. The reason is the meaning of the
+// code in the words of crux, since the message of cruxd is written for crux,
+// not for people. The message goes into the details, for logs. A failure
+// inside cruxd blames the system, since the instance is the environment of
+// crux, and a service that is unavailable may come back. The returned error
+// keeps the identifier of the request, which finds the failure in the logs of
+// cruxd.
 func operationError(e *agent.Error) error {
 	code, known := errorCodes[e.Code]
-	b := crex.From(e).
-		Is(ErrCruxd).
-		Public()
+	b := crex.From(e).Is(ErrCruxd)
 	if code.sentinel != nil {
 		b.Is(code.sentinel)
 	}
-	switch {
-	case e.Message != "":
-		b.Reason("%s", e.Message)
-	case known:
+	if known {
 		b.Reason(code.reason)
-	default:
+	} else {
 		b.Reason(reasonCruxdFailed)
 	}
+	if e.Message != "" {
+		b.Detail("message", e.Message)
+	}
 	switch e.Code {
-	case agent.ErrorCodeInternalError:
+	case agent.ErrorCodeInternalError, agent.ErrorCodeEndpointNotFound:
 		b.Blame(crex.BlameSystem)
 	case agent.ErrorCodeUnavailable:
 		b.Blame(crex.BlameSystem).

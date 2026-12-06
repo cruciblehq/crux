@@ -183,7 +183,7 @@ func TestHealthUnavailable(t *testing.T) {
 	if !crex.IsTransient(err) {
 		t.Error("IsTransient() = false, want true")
 	}
-	if got, want := crex.Reason(err), "containerd is not serving"; got != want {
+	if got, want := crex.Reason(err), "a service cruxd depends on is unavailable"; got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
@@ -202,8 +202,8 @@ func TestRefusedRequestHasNoBlame(t *testing.T) {
 	if got := crex.BlameOf(err); got != crex.BlameUnknown {
 		t.Errorf("BlameOf() = %q, want %q, since only the caller knows where the request came from", got, crex.BlameUnknown)
 	}
-	if got, ok := crex.PublicReason(err); !ok || got != "container c1 does not exist" {
-		t.Errorf("PublicReason() = %q, %t, want the message of cruxd", got, ok)
+	if got, want := crex.Reason(err), "the container does not exist on the instance"; got != want {
+		t.Errorf("Reason() = %q, want %q, not the message of cruxd", got, want)
 	}
 }
 
@@ -225,6 +225,7 @@ func TestErrorCodeSentinels(t *testing.T) {
 		{agent.ErrorCodeLocalResource, agent.ErrUnsupportedLocalResource},
 		{agent.ErrorCodeDigestMismatch, agent.ErrInvalidDigest},
 		{agent.ErrorCodeAgentNotEnrolled, ErrInstanceNotEnrolled},
+		{agent.ErrorCodeEndpointNotFound, agent.ErrEndpointNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.code), func(t *testing.T) {
@@ -281,6 +282,37 @@ func TestUnexpectedStatus(t *testing.T) {
 	var e *agent.Error
 	if !errors.Is(err, ErrCruxd) || errors.As(err, &e) {
 		t.Errorf("RemoveContainer() = %v, want a transport error", err)
+	}
+}
+
+func TestEndpointNotFound(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
+		writeError(t, w, agent.ErrorCodeEndpointNotFound, "the agent does not serve DELETE /containers/c1")
+	})
+	c := serveClient(t, mux)
+
+	err := c.RemoveContainer(context.Background(), "c1")
+	if !errors.Is(err, agent.ErrEndpointNotFound) {
+		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrEndpointNotFound)
+	}
+	if got := crex.Reason(err); got != reasonVersionMismatch {
+		t.Errorf("Reason() = %q, want %q", got, reasonVersionMismatch)
+	}
+	if got := crex.BlameOf(err); got != crex.BlameSystem {
+		t.Errorf("BlameOf() = %q, want %q", got, crex.BlameSystem)
+	}
+}
+
+func TestEndpointNotFoundWithoutError(t *testing.T) {
+	c := serveClient(t, http.NewServeMux())
+
+	err := c.RemoveContainer(context.Background(), "c1")
+	if !errors.Is(err, agent.ErrEndpointNotFound) {
+		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrEndpointNotFound)
+	}
+	if got := crex.Reason(err); got != reasonVersionMismatch {
+		t.Errorf("Reason() = %q, want %q", got, reasonVersionMismatch)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/cruciblehq/crux/resource"
+	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/spec/registry"
 	"github.com/cruciblehq/utils-go/crex"
@@ -121,6 +122,11 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 		return nil, crex.From(err).
 			Recovery("Set resource.type in crucible.yaml to a type crux can build.").
 			Blame(crex.BlameUser).
+			Err()
+	}
+	if errors.Is(err, agent.ErrEndpointNotFound) {
+		return nil, crex.From(err).
+			Recovery(recoveryUpdateLocal).
 			Err()
 	}
 	if err != nil {

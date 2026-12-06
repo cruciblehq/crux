@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"path"
@@ -23,19 +24,21 @@ const defaultShell = "/bin/sh"
 
 // Executes a single step, dispatching to the appropriate handler.
 //
-// Run steps invoke the command in the live container. Copy steps apply a tar
-// archive of local files, or of files exported from a prior stage, to the
-// container. Unpack steps extract a local archive into the container.
-// Standalone modifier steps update the persistent stage state and optionally
-// update the image configuration. Platform groups recurse over their children
-// when the target platform matches.
+// A step restricted to another platform is skipped. Any other step is logged
+// on one line before it runs. Run steps invoke the command in the container.
+// Copy steps apply a tar archive of local files, directories, or of files
+// exported from a prior stage, to the container. Unpack steps extract a local
+// archive into the container. Standalone modifier steps update the persistent
+// stage state and optionally update the image configuration. Platform groups
+// recurse over their children.
 func (b *Builder) executeStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
-	if step.Platform != "" && len(step.Steps) > 0 {
-		return b.executePlatformGroup(ctx, ctr, step, state, stageImages)
-	}
-
 	if step.Platform != "" && !matchesBuildPlatform(step.Platform) {
 		return nil
+	}
+	slog.Info(fmt.Sprintf("%s %s", stepLabel(state.name, step), stepText(step)))
+
+	if step.Platform != "" && len(step.Steps) > 0 {
+		return b.executePlatformGroup(ctx, ctr, step, state, stageImages)
 	}
 
 	switch {
@@ -50,15 +53,11 @@ func (b *Builder) executeStep(ctx context.Context, ctr agent.ContainerID, step *
 	}
 }
 
-// Executes a platform-scoped group of steps when the platform matches.
+// Executes a platform-scoped group of steps, whose platform matches the build.
 //
 // Group-level modifier fields are applied to the persistent stage state before
-// the children are executed. If the platform does not match the current build
-// target, all children are skipped.
+// the children are executed.
 func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
-	if !matchesBuildPlatform(step.Platform) {
-		return nil
-	}
 	if hasModifiers(step) {
 		applyStateModifiers(state, step)
 	}

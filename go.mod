@@ -3,8 +3,8 @@ module github.com/cruciblehq/crux
 go 1.25.1
 
 require (
-	github.com/cruciblehq/spec v0.0.0-20261206011811-25d2fd491cd7
-	github.com/cruciblehq/utils-go v0.0.0-20261205224914-a13e1c960a44
+	github.com/cruciblehq/spec v0.0.0-20261206144457-e527f4a60e0d
+	github.com/cruciblehq/utils-go v0.0.0-20261206144431-7712d1df1ed3
 )
 
 require (

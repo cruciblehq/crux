@@ -5,10 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 
 	"github.com/cruciblehq/crux/resource/oci"
 	"github.com/cruciblehq/spec/agent"
@@ -21,6 +21,7 @@ import (
 // Tracks the cumulative effect of standalone modifier steps (shell, workdir,
 // user, env) that persist across subsequent steps in the same stage.
 type stageState struct {
+	name    string            // Name of the stage, or its number when it has no name.
 	shell   string            // Current shell executable, empty means /bin/sh.
 	workdir string            // Current working directory override, empty uses image default.
 	user    string            // Current user override in uid:gid format, empty uses image default.
@@ -42,16 +43,18 @@ func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, st
 		return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 	}
 
-	state := &stageState{}
+	state := &stageState{name: stage.Name}
+	if state.name == "" {
+		state.name = strconv.Itoa(num)
+	}
 	for j := range stage.Steps {
-		slog.Info(fmt.Sprintf("running step %d of stage %d", j+1, num))
-		if err := b.executeStep(ctx, ctr, &stage.Steps[j], state, stageImages); err != nil {
+		step := &stage.Steps[j]
+		if err := b.executeStep(ctx, ctr, step, state, stageImages); err != nil {
 			b.agent.RemoveContainer(ctx, ctr)
-			err = crex.At(crex.At(crex.Wrap(ErrBuild, err), "step", j+1), "stage", num)
+			err = crex.AtName(crex.At(crex.Wrap(ErrBuild, err), "line", step.Position.Line), "stage", state.name)
 			if errors.Is(err, ErrStepFailed) {
 				return "", crex.From(err).
-					Description("build step failed").
-					Reason("step %d of stage %d failed", crex.Safe(j+1), crex.Safe(num)).
+					Description("build step %s failed", stepLabel(state.name, step)).
 					Recovery("Check the output above, fix the step in crucible.yaml, then build again.").
 					Blame(crex.BlameUser).
 					Err()
