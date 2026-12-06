@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/httpx"
 	"github.com/cruciblehq/utils-go/mediatype"
@@ -202,8 +203,34 @@ func TestRefusedRequestHasNoBlame(t *testing.T) {
 	if got := crex.BlameOf(err); got != crex.BlameUnknown {
 		t.Errorf("BlameOf() = %q, want %q, since only the caller knows where the request came from", got, crex.BlameUnknown)
 	}
-	if got, want := crex.Reason(err), "the container does not exist on the instance"; got != want {
+	if got, want := crex.Reason(err), "container c1 does not exist on the instance"; got != want {
 		t.Errorf("Reason() = %q, want %q, not the message of cruxd", got, want)
+	}
+}
+
+func TestBlueprintErrorNamesBlueprint(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(route(http.MethodDelete, agent.PatternBlueprint), func(w http.ResponseWriter, r *http.Request) {
+		writeError(t, w, agent.ErrorCodeBlueprintStarted, "failure")
+	})
+	c := serveClient(t, mux)
+
+	err := c.RemoveBlueprint(context.Background(), manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"})
+	if got, want := crex.Reason(err), "blueprint acme/shop 1.0.0 is already started"; got != want {
+		t.Errorf("Reason() = %q, want %q", got, want)
+	}
+}
+
+func TestErrorAboutSubjectNotInRequest(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc(route(http.MethodGet, agent.PatternBlueprintList), func(w http.ResponseWriter, r *http.Request) {
+		writeError(t, w, agent.ErrorCodeBlueprintNotFound, "failure")
+	})
+	c := serveClient(t, mux)
+
+	_, err := c.ListBlueprints(context.Background())
+	if got := crex.Reason(err); got != reasonCruxdFailed {
+		t.Errorf("Reason() = %q, want %q", got, reasonCruxdFailed)
 	}
 }
 

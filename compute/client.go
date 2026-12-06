@@ -21,28 +21,31 @@ var _ agent.Agent = (*client)(nil)
 
 // What each error code in an [agent.Error] means to crux.
 //
-// Codes not listed are failures of cruxd, with [reasonCruxdFailed] as reason.
+// A code about a subject of the request, such as a blueprint, names it in its
+// reason. Codes not listed are failures of cruxd, with [reasonCruxdFailed] as
+// reason.
 var errorCodes = map[agent.ErrorCode]struct {
-	sentinel error  // Sentinel the error matches, or nil.
-	reason   string // Why the request failed.
+	sentinel error                  // Sentinel the error matches, or nil.
+	subject  func(s subject) string // Name of the subject of the request, or nil.
+	reason   string                 // Why the request failed, with %s for the name when subject is set.
 }{
-	agent.ErrorCodeBadRequest:          {nil, "cruxd could not accept the request"},
-	agent.ErrorCodeLeaseNotFound:       {agent.ErrLeaseNotFound, "the lease does not exist on the instance"},
-	agent.ErrorCodeImageNotFound:       {agent.ErrImageNotFound, "the image does not exist on the instance"},
-	agent.ErrorCodePathNotFound:        {agent.ErrPathNotFound, "the path does not exist in the image"},
-	agent.ErrorCodeContainerNotFound:   {agent.ErrContainerNotFound, "the container does not exist on the instance"},
-	agent.ErrorCodeContainerStarted:    {agent.ErrContainerStarted, "the container is already started"},
-	agent.ErrorCodeContainerNotStarted: {agent.ErrContainerNotStarted, "the container is not started"},
-	agent.ErrorCodeBlueprintNotFound:   {agent.ErrBlueprintNotFound, "the blueprint does not exist on the instance"},
-	agent.ErrorCodeBlueprintExists:     {agent.ErrBlueprintExists, "the blueprint already exists on the instance"},
-	agent.ErrorCodeBlueprintStarted:    {agent.ErrBlueprintStarted, "the blueprint is already started"},
-	agent.ErrorCodeBlueprintNotStarted: {agent.ErrBlueprintNotStarted, "the blueprint is not started"},
-	agent.ErrorCodeLocalResource:       {agent.ErrUnsupportedLocalResource, "the instance does not accept local resources"},
-	agent.ErrorCodeDigestMismatch:      {agent.ErrInvalidDigest, "a package does not have the digest its reference names"},
-	agent.ErrorCodeAgentNotEnrolled:    {ErrInstanceNotEnrolled, "the instance is not enrolled"},
-	agent.ErrorCodeAgentEnrolled:       {nil, "the instance is already enrolled"},
-	agent.ErrorCodeEndpointNotFound:    {agent.ErrEndpointNotFound, reasonVersionMismatch},
-	agent.ErrorCodeUnavailable:         {nil, "a service cruxd depends on is unavailable"},
+	agent.ErrorCodeBadRequest:          {nil, nil, "cruxd could not accept the request"},
+	agent.ErrorCodeLeaseNotFound:       {agent.ErrLeaseNotFound, subject.leaseName, "lease %s does not exist on the instance"},
+	agent.ErrorCodeImageNotFound:       {agent.ErrImageNotFound, subject.imageName, "image %s does not exist on the instance"},
+	agent.ErrorCodePathNotFound:        {agent.ErrPathNotFound, subject.pathName, "path %s does not exist in the image"},
+	agent.ErrorCodeContainerNotFound:   {agent.ErrContainerNotFound, subject.containerName, "container %s does not exist on the instance"},
+	agent.ErrorCodeContainerStarted:    {agent.ErrContainerStarted, subject.containerName, "container %s is already started"},
+	agent.ErrorCodeContainerNotStarted: {agent.ErrContainerNotStarted, subject.containerName, "container %s is not started"},
+	agent.ErrorCodeBlueprintNotFound:   {agent.ErrBlueprintNotFound, subject.blueprintName, "blueprint %s does not exist on the instance"},
+	agent.ErrorCodeBlueprintExists:     {agent.ErrBlueprintExists, subject.blueprintName, "blueprint %s already exists on the instance"},
+	agent.ErrorCodeBlueprintStarted:    {agent.ErrBlueprintStarted, subject.blueprintName, "blueprint %s is already started"},
+	agent.ErrorCodeBlueprintNotStarted: {agent.ErrBlueprintNotStarted, subject.blueprintName, "blueprint %s is not started"},
+	agent.ErrorCodeLocalResource:       {agent.ErrUnsupportedLocalResource, nil, "the instance does not accept local resources"},
+	agent.ErrorCodeDigestMismatch:      {agent.ErrInvalidDigest, nil, "a package does not have the digest its reference names"},
+	agent.ErrorCodeAgentNotEnrolled:    {ErrInstanceNotEnrolled, nil, "the instance is not enrolled"},
+	agent.ErrorCodeAgentEnrolled:       {nil, nil, "the instance is already enrolled"},
+	agent.ErrorCodeEndpointNotFound:    {agent.ErrEndpointNotFound, nil, reasonVersionMismatch},
+	agent.ErrorCodeUnavailable:         {nil, nil, "a service cruxd depends on is unavailable"},
 }
 
 const reasonCruxdFailed = "cruxd failed to complete the request"
@@ -81,7 +84,7 @@ func Dial(ctx context.Context, addr string, cfg *tls.Config, revocations []byte)
 		Version:     agent.Version,
 		Revocations: revocations,
 	}
-	if err := c.call(ctx, http.MethodPost, agent.HandshakePath(), message{
+	if err := c.call(ctx, http.MethodPost, agent.HandshakePath(), subject{}, message{
 		agent.MediaTypeHandshakeRequest,
 		req,
 	}, http.StatusOK, message{
@@ -112,7 +115,7 @@ func newClient(addr string, cfg *tls.Config) *client {
 
 // Checks that cruxd and the services it depends on can serve requests.
 func (c *client) Health(ctx context.Context) error {
-	return c.call(ctx, http.MethodGet, agent.HealthPath(), message{}, http.StatusNoContent, message{})
+	return c.call(ctx, http.MethodGet, agent.HealthPath(), subject{}, message{}, http.StatusNoContent, message{})
 }
 
 // Releases idle connections to cruxd.
@@ -127,20 +130,21 @@ func (c *client) Close() error {
 	return nil
 }
 
-// Sends a request with the body in and checks that its response has status.
+// Sends a request about s with the body in and checks that its response has
+// status.
 //
 // When out is not the zero message, the response must carry a body of its
 // media type, which is decoded into its value.
-func (c *client) call(ctx context.Context, method, path string, in message, status int, out message) error {
+func (c *client) call(ctx context.Context, method, path string, s subject, in message, status int, out message) error {
 	resp, err := c.send(ctx, method, path, in)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	if out.mediaType == "" {
-		return checkResponse(resp, status, "")
+		return checkResponse(resp, s, status, "")
 	}
-	return decodeResponse(resp, status, out.mediaType, out.value)
+	return decodeResponse(resp, s, status, out.mediaType, out.value)
 }
 
 // Sends a request with the body in.
@@ -189,15 +193,17 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	return resp, nil
 }
 
-// Checks resp for a failure and decodes its body of media type mt into out.
-func decodeResponse(resp *http.Response, status int, mt mediatype.MediaType, out any) error {
-	if err := checkResponse(resp, status, mt.With(agent.BodyFormat)); err != nil {
+// Checks resp, the response to a request about s, for a failure and decodes
+// its body of media type mt into out.
+func decodeResponse(resp *http.Response, s subject, status int, mt mediatype.MediaType, out any) error {
+	if err := checkResponse(resp, s, status, mt.With(agent.BodyFormat)); err != nil {
 		return err
 	}
 	return decodeBody(resp.Body, out)
 }
 
-// Returns the failure carried by resp, if any.
+// Returns the failure carried by resp, the response to a request about s, if
+// any.
 //
 // An [agent.Error] body is an operation failure, whatever the status, and is
 // returned by [operationError]. A status of 404 or 405 without one comes from
@@ -205,14 +211,14 @@ func decodeResponse(resp *http.Response, status int, mt mediatype.MediaType, out
 // the request. Any other response with a status other than status is a
 // transport failure. When contentType is not empty, the response must carry
 // that content type.
-func checkResponse(resp *http.Response, status int, contentType string) error {
+func checkResponse(resp *http.Response, s subject, status int, contentType string) error {
 	ct := resp.Header.Get(httpx.HeaderContentType)
 	if mediatype.Matches(ct, agent.MediaTypeError.With(agent.BodyFormat)) {
 		var e agent.Error
 		if err := decodeBody(io.LimitReader(resp.Body, httpx.MaxErrorPayload), &e); err != nil {
 			return err
 		}
-		return operationError(&e)
+		return operationError(&e, s)
 	}
 	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
 		return crex.Fail(ErrCruxd).
@@ -237,26 +243,32 @@ func checkResponse(resp *http.Response, status int, contentType string) error {
 	return nil
 }
 
-// Wraps e, the error cruxd answered with.
+// Wraps e, the error cruxd answered a request about s with.
 //
 // The returned error matches [ErrCruxd] and the sentinel of the code of e
 // ([errorCodes]), and keeps e in the chain. The reason is the meaning of the
 // code in the words of crux, since the message of cruxd is written for crux,
-// not for people. The message goes into the details, for logs. A failure
-// inside cruxd blames the system, since the instance is the environment of
-// crux, and a service that is unavailable may come back. The returned error
-// keeps the identifier of the request, which finds the failure in the logs of
-// cruxd.
-func operationError(e *agent.Error) error {
+// not for people. A code about a subject that s does not name does not fit the
+// request, so it is a failure of cruxd. The message goes into the details,
+// for logs. A failure inside cruxd blames the system, since the instance is
+// the environment of crux, and a service that is unavailable may come back.
+// The returned error keeps the identifier of the request, which finds the
+// failure in the logs of cruxd.
+func operationError(e *agent.Error, s subject) error {
 	code, known := errorCodes[e.Code]
 	b := crex.From(e).Is(ErrCruxd)
 	if code.sentinel != nil {
 		b.Is(code.sentinel)
 	}
-	if known {
-		b.Reason(code.reason)
-	} else {
+	switch {
+	case !known:
 		b.Reason(reasonCruxdFailed)
+	case code.subject == nil:
+		b.Reason(code.reason)
+	case code.subject(s) == "":
+		b.Reason(reasonCruxdFailed)
+	default:
+		b.Reason(code.reason, code.subject(s))
 	}
 	if e.Message != "" {
 		b.Detail("message", e.Message)

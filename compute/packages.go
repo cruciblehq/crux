@@ -22,7 +22,7 @@ func (c *client) ImportPackage(ctx context.Context, r io.Reader) (string, error)
 		return "", err
 	}
 	defer resp.Body.Close()
-	if err := checkResponse(resp, http.StatusCreated, ""); err != nil {
+	if err := checkResponse(resp, subject{}, http.StatusCreated, ""); err != nil {
 		return "", err
 	}
 	return packageDigest(resp.Header.Get(httpx.HeaderLocation))

@@ -132,7 +132,7 @@ func requestEnrollment(ctx context.Context, r *client, name string, token []byte
 	}
 	defer resp.Body.Close()
 	var er agent.EnrollResponse
-	if err := decodeResponse(resp, http.StatusOK, agent.MediaTypeEnrollResponse, &er); err != nil {
+	if err := decodeResponse(resp, subject{}, http.StatusOK, agent.MediaTypeEnrollResponse, &er); err != nil {
 		return nil, err
 	}
 	if resp.TLS == nil {
@@ -149,7 +149,7 @@ func certifyInstance(ctx context.Context, r *client, auth *authority.Authority, 
 		return err
 	}
 	req := agent.CertifyRequest{Certificate: der}
-	return r.call(ctx, http.MethodPost, agent.CertifyPath(), message{
+	return r.call(ctx, http.MethodPost, agent.CertifyPath(), subject{}, message{
 		agent.MediaTypeCertifyRequest,
 		req,
 	}, http.StatusNoContent, message{})

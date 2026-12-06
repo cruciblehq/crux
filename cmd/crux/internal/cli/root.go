@@ -87,9 +87,9 @@ func exitParse(code int) {
 // Shows how command ended, and returns the exit code of crux.
 //
 // An interrupted command is not a failure. Any other error is shown with the
-// request under which a server logged it, if any. crux offers a report when
+// request under which a server logged it, if any. crux keeps a report when
 // the developers are at fault or nobody could tell who is, since then the
-// cause may be in crux ([offerReport]).
+// cause may be in crux ([keepReport]).
 func finish(command string, err error) int {
 	switch {
 	case err == nil:
@@ -103,7 +103,7 @@ func finish(command string, err error) int {
 		slog.Debug(fmt.Sprintf("The server logged this failure under request %v.", id))
 	}
 	if crex.IsReportable(err) {
-		offerReport(command, err)
+		keepReport(command, err)
 	}
 	return exitFailure
 }

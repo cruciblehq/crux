@@ -19,7 +19,7 @@ func (c *client) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Read
 	}
 	defer resp.Body.Close()
 	var img agent.Image
-	if err := decodeResponse(resp, http.StatusCreated, agent.MediaTypeImage, &img); err != nil {
+	if err := decodeResponse(resp, subject{lease: lease}, http.StatusCreated, agent.MediaTypeImage, &img); err != nil {
 		return "", err
 	}
 	return img.ID, nil
@@ -32,7 +32,7 @@ func (c *client) ExportImage(ctx context.Context, image agent.ImageID, w io.Writ
 		return err
 	}
 	defer resp.Body.Close()
-	if err := checkResponse(resp, http.StatusOK, agent.MediaTypeImageArchive.String()); err != nil {
+	if err := checkResponse(resp, subject{image: image}, http.StatusOK, agent.MediaTypeImageArchive.String()); err != nil {
 		return err
 	}
 	if _, err := io.Copy(w, resp.Body); err != nil {
@@ -53,7 +53,11 @@ func (c *client) ExportImageFiles(ctx context.Context, image agent.ImageID, path
 	if err != nil {
 		return nil, err
 	}
-	if err := checkResponse(resp, http.StatusOK, agent.MediaTypeFileTree.String()); err != nil {
+	s := subject{
+		image: image,
+		path:  path,
+	}
+	if err := checkResponse(resp, s, http.StatusOK, agent.MediaTypeFileTree.String()); err != nil {
 		resp.Body.Close()
 		return nil, err
 	}
@@ -63,7 +67,7 @@ func (c *client) ExportImageFiles(ctx context.Context, image agent.ImageID, path
 // Returns the config of the image.
 func (c *client) ReadImageConfig(ctx context.Context, image agent.ImageID) (agent.ImageConfig, error) {
 	var cfg agent.ImageConfig
-	if err := c.call(ctx, http.MethodGet, agent.ImageConfigPath(image), message{}, http.StatusOK, message{
+	if err := c.call(ctx, http.MethodGet, agent.ImageConfigPath(image), subject{image: image}, message{}, http.StatusOK, message{
 		agent.MediaTypeImageConfig,
 		&cfg,
 	}); err != nil {
