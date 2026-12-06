@@ -100,7 +100,7 @@ func finish(command string, err error) int {
 	}
 	crex.LogError(slog.Default(), err)
 	if id, ok := crex.DetailOf(err, httpx.RequestIDKey); ok {
-		slog.Info(fmt.Sprintf("The server logged this failure under request %v.", id))
+		slog.Debug(fmt.Sprintf("The server logged this failure under request %v.", id))
 	}
 	if crex.IsReportable(err) {
 		offerReport(command, err)

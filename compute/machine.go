@@ -21,7 +21,7 @@ const (
 	machineType      = "machine"         // Registry resource type for the machine image.
 	machineNamespace = "crucible"        // Registry namespace for the machine image.
 	machineName      = "machine-default" // Registry resource name for the machine image.
-	machineVersion   = "0.6.0"           // Pinned machine image version.
+	machineVersion   = "0.6.1"           // Pinned machine image version.
 )
 
 // Value of [runtime.GOARCH] on 64-bit ARM.
