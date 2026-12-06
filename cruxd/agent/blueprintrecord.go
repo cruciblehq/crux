@@ -60,17 +60,26 @@ func readBlueprintRecords(dir string) ([]blueprintRecord, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), blueprintRecordExt) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		rec, err := readBlueprintRecord(filepath.Join(dir, e.Name()))
 		if err != nil {
-			return nil, crex.Wrap(ErrBlueprint, err)
-		}
-		var rec blueprintRecord
-		if err := codec.Decode(data, &rec, blueprintFormat); err != nil {
-			return nil, crex.Wrapf(ErrBlueprint, err, "blueprint record %q cannot be decoded", e.Name())
+			return nil, err
 		}
 		records = append(records, rec)
 	}
 	return records, nil
+}
+
+// Reads the blueprint record at path.
+func readBlueprintRecord(path string) (blueprintRecord, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return blueprintRecord{}, crex.Wrap(ErrBlueprint, err)
+	}
+	var rec blueprintRecord
+	if err := codec.Decode(data, &rec, blueprintFormat); err != nil {
+		return blueprintRecord{}, crex.Wrapf(ErrBlueprint, err, "blueprint record %q cannot be decoded", filepath.Base(path))
+	}
+	return rec, nil
 }
 
 // Removes the record of blueprint id from dir.

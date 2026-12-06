@@ -9,6 +9,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 
+	"github.com/cruciblehq/cruxd/workload"
 	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/spec/registry/cache"
@@ -48,6 +49,7 @@ type Client struct {
 	conn           *containerd.Client                  // Containerd connection.
 	namespace      string                              // Containerd namespace for images and the containers created with [Client.CreateContainer].
 	blueprintDir   string                              // Directory holding the record of each blueprint.
+	workloads      *workload.Server                    // Server of the workload protocol, which opens the socket of each worker.
 	cacheDir       string                              // Directory of the archive cache.
 	cache          *cache.Cache                        // Archive cache used when pulling services.
 	localResources bool                                // Whether services may be local resources.
@@ -67,12 +69,13 @@ type Client struct {
 // live in namespace, and containers use runc v2 as the OCI runtime.
 // blueprintDir holds the record of each blueprint so [Client.Restore] can
 // create them again, and cacheDir holds the archives of pulled services. Both
-// are created when missing, reachable only by the current user. The cache is
-// locked until [Client.Close]. localResources says whether services may be
-// local resources; an agent that serves untrusted clients refuses them, so no
-// request can make it read its own files. Gives up connecting after
-// [connectTimeout] and returns [ErrUnavailable] on failure.
-func New(path, namespace, blueprintDir, cacheDir string, localResources bool) (*Client, error) {
+// are created when missing, reachable only by the current user. workloads
+// opens the socket of each worker. The cache is locked until [Client.Close].
+// localResources says whether services may be local resources; an agent that
+// serves untrusted clients refuses them, so no request can make it read its
+// own files. Gives up connecting after [connectTimeout] and returns
+// [ErrUnavailable] on failure.
+func New(path, namespace, blueprintDir, cacheDir string, workloads *workload.Server, localResources bool) (*Client, error) {
 	restarts, err := retry.NewExponential(minRestartDelay, 2, maxRestartDelay)
 	if err != nil {
 		return nil, err
@@ -100,6 +103,7 @@ func New(path, namespace, blueprintDir, cacheDir string, localResources bool) (*
 		conn:           conn,
 		namespace:      namespace,
 		blueprintDir:   blueprintDir,
+		workloads:      workloads,
 		cacheDir:       cacheDir,
 		cache:          archives,
 		localResources: localResources,
@@ -134,14 +138,14 @@ func (c *Client) Health(ctx context.Context) error {
 	return nil
 }
 
-// Stops expiring leases and supervising blueprints, then closes the archive
-// cache and the containerd connection.
+// Stops expiring leases and supervising blueprints, closes the sockets of the
+// workers, then closes the archive cache and the containerd connection.
 //
 // Does not affect images, containers, or blueprints. Workers keep running
-// without supervision until [Client.Restore] starts them again from their
-// images at the next start. After Close, every other method fails with an
-// error wrapping [agent.ErrClosed], and closing again does nothing and
-// returns nil.
+// without supervision and without sockets until [Client.Restore] starts them
+// again from their images at the next start. After Close, every other method
+// fails with an error wrapping [agent.ErrClosed], and closing again does
+// nothing and returns nil.
 func (c *Client) Close() error {
 	if c.closed.Swap(true) {
 		return nil
@@ -149,6 +153,17 @@ func (c *Client) Close() error {
 	close(c.done)
 	c.blueprintOps.Lock()
 	defer c.blueprintOps.Unlock()
+	c.endSupervision()
+	if err := c.cache.Close(); err != nil {
+		c.conn.Close()
+		return crex.Wrap(ErrPull, err)
+	}
+	return c.conn.Close()
+}
+
+// Stops supervising every blueprint and closes the sockets of their workers.
+// The caller must hold c.blueprintOps.
+func (c *Client) endSupervision() {
 	c.mu.Lock()
 	all := make([]*blueprint, 0, len(c.blueprints))
 	for _, b := range c.blueprints {
@@ -160,12 +175,8 @@ func (c *Client) Close() error {
 			b.cancel()
 		}
 		b.done.Wait()
+		closeSockets(b)
 	}
-	if err := c.cache.Close(); err != nil {
-		c.conn.Close()
-		return crex.Wrap(ErrPull, err)
-	}
-	return c.conn.Close()
 }
 
 // Returns [agent.ErrClosed] once [Client.Close] has been called.

@@ -121,12 +121,7 @@ func applyWhiteout(entries map[string]ocispec.Descriptor, name, base string) {
 func streamEntries(ctx context.Context, cs content.Store, layers []ocispec.Descriptor, entries map[string]ocispec.Descriptor, w io.Writer) error {
 	tw := tar.NewWriter(w)
 	for _, layer := range layers {
-		names := make(map[string]struct{})
-		for name, winningLayer := range entries {
-			if winningLayer.Digest == layer.Digest {
-				names[name] = struct{}{}
-			}
-		}
+		names := namesIn(entries, layer)
 		if len(names) == 0 {
 			continue
 		}
@@ -135,6 +130,17 @@ func streamEntries(ctx context.Context, cs content.Store, layers []ocispec.Descr
 		}
 	}
 	return tw.Close()
+}
+
+// Returns the paths in entries whose winning entry is in layer.
+func namesIn(entries map[string]ocispec.Descriptor, layer ocispec.Descriptor) map[string]struct{} {
+	names := make(map[string]struct{})
+	for name, winningLayer := range entries {
+		if winningLayer.Digest == layer.Digest {
+			names[name] = struct{}{}
+		}
+	}
+	return names
 }
 
 // Reads layer again and streams the entries named in names to tw.

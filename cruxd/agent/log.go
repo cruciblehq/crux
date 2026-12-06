@@ -11,6 +11,7 @@ const (
 	recoveryContainerd = "Check that containerd is running."
 	recoveryWorker     = "cruxd starts the worker again after the next delay. If it keeps failing, check the service image and that containerd is running."
 	recoveryCache      = "cruxd trims the cache again the next time it imports a package or creates a blueprint. If it keeps failing, check that the cache directory can be read and written."
+	recoverySocket     = "cruxd removes what the socket left the next time it starts."
 )
 
 // Logs err, a failure of background work, for whoever runs the agent.

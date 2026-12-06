@@ -58,6 +58,7 @@ type container struct {
 	snapshotID   string                       // Key of the active writable snapshot in the store.
 	snapshotter  string                       // Snapshotter name ("overlayfs").
 	opts         agent.ExecOptions            // OCI runtime spec, process settings, and network the main process starts with.
+	mounts       []specs.Mount                // Mounts added to the spec of the main process; nil for none.
 	mu           sync.Mutex                   // Serializes operations on the container.
 	ctr          containerd.Container         // Container record while started; nil when stopped.
 	task         containerd.Task              // Main task (PID 1) while started; nil when stopped.
@@ -81,7 +82,7 @@ func (c *Client) CreateContainer(ctx context.Context, lease agent.LeaseID, image
 		return "", err
 	}
 	defer release()
-	ctr, err := c.createContainer(ctx, c.namespace, path.Join("/", c.namespace), image, opts)
+	ctr, err := c.createContainer(ctx, c.namespace, path.Join("/", c.namespace), image, opts, nil)
 	if err != nil {
 		return "", err
 	}
@@ -273,37 +274,18 @@ func (c *Client) container(id agent.ContainerID) (*container, func(), error) {
 
 // Creates a container from the image in namespace.
 //
-// The container's cgroup is created under cgroupParent when it starts. See
-// [Client.CreateContainer] for the rest.
-func (c *Client) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, opts agent.ExecOptions) (*container, error) {
+// The container's cgroup is created under cgroupParent when it starts, and
+// mounts are added to its spec. See [Client.CreateContainer] for the rest.
+func (c *Client) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, opts agent.ExecOptions, mounts []specs.Mount) (*container, error) {
 	ctx = namespaces.WithNamespace(ctx, namespace)
-	img, err := c.image(ctx, image)
+	img, err := c.unpackedImage(ctx, image)
 	if err != nil {
 		return nil, err
 	}
-
-	// Unpack is idempotent; safe to call even when layers are already present.
-	if err := img.Unpack(ctx, overlayfsSnapshotter); err != nil {
-		return nil, crex.Wrap(ErrContainer, err)
-	}
-
-	// A lease keeps the writable snapshot and its content alive for the
-	// container's lifetime. The active snapshot prepared below is not referenced
-	// by any container record until the container starts, so without a lease
-	// the garbage collector can remove it (and with it its directory on disk),
-	// which later breaks layer application.
-	lease, err := c.conn.LeasesService().Create(ctx, leases.WithRandomID())
+	lease, snapshotID, err := c.leasedSnapshot(ctx, img)
 	if err != nil {
-		return nil, crex.Wrapf(ErrContainer, err, "could not create lease")
-	}
-	leaseCtx := leases.WithLease(ctx, lease.ID)
-
-	snapshotID, err := c.prepareSnapshot(leaseCtx, img)
-	if err != nil {
-		_ = c.conn.LeasesService().Delete(ctx, lease)
 		return nil, err
 	}
-
 	return &container{
 		id:           agent.ContainerID(rand.Text()),
 		conn:         c.conn,
@@ -314,7 +296,41 @@ func (c *Client) createContainer(ctx context.Context, namespace, cgroupParent st
 		snapshotID:   snapshotID,
 		snapshotter:  overlayfsSnapshotter,
 		opts:         opts,
+		mounts:       mounts,
 	}, nil
+}
+
+// Returns image from the namespace of ctx, with its layers unpacked.
+func (c *Client) unpackedImage(ctx context.Context, image agent.ImageID) (containerd.Image, error) {
+	img, err := c.image(ctx, image)
+	if err != nil {
+		return nil, err
+	}
+	// Unpack is idempotent; safe to call even when layers are already present.
+	if err := img.Unpack(ctx, overlayfsSnapshotter); err != nil {
+		return nil, crex.Wrap(ErrContainer, err)
+	}
+	return img, nil
+}
+
+// Prepares a writable snapshot for img under a new lease, and returns the
+// lease and the key of the snapshot.
+//
+// The lease keeps the snapshot and its content alive for the container's
+// lifetime. No container record references the snapshot until the container
+// starts, so without a lease the garbage collector can remove it (and with it
+// its directory on disk), which later breaks layer application.
+func (c *Client) leasedSnapshot(ctx context.Context, img containerd.Image) (leases.Lease, string, error) {
+	lease, err := c.conn.LeasesService().Create(ctx, leases.WithRandomID())
+	if err != nil {
+		return leases.Lease{}, "", crex.Wrapf(ErrContainer, err, "could not create lease")
+	}
+	snapshotID, err := c.prepareSnapshot(leases.WithLease(ctx, lease.ID), img)
+	if err != nil {
+		_ = c.conn.LeasesService().Delete(ctx, lease)
+		return leases.Lease{}, "", err
+	}
+	return lease, snapshotID, nil
 }
 
 // Prepares a new writable snapshot for img and returns its key.
@@ -394,7 +410,21 @@ func (c *container) specOpts(id string) []oci.SpecOpts {
 	if c.opts.HostNetwork {
 		opts = append(opts, oci.WithHostNamespace(specs.NetworkNamespace), withResolvConf())
 	}
+	if len(c.mounts) > 0 {
+		opts = append(opts, oci.WithMounts(c.mounts))
+	}
 	return opts
+}
+
+// Returns the cgroup path of the started container, relative to the cgroup
+// root, or "" when the container is stopped.
+func (c *container) cgroupPath() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.ctr == nil {
+		return ""
+	}
+	return path.Join(c.cgroupParent, c.ctr.ID())
 }
 
 // Creates and starts the main task of ctn and returns it with its exit channel.
@@ -648,39 +678,15 @@ func (c *container) imageConfig(ctx context.Context) (ocispec.ImageConfig, error
 //
 // Output streams live to stdout and stderr. A nil writer discards its stream.
 func (c *container) execProcess(ctx context.Context, stdout, stderr io.Writer, command string, opts *agent.ExecOptions) (int, error) {
-	execID := fmt.Sprintf("%s-%s", rand.Text(), execIDSuffix)
 	if stdout == nil {
 		stdout = io.Discard
 	}
 	if stderr == nil {
 		stderr = io.Discard
 	}
-	creator := cio.NewCreator(cio.WithStreams(nil, stdout, stderr))
-
-	spec, err := c.ctr.Spec(ctx)
-	if err != nil {
-		return 0, crex.Wrapf(ErrContainer, err, "could not get container spec")
-	}
-
-	proc, err := buildExecProcess(spec, command, opts)
+	process, exitCh, err := c.startExec(ctx, cio.NewCreator(cio.WithStreams(nil, stdout, stderr)), command, opts)
 	if err != nil {
 		return 0, err
-	}
-
-	process, err := c.task.Exec(ctx, execID, proc, creator)
-	if err != nil {
-		return 0, crex.Wrapf(ErrContainer, err, "could not create exec process")
-	}
-
-	exitCh, err := process.Wait(ctx)
-	if err != nil {
-		process.Delete(ctx)
-		return 0, crex.Wrapf(ErrContainer, err, "could not wait for exec process")
-	}
-
-	if err := process.Start(ctx); err != nil {
-		process.Delete(ctx)
-		return 0, crex.Wrapf(ErrContainer, err, "could not start exec process")
 	}
 
 	code, execErr := waitExec(ctx, process, exitCh)
@@ -693,6 +699,36 @@ func (c *container) execProcess(ctx context.Context, stdout, stderr io.Writer, c
 	process.Delete(ctx)
 
 	return code, execErr
+}
+
+// Creates command as a new process in the started task, with its streams from
+// creator, and starts it.
+//
+// Returns the process and the channel its exit status arrives on.
+func (c *container) startExec(ctx context.Context, creator cio.Creator, command string, opts *agent.ExecOptions) (containerd.Process, <-chan containerd.ExitStatus, error) {
+	spec, err := c.ctr.Spec(ctx)
+	if err != nil {
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not get container spec")
+	}
+	proc, err := buildExecProcess(spec, command, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	execID := fmt.Sprintf("%s-%s", rand.Text(), execIDSuffix)
+	process, err := c.task.Exec(ctx, execID, proc, creator)
+	if err != nil {
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not create exec process")
+	}
+	exitCh, err := process.Wait(ctx)
+	if err != nil {
+		process.Delete(ctx)
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not wait for exec process")
+	}
+	if err := process.Start(ctx); err != nil {
+		process.Delete(ctx)
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not start exec process")
+	}
+	return process, exitCh, nil
 }
 
 // Waits for process to exit and returns its exit code.

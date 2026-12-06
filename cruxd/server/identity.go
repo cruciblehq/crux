@@ -188,32 +188,18 @@ func loadRevocations(dir string, root *x509.Certificate) (*x509.RevocationList, 
 // Reads the enrollment data, generates a new key, and signs a certificate
 // for it with that key.
 func prepare(dir, enrollment string) (*Identity, error) {
-	data, err := os.ReadFile(enrollment)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, crex.Newf(ErrMissingEnrollment, "%q does not exist", enrollment)
-	}
+	e, err := readEnrollment(enrollment)
 	if err != nil {
 		return nil, err
-	}
-	var e trust.Enrollment
-	if err := codec.Decode(data, &e, codec.JSON); err != nil {
-		return nil, crex.Wrap(trust.ErrInvalidEnrollment, err)
 	}
 	root, crl, err := e.Verify()
 	if err != nil {
 		return nil, err
 	}
-
-	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	key, cert, err := selfSigned(e.Instance)
 	if err != nil {
 		return nil, err
 	}
-	tmpl := trust.LeafTemplate(e.Instance.Name(), trust.ValidFor(enrollCertLifetime), x509.ExtKeyUsageServerAuth, e.Instance.Name())
-	cert, err := trust.Sign(tmpl, nil, pub, key)
-	if err != nil {
-		return nil, err
-	}
-
 	return &Identity{
 		dir:        dir,
 		enrollment: enrollment,
@@ -228,6 +214,37 @@ func prepare(dir, enrollment string) (*Identity, error) {
 		crl:   crl,
 		token: e.Token,
 	}, nil
+}
+
+// Reads and decodes the enrollment data at path.
+func readEnrollment(path string) (trust.Enrollment, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return trust.Enrollment{}, crex.Newf(ErrMissingEnrollment, "%q does not exist", path)
+	}
+	if err != nil {
+		return trust.Enrollment{}, err
+	}
+	var e trust.Enrollment
+	if err := codec.Decode(data, &e, codec.JSON); err != nil {
+		return trust.Enrollment{}, crex.Wrap(trust.ErrInvalidEnrollment, err)
+	}
+	return e, nil
+}
+
+// Generates a new key and a certificate for it, signed with the key itself,
+// that names instance.
+func selfSigned(instance trust.InstanceID) (ed25519.PrivateKey, *x509.Certificate, error) {
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	tmpl := trust.LeafTemplate(instance.Name(), trust.ValidFor(enrollCertLifetime), x509.ExtKeyUsageServerAuth, instance.Name())
+	cert, err := trust.Sign(tmpl, nil, pub, key)
+	if err != nil {
+		return nil, nil, err
+	}
+	return key, cert, nil
 }
 
 // Whether the agent has installed a certificate signed by the root.
@@ -300,28 +317,10 @@ func (i *Identity) install(der []byte) error {
 	if i.token == nil {
 		return crex.Newf(ErrAlreadyEnrolled, "the agent on instance %q already has a certificate", i.instance)
 	}
-
-	cert, err := x509.ParseCertificate(der)
+	cert, err := i.checkCertificate(der)
 	if err != nil {
-		return crex.Wrap(ErrInvalidCertificate, err)
-	}
-	if !i.key.Public().(ed25519.PublicKey).Equal(cert.PublicKey) {
-		return crex.Newf(ErrInvalidCertificate, "certificate key does not match the agent key on instance %q", i.instance)
-	}
-	roots := x509.NewCertPool()
-	roots.AddCert(i.root)
-	chains, err := cert.Verify(x509.VerifyOptions{
-		Roots:     roots,
-		DNSName:   i.instance.Name(),
-		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	})
-	if err != nil {
-		return crex.Wrap(ErrInvalidCertificate, err)
-	}
-	if err := trust.VerifyServer(chains, i.crl); err != nil {
 		return err
 	}
-
 	if err := i.save(cert); err != nil {
 		return err
 	}
@@ -335,6 +334,33 @@ func (i *Identity) install(der []byte) error {
 	}
 	i.token = nil
 	return nil
+}
+
+// Parses the DER certificate der, and checks that it holds the agent key and
+// passes the checks a client applies when it connects. The caller must hold
+// i.mu.
+func (i *Identity) checkCertificate(der []byte) (*x509.Certificate, error) {
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidCertificate, err)
+	}
+	if !i.key.Public().(ed25519.PublicKey).Equal(cert.PublicKey) {
+		return nil, crex.Newf(ErrInvalidCertificate, "certificate key does not match the agent key on instance %q", i.instance)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(i.root)
+	chains, err := cert.Verify(x509.VerifyOptions{
+		Roots:     roots,
+		DNSName:   i.instance.Name(),
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	})
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidCertificate, err)
+	}
+	if err := trust.VerifyServer(chains, i.crl); err != nil {
+		return nil, err
+	}
+	return cert, nil
 }
 
 // Stores der as the revocation list if the root signed it and it is newer.

@@ -16,10 +16,11 @@ import (
 // One blueprint on the instance and the workers that run it.
 //
 // The blueprint's images and containers live in its own containerd namespace,
-// and its cgroup holds one cgroup per slice, which holds the cgroups of the
-// workers placed in it. While the blueprint is started, each worker is
-// supervised by its own goroutine, which runs until cancel is called and is
-// tracked by done. started is protected by [Client.mu].
+// and its cgroup holds one cgroup per slice. Each slice holds a cgroup for
+// each replica in it, which holds a cgroup for each of its workers. While the
+// blueprint is started, each worker is supervised by its own goroutine, which
+// runs until cancel is called and is tracked by done. started is protected by
+// [Client.mu].
 type blueprint struct {
 	id        manifest.BlueprintID     // Identity of the blueprint.
 	info      agent.BlueprintInfo      // Description the client created the blueprint from, without its token.
@@ -54,13 +55,12 @@ func (c *Client) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, i
 	if err := info.Validate(); err != nil {
 		return err
 	}
-	issuer, err := info.Issuer()
-	if err != nil {
+	if err := c.checkConfinement(info); err != nil {
 		return err
 	}
-	token := pullToken{
-		issuer: issuer,
-		token:  info.Token,
+	token, err := pullTokenOf(info)
+	if err != nil {
+		return err
 	}
 	info.Token = ""
 	info.TokenRegistry = ""
@@ -75,7 +75,20 @@ func (c *Client) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, i
 	if err != nil {
 		return err
 	}
-	for _, s := range info.Services {
+	if err := c.storeBlueprint(ctx, b, token); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.blueprints[id] = b
+	c.mu.Unlock()
+	c.trimCache()
+	return nil
+}
+
+// Puts the image of each service of b in its store, pulled with token, and
+// writes the record of b. Removes the namespace of b when either fails.
+func (c *Client) storeBlueprint(ctx context.Context, b *blueprint, token pullToken) error {
+	for _, s := range b.info.Services {
 		if err := c.serviceImage(ctx, b, s, token); err != nil {
 			_ = c.removeBlueprintNamespace(ctx, b.namespace)
 			return err
@@ -85,10 +98,6 @@ func (c *Client) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, i
 		_ = c.removeBlueprintNamespace(ctx, b.namespace)
 		return err
 	}
-	c.mu.Lock()
-	c.blueprints[id] = b
-	c.mu.Unlock()
-	c.trimCache()
 	return nil
 }
 
@@ -116,16 +125,9 @@ func (c *Client) StartBlueprint(ctx context.Context, id manifest.BlueprintID) er
 	// Supervision outlives the request; it ends with StopBlueprint or Close.
 	supervision, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	b.cancel = cancel
-	for _, rp := range b.replicas {
-		for _, w := range rp.workers {
-			w.mu.Lock()
-			w.restarts = 0
-			w.mu.Unlock()
-			if err := c.startWorker(ctx, b, rp, w); err != nil {
-				_ = c.stopWorkers(ctx, b)
-				return err
-			}
-		}
+	if err := c.startWorkers(ctx, b); err != nil {
+		_ = c.stopWorkers(ctx, b)
+		return err
 	}
 	if err := writeBlueprintRecord(c.blueprintDir, b.record(true)); err != nil {
 		_ = c.stopWorkers(ctx, b)
@@ -264,14 +266,7 @@ func (c *Client) Restore(ctx context.Context) error {
 // Failures are logged rather than returned: a missing image is pulled again
 // later, and a worker that fails to start is retried like one that exits.
 func (c *Client) restoreBlueprint(ctx context.Context, b *blueprint, started bool) {
-	for _, s := range b.info.Services {
-		if err := c.serviceImage(ctx, b, s, pullToken{}); err != nil {
-			logFailure("cannot restore the image of a service", "cruxd pulls the image again when the service needs it.", err,
-				"blueprint", b.id,
-				"service", s.ID,
-			)
-		}
-	}
+	c.restoreImages(ctx, b)
 	c.mu.Lock()
 	c.blueprints[b.id] = b
 	c.mu.Unlock()
@@ -280,6 +275,27 @@ func (c *Client) restoreBlueprint(ctx context.Context, b *blueprint, started boo
 	}
 	supervision, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	b.cancel = cancel
+	c.startRestoredWorkers(ctx, b)
+	c.setStarted(b, true)
+	c.supervise(supervision, b)
+}
+
+// Puts the image of each service of b back in its store, logging the images
+// that cannot be put back.
+func (c *Client) restoreImages(ctx context.Context, b *blueprint) {
+	for _, s := range b.info.Services {
+		if err := c.serviceImage(ctx, b, s, pullToken{}); err != nil {
+			logFailure("cannot restore the image of a service", "cruxd pulls the image again when the service needs it.", err,
+				"blueprint", b.id,
+				"service", s.ID,
+			)
+		}
+	}
+}
+
+// Starts each worker of b, a restored blueprint, logging the workers that
+// fail to start, which their supervisors start again.
+func (c *Client) startRestoredWorkers(ctx context.Context, b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := c.startWorker(ctx, b, rp, w); err != nil {
@@ -292,8 +308,6 @@ func (c *Client) restoreBlueprint(ctx context.Context, b *blueprint, started boo
 			}
 		}
 	}
-	c.setStarted(b, true)
-	c.supervise(supervision, b)
 }
 
 // Returns blueprint id described by info, not started.
@@ -314,31 +328,44 @@ func (c *Client) newBlueprint(id manifest.BlueprintID, info agent.BlueprintInfo,
 	maps.Copy(b.images, imgs)
 	for _, sliceID := range slices.Sorted(maps.Keys(info.Slices)) {
 		for _, desc := range info.Slices[sliceID].Replicas {
-			rp := &replica{
-				desc:   desc,
-				slice:  sliceID,
-				cgroup: path.Join("/", ns, sliceID),
-			}
-			env := info.Environments[desc.Environment].Variables
-			for _, w := range desc.Workers {
-				delays, err := retry.NewBackoff(c.restarts, restartReset)
-				if err != nil {
-					return nil, err
-				}
-				rp.workers = append(rp.workers, &worker{
-					desc: w,
-					opts: agent.ExecOptions{
-						OCI:         w.Spec.OCI,
-						Env:         env,
-						HostNetwork: true,
-					},
-					delays: delays,
-				})
+			rp, err := c.newReplica(b, sliceID, desc)
+			if err != nil {
+				return nil, err
 			}
 			b.replicas = append(b.replicas, rp)
 		}
 	}
 	return b, nil
+}
+
+// Returns replica desc of b, which runs in slice sliceID.
+//
+// Its workers use the network of the instance and the variables of the
+// environment of the replica.
+func (c *Client) newReplica(b *blueprint, sliceID string, desc manifest.Replica) (*replica, error) {
+	rp := &replica{
+		desc:   desc,
+		slice:  sliceID,
+		cgroup: path.Join("/", b.namespace, sliceID),
+	}
+	env := b.info.Environments[desc.Environment].Variables
+	for _, w := range desc.Workers {
+		delays, err := retry.NewBackoff(c.restarts, restartReset)
+		if err != nil {
+			return nil, err
+		}
+		rp.workers = append(rp.workers, &worker{
+			desc: w,
+			opts: agent.ExecOptions{
+				OCI:         w.Spec.OCI,
+				Env:         env,
+				HostNetwork: true,
+			},
+			cgroup: path.Join(rp.cgroup, desc.ID, w.Name),
+			delays: delays,
+		})
+	}
+	return rp, nil
 }
 
 // Returns the blueprint with identity id.

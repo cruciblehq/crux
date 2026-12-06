@@ -66,6 +66,9 @@ func TestNewBlueprintLayout(t *testing.T) {
 	if b.replicas[0].cgroup != "/crux.acme.shop.1.2.3/s1" {
 		t.Errorf("cgroup = %q, want %q", b.replicas[0].cgroup, "/crux.acme.shop.1.2.3/s1")
 	}
+	if got, want := b.replicas[0].workers[0].cgroup, "/crux.acme.shop.1.2.3/s1/api-7f3k/main"; got != want {
+		t.Errorf("worker cgroup = %q, want %q", got, want)
+	}
 	w := b.replicas[0].workers[0]
 	if w.opts.Env["KEY"] != "value" {
 		t.Errorf("worker env KEY = %q, want %q", w.opts.Env["KEY"], "value")

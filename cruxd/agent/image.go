@@ -170,16 +170,24 @@ func (c *Client) importArchive(ctx context.Context, r io.Reader) (containerd.Ima
 	if err != nil {
 		return nil, err
 	}
+	if err := c.removeImageNames(ctx, imgs, rec.Name); err != nil {
+		return nil, err
+	}
+	return containerd.NewImage(c.conn, rec), nil
+}
+
+// Removes the names of imgs from the namespace of ctx, except kept.
+func (c *Client) removeImageNames(ctx context.Context, imgs []images.Image, kept string) error {
 	is := c.conn.ImageService()
 	for _, img := range imgs {
-		if img.Name == rec.Name {
+		if img.Name == kept {
 			continue
 		}
 		if err := is.Delete(ctx, img.Name); err != nil && !errdefs.IsNotFound(err) {
-			return nil, crex.Wrap(ErrImport, err)
+			return crex.Wrap(ErrImport, err)
 		}
 	}
-	return containerd.NewImage(c.conn, rec), nil
+	return nil
 }
 
 // Returns the descriptor of the image manifest desc names.

@@ -149,17 +149,6 @@ func writeImageManifest(ctx context.Context, conn *containerd.Client, parentMfst
 	if extraLayer != nil {
 		layers = append(layers, *extraLayer)
 	}
-
-	// GC reference labels let the garbage collector trace reachability from
-	// the manifest to its config and layer blobs. Without them the GC may
-	// remove layer blobs before Unpack runs.
-	gcLabels := map[string]string{
-		gcLabelConfig: configDesc.Digest.String(),
-	}
-	for i, layer := range layers {
-		gcLabels[fmt.Sprintf(gcLabelLayerFormat, i)] = layer.Digest.String()
-	}
-
 	newMfst := ocispec.Manifest{
 		Versioned: imgspecs.Versioned{
 			SchemaVersion: ociSchemaVersion,
@@ -168,7 +157,20 @@ func writeImageManifest(ctx context.Context, conn *containerd.Client, parentMfst
 		Config:    configDesc,
 		Layers:    layers,
 	}
-	return writeManifestBlob(ctx, cs, newMfst, gcLabels)
+	return writeManifestBlob(ctx, cs, newMfst, gcLabels(configDesc, layers))
+}
+
+// Returns the labels that let the garbage collector trace a manifest to its
+// config and layer blobs. Without them the garbage collector may remove layer
+// blobs before they are unpacked.
+func gcLabels(config ocispec.Descriptor, layers []ocispec.Descriptor) map[string]string {
+	labels := map[string]string{
+		gcLabelConfig: config.Digest.String(),
+	}
+	for i, layer := range layers {
+		labels[fmt.Sprintf(gcLabelLayerFormat, i)] = layer.Digest.String()
+	}
+	return labels
 }
 
 // Writes the given image config to the content store as a blob.
@@ -197,13 +199,13 @@ func writeConfigBlob(ctx context.Context, cs content.Store, cfg ocispec.Image) (
 	return desc, nil
 }
 
-// Writes the given manifest to the content store as a blob with gcLabels.
+// Writes the given manifest to the content store as a blob with labels.
 //
-// gcLabels is applied both at write time and via a follow-up Update call, which
+// labels are applied both at write time and via a follow-up Update call, which
 // ensures the labels are present even when the blob already existed in the
 // store. The returned descriptor carries the media type, digest, and byte size
 // needed to reference the manifest from an index or image service entry.
-func writeManifestBlob(ctx context.Context, cs content.Store, mfst ocispec.Manifest, gcLabels map[string]string) (ocispec.Descriptor, error) {
+func writeManifestBlob(ctx context.Context, cs content.Store, mfst ocispec.Manifest, labels map[string]string) (ocispec.Descriptor, error) {
 	data, err := json.Marshal(mfst)
 	if err != nil {
 		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "encode manifest")
@@ -216,13 +218,13 @@ func writeManifestBlob(ctx context.Context, cs content.Store, mfst ocispec.Manif
 	if err := content.WriteBlob(ctx, cs,
 		fmt.Sprintf("%s-%s", manifestBlobRefPrefix, desc.Digest.Encoded()),
 		bytes.NewReader(data), desc,
-		content.WithLabels(gcLabels),
+		content.WithLabels(labels),
 	); err != nil {
 		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "write manifest")
 	}
 	if _, err := cs.Update(ctx, content.Info{
 		Digest: desc.Digest,
-		Labels: gcLabels,
+		Labels: labels,
 	}, "labels"); err != nil {
 		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "update manifest gc labels")
 	}

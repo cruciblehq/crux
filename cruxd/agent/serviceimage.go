@@ -35,28 +35,47 @@ func (c *Client) serviceImage(ctx context.Context, b *blueprint, s manifest.Ref,
 		return crex.Newf(agent.ErrUnsupportedLocalResource, "service %q is the local resource %q, which the agent does not accept", s.ID, ref.LocalPath())
 	}
 	ctx = namespaces.WithNamespace(ctx, b.namespace)
-
-	var img containerd.Image
-	if id, ok := b.images[s.ID]; ok {
-		img, err = c.image(ctx, id)
-		if err != nil && !errors.Is(err, agent.ErrImageNotFound) {
-			return err
-		}
+	img, err := c.keptImage(ctx, b, s.ID)
+	if err != nil {
+		return err
 	}
 	if img == nil {
 		if img, err = c.pullImage(ctx, ref, token); err != nil {
 			return err
 		}
 	}
+	if err := c.checkCommand(ctx, img, s.ID); err != nil {
+		return err
+	}
+	b.images[s.ID] = agent.ImageID(img.Name())
+	return nil
+}
 
+// Returns the image b.images gives for service id, from the namespace of ctx.
+//
+// Returns nil when b.images gives no image for the service, or the store no
+// longer has it.
+func (c *Client) keptImage(ctx context.Context, b *blueprint, id string) (containerd.Image, error) {
+	imgID, ok := b.images[id]
+	if !ok {
+		return nil, nil
+	}
+	img, err := c.image(ctx, imgID)
+	if errors.Is(err, agent.ErrImageNotFound) {
+		return nil, nil
+	}
+	return img, err
+}
+
+// Checks that img, the image of service id, has an entrypoint or a command.
+func (c *Client) checkCommand(ctx context.Context, img containerd.Image, id string) error {
 	_, cfg, err := readImageConfig(ctx, c.conn.ContentStore(), img.Target())
 	if err != nil {
 		return err
 	}
 	if len(cfg.Config.Entrypoint) == 0 && len(cfg.Config.Cmd) == 0 {
-		return crex.Newf(ErrBlueprint, "image of service %q has no entrypoint or command", s.ID)
+		return crex.Newf(ErrBlueprint, "image of service %q has no entrypoint or command", id)
 	}
-	b.images[s.ID] = agent.ImageID(img.Name())
 	return nil
 }
 
