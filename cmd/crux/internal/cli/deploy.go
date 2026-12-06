@@ -83,7 +83,7 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 		"blueprint", id,
 		"provider", c.Provider,
 	)
-	if err := replaceBlueprint(ctx, a, id.Name); err != nil {
+	if _, err := removeBlueprints(ctx, a, id.Name); err != nil {
 		return err
 	}
 	if err := importLocalResources(ctx, a, info.Services); err != nil {
@@ -208,12 +208,8 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 // Only the local provider can be deployed to for now. Its one instance runs
 // the one local compute of the plan.
 func (c *DeployCmd) target(p *manifest.Plan) (string, string, error) {
-	if compute.ProviderName(c.Provider) != compute.Local {
-		return "", "", crex.Fail(nil).
-			Reason("provider %q cannot be deployed to", c.Provider).
-			Recovery("Use the %q provider.", compute.Local).
-			Blame(crex.BlameUser).
-			Err()
+	if err := checkProvider(c.Provider); err != nil {
+		return "", "", err
 	}
 	var found []string
 	for id, cp := range p.Infrastructure.Compute {
@@ -231,32 +227,48 @@ func (c *DeployCmd) target(p *manifest.Plan) (string, string, error) {
 	return found[0], compute.DefaultLocalInstanceID(), nil
 }
 
-// Stops and removes every version of the blueprint named name on the instance.
-func replaceBlueprint(ctx context.Context, a agent.Agent, name string) error {
+// Returns an error unless blueprints can be deployed through the provider
+// named name. Only the local provider can for now.
+func checkProvider(name string) error {
+	if compute.ProviderName(name) != compute.Local {
+		return crex.Fail(nil).
+			Reason("provider %q cannot be deployed to", name).
+			Recovery("Use the %q provider.", compute.Local).
+			Blame(crex.BlameUser).
+			Err()
+	}
+	return nil
+}
+
+// Stops and removes every version of the blueprint named name on the instance,
+// and returns how many versions it removed.
+func removeBlueprints(ctx context.Context, a agent.Agent, name string) (int, error) {
 	blueprints, err := a.ListBlueprints(ctx)
 	if err != nil {
-		return err
+		return 0, err
 	}
+	removed := 0
 	for _, b := range blueprints {
 		if b.Name != name {
 			continue
 		}
 		state, err := a.ReadBlueprint(ctx, b)
 		if err != nil {
-			return err
+			return removed, err
 		}
 		if state.Started {
-			slog.Info("stopping previous version...", "blueprint", b)
+			slog.Info("stopping blueprint...", "blueprint", b)
 			if err := a.StopBlueprint(ctx, b); err != nil {
-				return err
+				return removed, err
 			}
 		}
-		slog.Info("removing previous version...", "blueprint", b)
+		slog.Info("removing blueprint...", "blueprint", b)
 		if err := a.RemoveBlueprint(ctx, b); err != nil {
-			return err
+			return removed, err
 		}
+		removed++
 	}
-	return nil
+	return removed, nil
 }
 
 // Imports the package of every local resource among services into the agent.

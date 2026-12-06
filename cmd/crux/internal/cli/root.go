@@ -34,6 +34,7 @@ var RootCmd struct {
 	Init     InitCmd     `cmd:"" help:"Scaffold a new resource in the working directory."`
 	Build    BuildCmd    `cmd:"" help:"Build a Crucible resource and pack it into its package archive."`
 	Deploy   DeployCmd   `cmd:"" help:"Deploy a built blueprint or service through a provider."`
+	Undeploy UndeployCmd `cmd:"" help:"Stop and remove a deployed blueprint or service."`
 	Push     PushCmd     `cmd:"" help:"Push a resource package to a registry."`
 	Unpush   UnpushCmd   `cmd:"" help:"Remove a private release from a registry."`
 	Pull     PullCmd     `cmd:"" help:"Pull a resource from a registry into the local cache."`

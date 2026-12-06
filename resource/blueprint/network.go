@@ -21,19 +21,7 @@ func deriveNetworks(p *manifest.Plan) {
 		}
 		for _, r := range s.Replicas {
 			for _, w := range r.Workers {
-				for _, rule := range w.Spec.Network.Ingress {
-					mergeIngress(net, manifest.IngressRule{
-						Protocol: rule.Protocol,
-						Port:     rule.Port,
-					})
-				}
-				for _, rule := range w.Spec.Network.Egress {
-					mergeEgress(net, manifest.EgressRule{
-						Protocol:    rule.Protocol,
-						Port:        rule.Port,
-						Destination: rule.Destination,
-					})
-				}
+				mergeNetwork(net, w.Spec.Network)
 			}
 		}
 	}
@@ -43,6 +31,23 @@ func deriveNetworks(p *manifest.Plan) {
 	}
 	for id, net := range nets {
 		p.Infrastructure.Networks[id] = *net
+	}
+}
+
+// Merges the network rules of a container into net.
+func mergeNetwork(net *manifest.Network, from manifest.Network) {
+	for _, rule := range from.Ingress {
+		mergeIngress(net, manifest.IngressRule{
+			Protocol: rule.Protocol,
+			Port:     rule.Port,
+		})
+	}
+	for _, rule := range from.Egress {
+		mergeEgress(net, manifest.EgressRule{
+			Protocol:    rule.Protocol,
+			Port:        rule.Port,
+			Destination: rule.Destination,
+		})
 	}
 }
 
