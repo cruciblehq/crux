@@ -79,10 +79,10 @@ jobs:
           mkdir -p dist
           GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
           go build -v -ldflags "\
-            -X github.com/cruciblehq/crux/cli.version=${VERSION} \
-            -X github.com/cruciblehq/crux/cli.stage=${STAGE} \
-            -X github.com/cruciblehq/crux/cli.gitCommit=${COMMIT}" \
-          -o dist/crux-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/crux
+            -X github.com/cruciblehq/crux/crux/cli.version=${VERSION} \
+            -X github.com/cruciblehq/crux/crux/cli.stage=${STAGE} \
+            -X github.com/cruciblehq/crux/crux/cli.gitCommit=${COMMIT}" \
+          -o dist/crux-${{ matrix.goos }}-${{ matrix.goarch }} ./crux/cmd/crux
 
       - name: Sign macOS binary
         if: matrix.goos == 'darwin'

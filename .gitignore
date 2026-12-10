@@ -16,8 +16,6 @@ go.work
 go.work.sum
 
 # Build outputs
-/crux
-/crux.exe
 dist/
 
 # IDE files
