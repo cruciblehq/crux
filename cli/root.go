@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/alecthomas/kong"
-	"github.com/cruciblehq/crux/cmd/crux/internal"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
 	"github.com/cruciblehq/utils-go/httpx"
@@ -56,7 +55,7 @@ func Execute(ctx context.Context) int {
 		kong.Description("Crucible resource manager.\n\nBuild, run, and distribute Crucible resources."),
 		kong.UsageOnError(),
 		kong.Vars{
-			"version": internal.Build.String(),
+			"version": Build.String(),
 		},
 		kong.BindTo(ctx, (*context.Context)(nil)),
 		kong.Exit(exitParse),
@@ -121,11 +120,11 @@ func configureLogger() {
 
 	// Configure level
 	if RootCmd.Debug {
-		internal.LogLevel.Set(slog.LevelDebug)
+		LogLevel.Set(slog.LevelDebug)
 	} else if RootCmd.Quiet {
-		internal.LogLevel.Set(slog.LevelWarn)
+		LogLevel.Set(slog.LevelWarn)
 	} else {
-		internal.LogLevel.Set(slog.LevelInfo)
+		LogLevel.Set(slog.LevelInfo)
 	}
 
 	// Commit

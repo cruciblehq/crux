@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/cruciblehq/crux/cmd/crux/internal"
 	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/utils-go/codec"
 	"github.com/cruciblehq/utils-go/crex"
@@ -22,7 +21,7 @@ import (
 // at debug level.
 func keepReport(command string, err error) {
 	r := crex.ReportOf(err)
-	r.Context["version"] = internal.Build.String()
+	r.Context["version"] = Build.String()
 	r.Context["os"] = runtime.GOOS
 	r.Context["arch"] = runtime.GOARCH
 	r.Context["command"] = command

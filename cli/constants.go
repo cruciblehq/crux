@@ -1,4 +1,4 @@
-package internal
+package cli
 
 import "github.com/cruciblehq/spec/reference"
 

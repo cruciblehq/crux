@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 
-	"github.com/cruciblehq/crux/cmd/crux/internal"
 	"github.com/cruciblehq/crux/compute"
 	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/utils-go/crex"
@@ -67,7 +66,7 @@ func localError(err error, description, notStarted string) error {
 //
 // fail turns provider errors into the user error of the calling command.
 func createLocal(ctx context.Context, p compute.Provider, fail func(error) error) error {
-	imagePath, err := compute.EnsureMachineImage(ctx, internal.DefaultRegistry)
+	imagePath, err := compute.EnsureMachineImage(ctx, DefaultRegistry)
 	if err != nil {
 		return fail(err)
 	}

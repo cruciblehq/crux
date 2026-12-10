@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cruciblehq/crux/cmd/crux/internal"
 	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/spec/reference"
 	"github.com/cruciblehq/spec/registry"
@@ -25,7 +24,7 @@ import (
 
 // Registry settings.
 const (
-	builtinRegistry      = "crucible"        // Registry that is always available, at [internal.DefaultRegistryURL].
+	builtinRegistry      = "crucible"        // Registry that is always available, at [DefaultRegistryURL].
 	registriesFile       = "registries.yaml" // File in the config directory that lists the configured registries.
 	registrySecretPrefix = "registry."       // Prefix of the file name in the secrets directory holding a registry's credential.
 )
@@ -98,7 +97,7 @@ func (c *registryConfig) find(name string) (registryEntry, bool) {
 	if name == builtinRegistry {
 		return registryEntry{
 			Name: builtinRegistry,
-			URL:  internal.DefaultRegistryURL,
+			URL:  DefaultRegistryURL,
 		}, true
 	}
 	for _, e := range c.Registries {
@@ -210,7 +209,7 @@ func openRegistrySource(name string) (registry.Source, error) {
 	if err != nil {
 		return registry.Source{}, err
 	}
-	src, err := registry.NewSource(reg, internal.DefaultNamespace, dirs.Registry(), credentials)
+	src, err := registry.NewSource(reg, DefaultNamespace, dirs.Registry(), credentials)
 	if err != nil {
 		return registry.Source{}, err
 	}

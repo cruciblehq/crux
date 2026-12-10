@@ -7,8 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/cruciblehq/crux/cmd/crux/internal"
-	"github.com/cruciblehq/crux/cmd/crux/internal/cli"
+	"github.com/cruciblehq/crux/cli"
 	"github.com/cruciblehq/utils-go/crex"
 )
 
@@ -20,7 +19,7 @@ func main() {
 	slog.SetDefault(logger())
 
 	slog.Debug("build",
-		"version", internal.Build.String(),
+		"version", cli.Build.String(),
 	)
 
 	slog.Debug("crux is running",
@@ -40,9 +39,9 @@ func main() {
 // The initial log level is derived from build-time linker flags. The CLI
 // reconfigures and flushes the handler after parsing flags.
 func logger() *slog.Logger {
-	internal.LogLevel.Set(logLevel())
-	handler := crex.NewHandler(&internal.LogLevel)
-	return slog.New(handler.WithGroup(internal.Name))
+	cli.LogLevel.Set(logLevel())
+	handler := crex.NewHandler(&cli.LogLevel)
+	return slog.New(handler.WithGroup(cli.Name))
 }
 
 // Sets up a signal handler.
@@ -71,10 +70,10 @@ func setUpSignalHandler() (context.Context, context.CancelFunc) {
 // Debug builds default to debug level, quiet builds default to warn level, and
 // all others default to info level.
 func logLevel() slog.Level {
-	if internal.Debug {
+	if cli.Debug {
 		return slog.LevelDebug
 	}
-	if internal.Quiet {
+	if cli.Quiet {
 		return slog.LevelWarn
 	}
 	return slog.LevelInfo
