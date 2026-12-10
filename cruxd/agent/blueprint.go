@@ -3,10 +3,10 @@ package agent
 import (
 	"context"
 	"maps"
-	"path"
 	"slices"
 	"sync"
 
+	"github.com/cruciblehq/cruxd/cgroup"
 	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/spec/manifest"
 	"github.com/cruciblehq/utils-go/crex"
@@ -341,7 +341,7 @@ func (c *Client) newReplica(b *blueprint, sliceID string, desc manifest.Replica)
 	rp := &replica{
 		desc:   desc,
 		slice:  sliceID,
-		cgroup: path.Join("/", b.namespace, sliceID),
+		cgroup: cgroup.Slice(b.namespace, sliceID),
 	}
 	env := b.info.Environments[desc.Environment].Variables
 	for _, w := range desc.Workers {
@@ -356,7 +356,7 @@ func (c *Client) newReplica(b *blueprint, sliceID string, desc manifest.Replica)
 				Env:         env,
 				HostNetwork: true,
 			},
-			cgroup: path.Join(rp.cgroup, desc.ID, w.Name),
+			cgroup: cgroup.Worker(rp.cgroup, desc.ID, w.Name),
 			delays: delays,
 		})
 	}

@@ -1,6 +1,7 @@
 package workload
 
 import (
+	"errors"
 	"os"
 	"testing"
 
@@ -57,8 +58,7 @@ func TestNewServerEmptiesDir(t *testing.T) {
 }
 
 func TestServerOpen(t *testing.T) {
-	s := newServer(t)
-	sock, err := s.Open(testBlueprint, testReplica, testWorker, func() string { return "" })
+	sock, err := newServer(t).Open(testBlueprint, testReplica, testWorker, workerCgroup(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,13 @@ func TestServerOpen(t *testing.T) {
 }
 
 func TestServerOpen_InvalidIdentity(t *testing.T) {
-	if _, err := newServer(t).Open(manifest.BlueprintID{}, testReplica, testWorker, nil); err == nil {
-		t.Error("Open() = nil, want error")
+	if _, err := newServer(t).Open(manifest.BlueprintID{}, testReplica, testWorker, "/crux/worker"); !errors.Is(err, ErrInvalidAssignment) {
+		t.Errorf("Open() = %v, want %v", err, ErrInvalidAssignment)
+	}
+}
+
+func TestServerOpen_InvalidCgroup(t *testing.T) {
+	if _, err := newServer(t).Open(testBlueprint, testReplica, testWorker, "crux/worker"); !errors.Is(err, ErrInvalidAssignment) {
+		t.Errorf("Open() = %v, want %v", err, ErrInvalidAssignment)
 	}
 }

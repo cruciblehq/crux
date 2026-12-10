@@ -47,17 +47,22 @@ func (s *Server) Dir() string {
 	return s.dir
 }
 
-// Opens a socket for the worker of replica in blueprint id, and serves it
-// until [Socket.Close].
+// Opens a socket for the worker of replica in blueprint id, and starts the
+// companion that serves it.
 //
-// cgroup returns the cgroup v2 path of the worker's current container, or ""
-// when the worker has no container.
-func (s *Server) Open(id manifest.BlueprintID, replica manifest.Replica, worker manifest.Worker, cgroup func() string) (*Socket, error) {
-	identity := workload.Identity{
-		Blueprint: id,
-		Service:   replica.Service,
-		Replica:   replica.ID,
-		Worker:    worker.Name,
+// cgroupPath is the cgroup of the worker, as a path from the root of the
+// cgroup hierarchy, and holds a cgroup for each container of the worker. The
+// companion runs in a cgroup of its own below it, and answers only processes
+// in the other cgroups below it.
+func (s *Server) Open(id manifest.BlueprintID, replica manifest.Replica, worker manifest.Worker, cgroupPath string) (*Socket, error) {
+	a := assignment{
+		Identity: workload.Identity{
+			Blueprint: id,
+			Service:   replica.Service,
+			Replica:   replica.ID,
+			Worker:    worker.Name,
+		},
+		Cgroup: cgroupPath,
 	}
-	return openSocket(filepath.Join(s.dir, rand.Text()), identity, cgroup)
+	return openSocket(filepath.Join(s.dir, rand.Text()), a)
 }

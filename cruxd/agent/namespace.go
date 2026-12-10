@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	containerd "github.com/containerd/containerd/v2/client"
@@ -77,7 +76,7 @@ func (c *Client) removeBlueprintNamespace(ctx context.Context, ns string) error 
 	if err != nil && !errdefs.IsNotFound(err) && !errdefs.IsFailedPrecondition(err) {
 		return crex.Wrap(ErrBlueprint, err)
 	}
-	return removeCgroup(filepath.Join(cgroupRoot, ns))
+	return removeNamespaceCgroup(ns)
 }
 
 // Removes every image in the namespace of ctx, waiting for the garbage

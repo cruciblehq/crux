@@ -1,23 +1,21 @@
 package workload
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
-	"strings"
+	"sync/atomic"
 
 	"github.com/opencontainers/runtime-spec/specs-go"
 
+	"github.com/cruciblehq/cruxd/cgroup"
 	"github.com/cruciblehq/spec/workload"
+	"github.com/cruciblehq/utils-go/codec"
 	"github.com/cruciblehq/utils-go/crex"
 	"github.com/cruciblehq/utils-go/file"
-	"github.com/cruciblehq/utils-go/httpx"
-	"github.com/cruciblehq/utils-go/peer"
 )
 
 // Descriptions of errors from sockets.
@@ -34,39 +32,35 @@ const socketMode os.FileMode = 0o666
 // worker reads the socket and can change nothing else in the directory.
 var mountOptions = []string{"rbind", "ro", "nosuid", "nodev", "noexec"}
 
-// Messages of the errors a socket answers with.
-const (
-	msgNotIdentified    = "the calling process is not the worker of this socket"
-	msgEndpointNotFound = "the agent does not serve this request"
-	msgInternal         = "the agent failed while handling the request"
-)
+// Path that opens the program of the current process, even when its file was
+// replaced after the process started.
+const selfExecutable = "/proc/self/exe"
+
+// Name a companion runs under, as the first argument of its command line.
+const companionName = "cruxd"
 
 // The socket through which one worker talks to its agent.
 //
 // The socket lives in a directory of its own, which is mounted into the
-// worker's containers ([Socket.Mount]). It answers only processes in the
-// cgroup that cgroup returns, which follows the worker from container to
-// container as it restarts.
+// worker's containers ([Socket.Mount]). A companion serves it: a process that
+// runs [RunCompanion] in a cgroup of its own below the cgroup of the worker.
+// The agent keeps the listening socket open, so connections wait in the
+// kernel while no companion accepts them.
 type Socket struct {
-	dir      string            // Directory on the instance that holds the socket.
-	identity workload.Identity // Worker the socket belongs to.
-	cgroup   func() string     // Cgroup of the worker's current container, or "" when it has none.
-	server   *http.Server      // Server of the workload protocol on the socket.
+	dir       string            // Directory on the instance that holds the socket.
+	identity  workload.Identity // Worker the socket belongs to.
+	cgroup    string            // Cgroup of the companion, as a path from the root of the cgroup hierarchy.
+	listener  *net.UnixListener // Listening socket.
+	channel   *channel          // The agent's end of the channel to the companion.
+	companion *exec.Cmd         // Companion process.
+	exited    chan struct{}     // Closed once the companion has exited.
+	closing   atomic.Bool       // Whether Close stopped the companion.
 }
 
-// Key of the cgroup of the peer of a connection in the context of its requests.
-type peerKey struct{}
-
-// The cgroup of the peer of a connection, as the kernel reports it.
-type peerCgroup struct {
-	path string // Cgroup v2 path of the process that opened the connection.
-	err  error  // Why the cgroup could not be read; nil when path is set.
-}
-
-// Opens a socket for the worker identity in dir, a directory that must not
-// exist, and serves it until [Socket.Close].
-func openSocket(dir string, identity workload.Identity, cgroup func() string) (*Socket, error) {
-	if err := identity.Validate(); err != nil {
+// Opens a socket in dir, a directory that must not exist, for the worker of a,
+// and starts its companion.
+func openSocket(dir string, a assignment) (*Socket, error) {
+	if err := a.Validate(); err != nil {
 		return nil, err
 	}
 	listener, err := listen(dir)
@@ -75,14 +69,16 @@ func openSocket(dir string, identity workload.Identity, cgroup func() string) (*
 	}
 	s := &Socket{
 		dir:      dir,
-		identity: identity,
-		cgroup:   cgroup,
+		identity: a.Identity,
+		cgroup:   cgroup.Companion(a.Cgroup),
+		listener: listener,
+		exited:   make(chan struct{}),
 	}
-	s.server = &http.Server{
-		Handler:     s.handler(),
-		ConnContext: withPeer,
+	if err := s.startCompanion(a); err != nil {
+		_ = listener.Close()
+		_ = os.RemoveAll(dir)
+		return nil, err
 	}
-	go s.serve(listener)
 	return s, nil
 }
 
@@ -135,114 +131,156 @@ func (s *Socket) Mount() specs.Mount {
 	}
 }
 
-// Stops serving, closing every connection, and removes the directory of the
-// socket.
+// Stops the companion, closes the socket, and removes the directory of the
+// socket and the cgroup of the companion.
 func (s *Socket) Close() error {
-	closeErr := s.server.Close()
+	if err := s.stopCompanion(); err != nil {
+		return err
+	}
+	closeErr := errors.Join(s.channel.Close(), s.listener.Close())
 	if err := os.RemoveAll(s.dir); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descCloseSocket).
 			Reason("the directory %s could not be removed", s.dir).
 			Err()
 	}
-	if closeErr != nil {
-		return crex.From(closeErr).
+	if err := cgroup.Remove(s.cgroup); err != nil {
+		return crex.From(err).
 			Description(descCloseSocket).
 			Err()
 	}
+	return crex.From(closeErr).
+		Description(descCloseSocket).
+		Err()
+}
+
+// Starts the companion, and sends it the worker of a over a new channel.
+func (s *Socket) startCompanion(a assignment) error {
+	ours, theirs, err := newChannel(a)
+	if err != nil {
+		return err
+	}
+	cmd, err := s.spawn(theirs)
+	_ = theirs.Close()
+	if err != nil {
+		_ = ours.Close()
+		return err
+	}
+	s.channel = ours
+	s.companion = cmd
+	go s.watch()
 	return nil
 }
 
-// Serves the workload protocol on listener until the socket is closed.
-//
-// A failure of the listener ends the socket, and is logged, since nothing
-// waits for it.
-func (s *Socket) serve(listener net.Listener) {
-	if err := s.server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		crex.LogError(slog.Default(), crex.From(err).
-			Description("the socket of a worker stopped serving").
-			Err(),
-			"socket", s.dir,
-		)
-	}
-}
-
-// Returns the handler of the socket: requests from the worker are routed, and
-// every other request is refused.
-func (s *Socket) handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc(fmt.Sprintf("%s %s", http.MethodGet, workload.PatternIdentity), s.readIdentity)
-	mux.HandleFunc("/", endpointNotFound)
-	routed := httpx.Recover(mux, func(w http.ResponseWriter, _ *http.Request, err error) {
-		crex.LogError(slog.Default(), crex.From(err).
-			Description("cannot handle a request of a worker").
+// Returns the two ends of a new channel to a companion, with the worker of a
+// sent over it.
+func newChannel(a assignment) (*channel, *channel, error) {
+	msg, err := codec.Encode(a, channelFormat)
+	if err != nil {
+		return nil, nil, crex.From(err).
+			Description(descOpenSocket).
 			Blame(crex.BlameDeveloper).
-			Err(),
-			"socket", s.dir,
-		)
-		writeError(w, workload.ErrorCodeInternalError, msgInternal)
-	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.identified(r) {
-			writeError(w, workload.ErrorCodeWorkerNotIdentified, msgNotIdentified)
-			return
-		}
-		routed.ServeHTTP(w, r)
-	})
-}
-
-// Whether the process that opened the connection of r is in the cgroup of the
-// worker's current container, or in a cgroup below it.
-//
-// A refused request is logged at warning level, since only a process outside
-// the worker can cause it.
-func (s *Socket) identified(r *http.Request) bool {
-	expected := s.cgroup()
-	p, _ := r.Context().Value(peerKey{}).(peerCgroup)
-	if p.err == nil && expected != "" && (p.path == expected || strings.HasPrefix(p.path, expected+"/")) {
-		return true
+			Err()
 	}
-	attrs := []any{"socket", s.dir, "worker", s.identity.Worker, "caller", p.path}
-	if p.err != nil {
-		attrs = append(attrs, "error", p.err)
+	ours, theirs, err := channelPair()
+	if err != nil {
+		return nil, nil, crex.From(err).
+			Description(descOpenSocket).
+			Err()
 	}
-	slog.Warn("request refused: the caller is not the worker of the socket", attrs...)
-	return false
-}
-
-// Answers with the identity of the worker of the socket.
-func (s *Socket) readIdentity(w http.ResponseWriter, _ *http.Request) {
-	_ = httpx.Write(w, workload.MediaTypeIdentity, workload.BodyFormat, http.StatusOK, s.identity)
-}
-
-// Answers a request that no route matches with
-// [workload.ErrorCodeEndpointNotFound].
-func endpointNotFound(w http.ResponseWriter, _ *http.Request) {
-	writeError(w, workload.ErrorCodeEndpointNotFound, msgEndpointNotFound)
-}
-
-// Writes a [workload.Error] with code and message as the response.
-func writeError(w http.ResponseWriter, code workload.ErrorCode, message string) {
-	_ = httpx.Write(w, workload.MediaTypeError, workload.BodyFormat, code.HTTPStatus(), workload.Error{
-		Code:    code,
-		Message: message,
-	})
-}
-
-// Adds the cgroup of the process that opened c to ctx, for the requests on c.
-//
-// The kernel records the process when the connection is opened, so it is
-// read once for each connection.
-func withPeer(ctx context.Context, c net.Conn) context.Context {
-	conn, ok := c.(*net.UnixConn)
-	if !ok {
-		return context.WithValue(ctx, peerKey{}, peerCgroup{
-			err: crex.Newf(peer.ErrPeerNotFound, "the connection is not a Unix socket connection"),
-		})
+	if err := ours.send(msg); err != nil {
+		_ = ours.Close()
+		_ = theirs.Close()
+		return nil, nil, crex.From(err).
+			Description(descOpenSocket).
+			Err()
 	}
-	path, err := peer.Cgroup(conn)
-	return context.WithValue(ctx, peerKey{}, peerCgroup{
-		path: path,
-		err:  err,
-	})
+	return ours, theirs, nil
+}
+
+// Starts the companion in its cgroup, with copies of the listening socket and
+// of ch.
+func (s *Socket) spawn(ch *channel) (*exec.Cmd, error) {
+	files, err := s.companionFiles(ch)
+	if err != nil {
+		return nil, err
+	}
+	defer closeFiles(files)
+	if err := cgroup.Create(s.cgroup); err != nil {
+		return nil, crex.From(err).
+			Description(descOpenSocket).
+			Err()
+	}
+	cmd := &exec.Cmd{
+		Path:       selfExecutable,
+		Args:       []string{companionName, CompanionCommand},
+		Env:        []string{},
+		Dir:        "/",
+		Stderr:     os.Stderr,
+		ExtraFiles: files,
+	}
+	if err := cgroup.Start(cmd, s.cgroup); err != nil {
+		_ = cgroup.Remove(s.cgroup)
+		return nil, crex.From(err).
+			Description(descOpenSocket).
+			Err()
+	}
+	return cmd, nil
+}
+
+// Returns copies of the listening socket and of ch, which the companion finds
+// as [listenerFD] and [channelFD].
+func (s *Socket) companionFiles(ch *channel) ([]*os.File, error) {
+	listener, err := s.listener.File()
+	if err != nil {
+		return nil, crex.From(crex.Explain(err)).
+			Description(descOpenSocket).
+			Err()
+	}
+	end, err := ch.file()
+	if err != nil {
+		_ = listener.Close()
+		return nil, crex.From(err).
+			Description(descOpenSocket).
+			Err()
+	}
+	return []*os.File{listener, end}, nil
+}
+
+// Closes files, which a started process holds copies of.
+func closeFiles(files []*os.File) {
+	for _, f := range files {
+		_ = f.Close()
+	}
+}
+
+// Waits for the companion to exit, and logs an exit that [Socket.Close] did
+// not cause.
+func (s *Socket) watch() {
+	err := s.companion.Wait()
+	close(s.exited)
+	if s.closing.Load() {
+		return
+	}
+	b := crex.From(err)
+	if err == nil {
+		b = crex.Fail(nil).
+			Reason("the companion exited while its channel was open").
+			Blame(crex.BlameDeveloper)
+	}
+	failure := b.Description("the companion of a worker exited").Err()
+	crex.LogError(slog.Default(), failure, identityAttrs(s.identity)...)
+}
+
+// Kills the companion and waits for it to exit.
+func (s *Socket) stopCompanion() error {
+	s.closing.Store(true)
+	if err := s.companion.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		return crex.From(err).
+			Description(descCloseSocket).
+			Reason("the companion could not be stopped").
+			Err()
+	}
+	<-s.exited
+	return nil
 }

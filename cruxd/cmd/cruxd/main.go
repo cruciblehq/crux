@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/cruciblehq/cruxd/agent"
-	"github.com/cruciblehq/cruxd/cmd/cruxd/internal"
 	"github.com/cruciblehq/cruxd/server"
 	"github.com/cruciblehq/cruxd/workload"
 	"github.com/cruciblehq/spec/trust"
@@ -42,12 +41,14 @@ const (
 // sockets do not outlive cruxd.
 const socketDir = "/run/cruxd/sockets"
 
-// Loads the agent identity, starts the agent on containerd, and serves the
-// agent protocol until interrupted.
+// Runs the command of the command line: the agent, which loads its identity,
+// starts on containerd, and serves the agent protocol until interrupted, or the
+// companion of a worker, which the agent starts.
 func main() {
 	logger := newLogger()
+	slog.SetDefault(logger)
 
-	opts, err := parseOptions(os.Args[1:])
+	_, ctx, err := parseCommandLine(os.Args[1:])
 	if err != nil {
 		crex.LogError(logger, crex.From(err).
 			Description("cannot read the arguments").
@@ -56,7 +57,7 @@ func main() {
 			Err())
 		os.Exit(2)
 	}
-	if err := serve(logger, opts); err != nil {
+	if err := ctx.Run(logger); err != nil {
 		crex.LogError(logger, err)
 		os.Exit(1)
 	}
@@ -80,8 +81,8 @@ func serve(logger *slog.Logger, opts options) error {
 	defer client.Close()
 
 	build := server.Build{
-		Version: internal.Build.Version(),
-		Commit:  internal.Build.Commit(),
+		Version: Build.Version(),
+		Commit:  Build.Commit(),
 	}
 	s := server.New(client, id, build)
 	return run(logger, newServer(opts.Port, s, s.TLSConfig()))
@@ -126,7 +127,7 @@ func startAgent(opts options) (*agent.Client, error) {
 // level is debug for debug builds and info otherwise.
 func newLogger() *slog.Logger {
 	level := slog.LevelInfo
-	if internal.Debug {
+	if Debug {
 		level = slog.LevelDebug
 	}
 	return slog.New(crex.NewHandler(level).SetFormatter(&crex.JSONFormatter{Verbose: true}))
@@ -154,7 +155,7 @@ func run(logger *slog.Logger, srv *http.Server) error {
 
 	logger.Info("starting cruxd",
 		"addr", srv.Addr,
-		"version", internal.Build.String(),
+		"version", Build.String(),
 	)
 	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
 		return crex.From(crex.Explain(err)).

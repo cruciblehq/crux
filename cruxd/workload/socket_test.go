@@ -1,23 +1,48 @@
 package workload
 
 import (
-	"context"
-	"io"
-	"net"
+	"bytes"
+	"crypto/rand"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/cruciblehq/cruxd/cgroup"
 	"github.com/cruciblehq/spec/workload"
 	"github.com/cruciblehq/utils-go/codec"
 )
 
-func openTestSocket(t *testing.T, cgroup func() string) *Socket {
+func workerCgroup(t *testing.T) string {
 	t.Helper()
-	sock, err := newServer(t).Open(testBlueprint, testReplica, testWorker, cgroup)
+	if runtime.GOOS != "linux" {
+		t.Skip("companions run only on Linux")
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("a companion runs in a cgroup of its own, and creating one takes root")
+	}
+	if _, err := os.Stat(filepath.Join(cgroup.Root, "cgroup.controllers")); err != nil {
+		t.Skip("no cgroup v2 hierarchy is mounted")
+	}
+	base := fmt.Sprintf("/workload-test-%s", rand.Text())
+	t.Cleanup(func() {
+		if err := cgroup.Remove(base); err != nil {
+			t.Error(err)
+		}
+	})
+	return path.Join(base, "worker")
+}
+
+func openTestSocket(t *testing.T, cgroupPath string) *Socket {
+	t.Helper()
+	sock, err := newServer(t).Open(testBlueprint, testReplica, testWorker, cgroupPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,111 +54,93 @@ func openTestSocket(t *testing.T, cgroup func() string) *Socket {
 	return sock
 }
 
-func get(t *testing.T, sock *Socket, path string) *http.Response {
+func socketPath(sock *Socket) string {
+	return filepath.Join(sock.Dir(), workload.SocketName)
+}
+
+func callFrom(t *testing.T, sock *Socket, cgroupPath, target string) (int, []byte) {
 	t.Helper()
-	client := &http.Client{Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(ctx, "unix", filepath.Join(sock.Dir(), workload.SocketName))
-		},
-	}}
-	resp, err := client.Get("http://worker" + path)
+	if err := cgroup.Create(cgroupPath); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	cmd := exec.Command("/proc/self/exe", clientCommand, socketPath(sock), target)
+	cmd.Stdout = &out
+	cmd.Stderr = os.Stderr
+	if err := cgroup.Start(cmd, cgroupPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ := strings.Cut(out.String(), "\n")
+	code, err := strconv.Atoi(status)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { resp.Body.Close() })
-	return resp
-}
-
-func decodeBody(t *testing.T, resp *http.Response, v any) {
-	t.Helper()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := codec.Decode(data, v, workload.BodyFormat); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-}
-
-func checkError(t *testing.T, resp *http.Response, code workload.ErrorCode) {
-	t.Helper()
-	if resp.StatusCode != code.HTTPStatus() {
-		t.Errorf("status = %d, want %d", resp.StatusCode, code.HTTPStatus())
-	}
-	var e workload.Error
-	decodeBody(t, resp, &e)
-	if e.Code != code {
-		t.Errorf("code = %q, want %q", e.Code, code)
-	}
-}
-
-// The cgroup of this process, which a socket must expect to answer it.
-func ownCgroup(t *testing.T) string {
-	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("only Linux reports the cgroup of a peer")
-	}
-	data, err := os.ReadFile("/proc/self/cgroup")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if path, ok := strings.CutPrefix(line, "0::"); ok {
-			return path
-		}
-	}
-	t.Skip("this process is in no cgroup v2")
-	return ""
+	return code, []byte(body)
 }
 
 func TestSocketAnswersWorker(t *testing.T) {
-	cgroup := ownCgroup(t)
-	sock := openTestSocket(t, func() string { return cgroup })
-	resp := get(t, sock, workload.IdentityPath())
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusOK)
+	cg := workerCgroup(t)
+	sock := openTestSocket(t, cg)
+	code, body := callFrom(t, sock, cgroup.Container(cg, "container"), workload.IdentityPath())
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", code, http.StatusOK)
 	}
 	var got workload.Identity
-	decodeBody(t, resp, &got)
+	if err := codec.Decode(body, &got, workload.BodyFormat); err != nil {
+		t.Fatal(err)
+	}
 	if got != testIdentity() {
 		t.Errorf("identity = %+v, want %+v", got, testIdentity())
 	}
 }
 
-func TestSocketUnknownEndpoint(t *testing.T) {
-	cgroup := ownCgroup(t)
-	sock := openTestSocket(t, func() string { return cgroup })
-	checkError(t, get(t, sock, "/nothing"), workload.ErrorCodeEndpointNotFound)
+func TestSocketRefusesOtherProcess(t *testing.T) {
+	sock := openTestSocket(t, workerCgroup(t))
+	checkError(t, get(t, socketPath(sock), workload.IdentityPath()), workload.ErrorCodeWorkerNotIdentified)
 }
 
-func TestSocketRefusesWorkerWithoutContainer(t *testing.T) {
-	sock := openTestSocket(t, func() string { return "" })
-	checkError(t, get(t, sock, workload.IdentityPath()), workload.ErrorCodeWorkerNotIdentified)
+func TestSocketRefusesCompanionCgroup(t *testing.T) {
+	sock := openTestSocket(t, workerCgroup(t))
+	if code, _ := callFrom(t, sock, sock.cgroup, workload.IdentityPath()); code != http.StatusForbidden {
+		t.Errorf("status = %d, want %d", code, http.StatusForbidden)
+	}
 }
 
-func TestSocketRefusesOtherCgroup(t *testing.T) {
-	sock := openTestSocket(t, func() string { return "/crux.acme.shop.1.0.0/slice/other" })
-	checkError(t, get(t, sock, workload.IdentityPath()), workload.ErrorCodeWorkerNotIdentified)
+func TestSocketCompanionCgroup(t *testing.T) {
+	sock := openTestSocket(t, workerCgroup(t))
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", sock.companion.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.TrimSpace(string(data)), fmt.Sprintf("0::%s", sock.cgroup); got != want {
+		t.Errorf("cgroup = %q, want %q", got, want)
+	}
 }
 
 func TestSocketMount(t *testing.T) {
-	sock := openTestSocket(t, func() string { return "" })
+	sock := openTestSocket(t, workerCgroup(t))
 	m := sock.Mount()
 	if m.Destination != workload.SocketDir || m.Source != sock.Dir() {
 		t.Errorf("Mount() = %+v, want %s mounted at %s", m, sock.Dir(), workload.SocketDir)
 	}
 }
 
-func TestSocketCloseRemovesDir(t *testing.T) {
-	sock, err := newServer(t).Open(testBlueprint, testReplica, testWorker, func() string { return "" })
+func TestSocketCloseRemovesDirAndCgroup(t *testing.T) {
+	cg := workerCgroup(t)
+	sock, err := newServer(t).Open(testBlueprint, testReplica, testWorker, cg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := sock.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(sock.Dir()); !os.IsNotExist(err) {
-		t.Errorf("Stat() = %v, want the directory removed", err)
+	if _, err := os.Stat(sock.Dir()); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Stat(dir) = %v, want %v", err, os.ErrNotExist)
+	}
+	if _, err := os.Stat(filepath.Join(cgroup.Root, sock.cgroup)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("Stat(cgroup) = %v, want %v", err, os.ErrNotExist)
 	}
 }

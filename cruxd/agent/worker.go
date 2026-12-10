@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -26,23 +25,22 @@ const (
 // One worker of a replica and the container it currently runs in.
 //
 // The worker has a cgroup of its own, under the cgroup of its slice, which
-// outlives its containers: each container gets a cgroup below it. ctr, socket,
-// started, and delays belong to whoever starts and stops the worker: the
-// supervisor while it runs, and the caller that starts or stops the blueprint
-// otherwise. mu protects running, restarts, and containerCgroup, which are
-// read from outside.
+// outlives its containers: each container gets a cgroup below it, and so does
+// the companion that serves the worker's socket. ctr, socket, started, and
+// delays belong to whoever starts and stops the worker: the supervisor while it
+// runs, and the caller that starts or stops the blueprint otherwise. mu
+// protects running and restarts, which are read from outside.
 type worker struct {
-	desc            manifest.Worker   // Worker as the description gives it.
-	opts            agent.ExecOptions // Container spec and environment of the main process.
-	cgroup          string            // Cgroup path of the worker, relative to the cgroup root.
-	delays          *retry.Backoff    // Delays before restarts.
-	ctr             *container        // Container the worker runs in; nil when it has none.
-	socket          *workload.Socket  // Socket through which the worker talks to the agent; nil until the worker first starts.
-	started         time.Time         // When the current container started.
-	mu              sync.Mutex        // Protects running, restarts, and containerCgroup.
-	running         bool              // Whether the worker's main process is running.
-	restarts        int               // Times the worker was restarted since the blueprint started.
-	containerCgroup string            // Cgroup path of the current container; empty when it has none.
+	desc     manifest.Worker   // Worker as the description gives it.
+	opts     agent.ExecOptions // Container spec and environment of the main process.
+	cgroup   string            // Cgroup path of the worker, relative to the cgroup root.
+	delays   *retry.Backoff    // Delays before restarts.
+	ctr      *container        // Container the worker runs in; nil when it has none.
+	socket   *workload.Socket  // Socket through which the worker talks to the agent; nil until the worker first starts.
+	started  time.Time         // When the current container started.
+	mu       sync.Mutex        // Protects running and restarts.
+	running  bool              // Whether the worker's main process is running.
+	restarts int               // Times the worker was restarted since the blueprint started.
 }
 
 // Starts each worker of b, with no restarts counted, and stops at the first
@@ -82,7 +80,6 @@ func (c *Client) startWorker(ctx context.Context, b *blueprint, rp *replica, w *
 	w.started = time.Now()
 	w.mu.Lock()
 	w.running = true
-	w.containerCgroup = ctr.cgroupPath()
 	w.mu.Unlock()
 	return nil
 }
@@ -92,19 +89,12 @@ func (c *Client) openSocket(b *blueprint, rp *replica, w *worker) error {
 	if w.socket != nil {
 		return nil
 	}
-	s, err := c.workloads.Open(b.id, rp.desc, w.desc, w.currentCgroup)
+	s, err := c.workloads.Open(b.id, rp.desc, w.desc, w.cgroup)
 	if err != nil {
 		return err
 	}
 	w.socket = s
 	return nil
-}
-
-// Returns the cgroup path of the container w runs in, or "" when it has none.
-func (w *worker) currentCgroup() string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.containerCgroup
 }
 
 // Closes the socket of w, if it has one.
@@ -136,7 +126,6 @@ func (c *Client) discardWorker(ctx context.Context, w *worker) error {
 	}
 	w.mu.Lock()
 	w.running = false
-	w.containerCgroup = ""
 	w.mu.Unlock()
 	if err := w.ctr.stop(ctx); err != nil && !errors.Is(err, agent.ErrContainerNotStarted) {
 		return err
@@ -217,7 +206,7 @@ func (c *Client) stopWorkers(ctx context.Context, b *blueprint) error {
 			}
 		}
 	}
-	return removeCgroup(filepath.Join(cgroupRoot, b.namespace))
+	return removeNamespaceCgroup(b.namespace)
 }
 
 // Wraps err, a failure of worker w of replica rp, with where the worker is in

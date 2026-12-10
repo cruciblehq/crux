@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
-	"path"
 	"sync"
 	"syscall"
 	"time"
@@ -21,6 +20,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
+	"github.com/cruciblehq/cruxd/cgroup"
 	"github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/utils-go/crex"
 )
@@ -82,7 +82,7 @@ func (c *Client) CreateContainer(ctx context.Context, lease agent.LeaseID, image
 		return "", err
 	}
 	defer release()
-	ctr, err := c.createContainer(ctx, c.namespace, path.Join("/", c.namespace), image, opts, nil)
+	ctr, err := c.createContainer(ctx, c.namespace, cgroup.Namespace(c.namespace), image, opts, nil)
 	if err != nil {
 		return "", err
 	}
@@ -403,7 +403,7 @@ func (c *container) specOpts(id string) []oci.SpecOpts {
 	opts := []oci.SpecOpts{
 		baseSpecOpt(c.opts.OCI),
 		oci.WithImageConfig(c.img),
-		withContainerdFields(path.Join(c.cgroupParent, id)),
+		withContainerdFields(cgroup.Container(c.cgroupParent, id)),
 		withKeepAliveArgs(),
 		withProcessOptions(c.opts),
 	}
@@ -414,17 +414,6 @@ func (c *container) specOpts(id string) []oci.SpecOpts {
 		opts = append(opts, oci.WithMounts(c.mounts))
 	}
 	return opts
-}
-
-// Returns the cgroup path of the started container, relative to the cgroup
-// root, or "" when the container is stopped.
-func (c *container) cgroupPath() string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.ctr == nil {
-		return ""
-	}
-	return path.Join(c.cgroupParent, c.ctr.ID())
 }
 
 // Creates and starts the main task of ctn and returns it with its exit channel.

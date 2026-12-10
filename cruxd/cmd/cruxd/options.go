@@ -1,15 +1,29 @@
 package main
 
 import (
+	"log/slog"
 	"strconv"
 
 	"github.com/alecthomas/kong"
-	"github.com/cruciblehq/cruxd/cmd/cruxd/internal"
+	"github.com/cruciblehq/cruxd/workload"
 	specagent "github.com/cruciblehq/spec/agent"
 	"github.com/cruciblehq/utils-go/crex"
 )
 
-// Settings of cruxd, read from its command line.
+// Command line of cruxd.
+type commandLine struct {
+
+	// Serves the agent protocol. It runs when no command is given.
+	Agent options `cmd:"" default:"withargs" help:"Serve the agent protocol (default)."`
+
+	// Serves the socket of one worker. Only the agent starts it.
+	Companion companion `cmd:"" hidden:"" help:"Serve the socket of one worker, as the agent starts it."`
+
+	// Prints the version and exits.
+	Version kong.VersionFlag `help:"Show version information."`
+}
+
+// Settings of the agent, read from its command line.
 type options struct {
 
 	// Port the agent protocol is served on.
@@ -23,10 +37,10 @@ type options struct {
 	// Crucible does not fully trust set it, so no request can make the agent
 	// read files on the instance.
 	NoLocalResources bool `help:"Refuse local resources, whose packages are read from files on the instance."`
-
-	// Prints the version and exits.
-	Version kong.VersionFlag `help:"Show version information."`
 }
+
+// The command that serves the socket of one worker ([workload.RunCompanion]).
+type companion struct{}
 
 // Checks that the port is in range. Kong calls it after parsing.
 func (o *options) Validate() error {
@@ -36,26 +50,39 @@ func (o *options) Validate() error {
 	return nil
 }
 
-// Reads the options from args, the command line arguments without the
-// program name.
+// Serves the agent protocol with o until a termination signal arrives, with
+// records going to logger.
+func (o *options) Run(logger *slog.Logger) error {
+	return serve(logger, *o)
+}
+
+// Serves the socket of one worker until the agent closes the channel to it,
+// with records going to logger.
+func (companion) Run(logger *slog.Logger) error {
+	return workload.RunCompanion(logger)
+}
+
+// Reads the command line from args, the command line arguments without the
+// program name, and returns it with the context that runs its command.
 //
-// Fails when a flag is unknown or has an invalid value, or the port is out of
-// range. Help and version are printed, and the program exits.
-func parseOptions(args []string) (options, error) {
-	var opts options
-	parser, err := kong.New(&opts,
+// Fails when a command or flag is unknown, a flag has an invalid value, or the
+// port is out of range. Help and version are printed, and the program exits.
+func parseCommandLine(args []string) (*commandLine, *kong.Context, error) {
+	var cli commandLine
+	parser, err := kong.New(&cli,
 		kong.Name("cruxd"),
 		kong.Description("Crucible agent.\n\nServes the agent protocol to crux on an instance."),
 		kong.Vars{
 			"port":    strconv.Itoa(specagent.DefaultPort),
-			"version": internal.Build.String(),
+			"version": Build.String(),
 		},
 	)
 	if err != nil {
-		return options{}, err
+		return nil, nil, err
 	}
-	if _, err := parser.Parse(args); err != nil {
-		return options{}, err
+	ctx, err := parser.Parse(args)
+	if err != nil {
+		return nil, nil, err
 	}
-	return opts, nil
+	return &cli, ctx, nil
 }
