@@ -5,7 +5,7 @@ import (
 	"mime"
 	"strings"
 
-	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/crux/utils/codec"
 )
 
 // Media type without a structured syntax suffix.

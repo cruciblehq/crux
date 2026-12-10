@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Verifies that a build directory contains the expected artifacts.

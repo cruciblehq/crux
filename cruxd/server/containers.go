@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 // Creates a container from the image the request names, held by the lease

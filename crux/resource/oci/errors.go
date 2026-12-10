@@ -1,5 +1,5 @@
 package oci
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var ErrFileSystemOperation = crex.New("file system operation failed")

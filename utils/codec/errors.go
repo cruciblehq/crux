@@ -1,6 +1,6 @@
 package codec
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrUnsupportedFormat = crex.New("unsupported codec format")

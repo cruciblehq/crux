@@ -3,9 +3,9 @@ package registry
 import (
 	"context"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry/cache"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry/cache"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Represents a registry used when resolving references.

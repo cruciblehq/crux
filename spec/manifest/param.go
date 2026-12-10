@@ -3,7 +3,7 @@ package manifest
 import (
 	"strings"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // A named parameter.

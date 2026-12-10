@@ -3,7 +3,7 @@ package manifest
 import (
 	"regexp"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // A full git revision: 40 lowercase hexadecimal digits.

@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/spec/workload"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/workload"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 const clientCommand = "client"

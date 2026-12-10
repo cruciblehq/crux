@@ -1,8 +1,8 @@
 package manifest
 
 import (
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Common identity envelope shared by every resource manifest.

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Time output pipes get to drain after a command is killed.

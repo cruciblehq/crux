@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/crux/utils/codec"
 )
 
 func TestRuntimeValidate(t *testing.T) {

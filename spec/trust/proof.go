@@ -6,7 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Number of random bytes in an enrollment token.

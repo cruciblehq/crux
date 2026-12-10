@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/mediatype"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/mediatype"
 )
 
 const testDataType = mediatype.MediaType("application/vnd.test.data.v1")

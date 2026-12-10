@@ -9,8 +9,8 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Interface on this computer that Lima forwards cruxd's port to.

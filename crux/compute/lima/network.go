@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 // Linux interface name constraints.

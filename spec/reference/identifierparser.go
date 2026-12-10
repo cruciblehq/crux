@@ -3,8 +3,8 @@ package reference
 import (
 	"strings"
 
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 // Fewest slash separated parts of a location with a registry: the scheme, the

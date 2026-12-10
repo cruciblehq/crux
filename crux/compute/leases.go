@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/crux/spec/agent"
 )
 
 // Creates a lease.

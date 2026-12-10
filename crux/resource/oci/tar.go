@@ -10,7 +10,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go"
 	ocispecv1 "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/utils/file"
 )
 
 // Names for the scratch base image.

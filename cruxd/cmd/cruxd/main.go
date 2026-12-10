@@ -13,12 +13,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cruciblehq/cruxd/agent"
-	"github.com/cruciblehq/cruxd/server"
-	"github.com/cruciblehq/cruxd/workload"
-	"github.com/cruciblehq/spec/trust"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/cruxd/agent"
+	"github.com/cruciblehq/crux/cruxd/server"
+	"github.com/cruciblehq/crux/cruxd/workload"
+	"github.com/cruciblehq/crux/spec/trust"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 // Server timeouts.

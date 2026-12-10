@@ -4,9 +4,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/httpx"
-	"github.com/cruciblehq/utils-go/iox"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/utils/iox"
 )
 
 // Imports the OCI image archive in the request body into the agent's image

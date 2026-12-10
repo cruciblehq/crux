@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry/cache"
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry/cache"
+	"github.com/cruciblehq/crux/utils/file"
 )
 
 // Limits of the package cache.

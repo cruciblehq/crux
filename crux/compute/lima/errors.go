@@ -1,6 +1,6 @@
 package lima
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrUnsupportedPlatform  = crex.New("the local provider supports only macOS and Linux")

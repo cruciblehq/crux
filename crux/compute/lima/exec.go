@@ -5,8 +5,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/process"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/process"
 )
 
 // Function that executes a command in the VM.

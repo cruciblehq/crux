@@ -1,7 +1,7 @@
 package manifest
 
 import (
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // One process of a replica.

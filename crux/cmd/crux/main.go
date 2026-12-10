@@ -8,7 +8,7 @@ import (
 	"syscall"
 
 	"github.com/cruciblehq/crux/crux/cli"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // The entry point for the Crux CLI application.

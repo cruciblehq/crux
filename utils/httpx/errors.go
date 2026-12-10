@@ -1,6 +1,6 @@
 package httpx
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrUnexpectedContentType = crex.New("unexpected content type")

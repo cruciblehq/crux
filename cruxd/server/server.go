@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 // HTTP handler serving the agent protocol.

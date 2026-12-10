@@ -1,8 +1,8 @@
 package agent
 
 import (
-	"github.com/cruciblehq/cruxd/cgroup"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/cruxd/cgroup"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Removes the cgroup of the blueprint whose containerd namespace is ns, and

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 func writeWidgetManifest(t *testing.T, dir string) {

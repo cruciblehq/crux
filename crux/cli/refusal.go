@@ -3,9 +3,9 @@ package cli
 import (
 	"errors"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/registry"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Blames the user for err when it is a refusal of a server that nothing has

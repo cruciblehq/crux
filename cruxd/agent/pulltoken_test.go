@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/cruciblehq/spec/reference"
+	"github.com/cruciblehq/crux/spec/reference"
 )
 
 func TestPullTokenSentToIssuer(t *testing.T) {

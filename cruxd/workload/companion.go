@@ -10,12 +10,12 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/cruciblehq/cruxd/cgroup"
-	"github.com/cruciblehq/spec/workload"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
-	"github.com/cruciblehq/utils-go/peer"
+	"github.com/cruciblehq/crux/cruxd/cgroup"
+	"github.com/cruciblehq/crux/spec/workload"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/utils/peer"
 )
 
 // Command line argument that starts cruxd as the companion of a worker.

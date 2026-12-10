@@ -16,10 +16,10 @@ import (
 	"github.com/adrg/xdg"
 	"github.com/cruciblehq/crux/crux/dirs"
 	"github.com/cruciblehq/crux/crux/instances"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/trust"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/trust"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 type fakeInstance struct {

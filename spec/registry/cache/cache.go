@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/utils-go/archive"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/file"
-	"github.com/cruciblehq/utils-go/iox"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/utils/archive"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/file"
+	"github.com/cruciblehq/crux/utils/iox"
 )
 
 // Descriptions of failures of the cache.

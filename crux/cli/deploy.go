@@ -12,11 +12,11 @@ import (
 	"github.com/cruciblehq/crux/crux/compute"
 	"github.com/cruciblehq/crux/crux/resource"
 	"github.com/cruciblehq/crux/crux/resource/blueprint"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Environment a service deployed on its own gets.

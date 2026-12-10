@@ -9,12 +9,12 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/spec/registry/cache"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry"
+	"github.com/cruciblehq/crux/spec/registry/cache"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Puts the image of service s in the store of b, and keeps it in b.images.

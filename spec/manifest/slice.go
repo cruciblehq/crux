@@ -1,7 +1,7 @@
 package manifest
 
 import (
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Resources set aside on a compute, and the replicas that run in them.

@@ -3,7 +3,7 @@ package manifest
 import (
 	"slices"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Current plan format version.

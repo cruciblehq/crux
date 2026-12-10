@@ -50,5 +50,5 @@
 // "description: reason. Recovery.", and [JSONFormatter] writes them as JSON.
 //
 // [Assert] and [Assertf] check conditions only in builds that turn assertions
-// on at link time, with -ldflags "-X github.com/cruciblehq/utils-go/crex.assertions=true".
+// on at link time, with -ldflags "-X github.com/cruciblehq/crux/utils/crex.assertions=true".
 package crex

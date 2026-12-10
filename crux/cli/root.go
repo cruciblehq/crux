@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 
 	"github.com/alecthomas/kong"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/file"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/file"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 // Exit codes of crux, as shells and most command line programs use them.

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/cruxd/workload"
-	specagent "github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/crux/cruxd/workload"
+	specagent "github.com/cruciblehq/crux/spec/agent"
 )
 
 func TestParseCommandLineDefaults(t *testing.T) {

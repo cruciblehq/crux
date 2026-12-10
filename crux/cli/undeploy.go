@@ -5,8 +5,8 @@ import (
 	"log/slog"
 
 	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Description of errors from the undeploy command.

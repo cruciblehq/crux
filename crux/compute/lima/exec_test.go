@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/utils-go/process"
+	"github.com/cruciblehq/crux/utils/process"
 )
 
 func TestExecCommandSuccess(t *testing.T) {

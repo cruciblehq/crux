@@ -5,9 +5,9 @@ import (
 	"strconv"
 
 	"github.com/alecthomas/kong"
-	"github.com/cruciblehq/cruxd/workload"
-	specagent "github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/cruxd/workload"
+	specagent "github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Command line of cruxd.

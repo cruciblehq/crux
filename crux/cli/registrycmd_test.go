@@ -9,7 +9,7 @@ import (
 	"github.com/adrg/xdg"
 
 	"github.com/cruciblehq/crux/crux/dirs"
-	"github.com/cruciblehq/spec/reference"
+	"github.com/cruciblehq/crux/spec/reference"
 )
 
 func useDataDir(t *testing.T) {

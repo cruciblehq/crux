@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry/cache"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry/cache"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 // Serves acme/api with one release, at version 1.0.0, that holds the build with digest.

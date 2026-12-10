@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Strategy whose wait is multiplied by the same factor after every attempt.

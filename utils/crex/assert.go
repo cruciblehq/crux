@@ -7,7 +7,7 @@ import (
 )
 
 // Whether failed assertions panic, as text. A debug build sets it at link time
-// with -ldflags "-X github.com/cruciblehq/utils-go/crex.assertions=true".
+// with -ldflags "-X github.com/cruciblehq/crux/utils/crex.assertions=true".
 var assertions = "false"
 
 // Whether failed assertions panic. Text that does not parse is false.

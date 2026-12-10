@@ -4,8 +4,8 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/crex"
 	es "github.com/evanw/esbuild/pkg/api"
 )
 

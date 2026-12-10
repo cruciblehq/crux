@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 func TestServiceImageRefusesLocalResources(t *testing.T) {

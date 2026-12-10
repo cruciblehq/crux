@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/registry"
 )
 
 func TestBuildUnsupportedType(t *testing.T) {

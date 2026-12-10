@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Represents the 'crux registry remove' command.

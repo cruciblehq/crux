@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry/cache"
-	"github.com/cruciblehq/utils-go/archive"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry/cache"
+	"github.com/cruciblehq/crux/utils/archive"
 )
 
 func TestImportPackage(t *testing.T) {

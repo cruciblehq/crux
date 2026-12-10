@@ -8,9 +8,9 @@ import (
 	"mime/multipart"
 	"net/textproto"
 
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/mediatype"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/mediatype"
 )
 
 // Media type of a body made of a message part followed by a data part.

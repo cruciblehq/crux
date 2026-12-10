@@ -3,8 +3,8 @@ package agent
 import (
 	"io"
 
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Largest output chunk one [ExecOutput] message carries.

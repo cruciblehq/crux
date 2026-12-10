@@ -7,7 +7,7 @@ import (
 	"errors"
 	"os"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Error returned by every file locking function, since only the developers of

@@ -3,7 +3,7 @@ package agent
 import (
 	"log/slog"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Recoveries of the failures the agent logs from its background work.

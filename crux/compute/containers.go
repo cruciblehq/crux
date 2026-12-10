@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Creates a container from the image, held by the lease.

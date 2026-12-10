@@ -9,11 +9,11 @@ import (
 	"net/url"
 	"sync/atomic"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/httpx"
-	"github.com/cruciblehq/utils-go/mediatype"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/utils/mediatype"
 )
 
 // Make sure the HTTP client satisfies the agent contract.

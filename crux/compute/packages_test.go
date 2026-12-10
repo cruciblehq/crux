@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 func servePackageLocation(t *testing.T, location string) *client {

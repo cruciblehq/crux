@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Identifies a version of a blueprint.

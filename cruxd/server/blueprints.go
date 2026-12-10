@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 // Answers with the blueprints on the instance.

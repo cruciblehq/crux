@@ -1,9 +1,9 @@
 package agent
 
 import (
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Describes a blueprint to create on the instance.

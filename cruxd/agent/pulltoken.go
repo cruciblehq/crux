@@ -3,8 +3,8 @@ package agent
 import (
 	"context"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/reference"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/reference"
 )
 
 // Token for pulling services, with the registry that issued it.

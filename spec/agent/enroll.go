@@ -1,6 +1,6 @@
 package agent
 
-import "github.com/cruciblehq/spec/trust"
+import "github.com/cruciblehq/crux/spec/trust"
 
 // Carries the agent's key and its proof of identity.
 //

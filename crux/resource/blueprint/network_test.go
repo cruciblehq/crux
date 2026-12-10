@@ -3,7 +3,7 @@ package blueprint
 import (
 	"testing"
 
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 func TestDeriveNetworks(t *testing.T) {

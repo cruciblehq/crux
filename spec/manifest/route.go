@@ -1,6 +1,6 @@
 package manifest
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 // A routing rule in the gateway.
 //

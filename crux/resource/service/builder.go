@@ -6,8 +6,8 @@ import (
 
 	"github.com/cruciblehq/crux/crux/compute"
 	"github.com/cruciblehq/crux/crux/resource/recipe"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/registry"
 )
 
 // Builds a Crucible service resource from its configuration.

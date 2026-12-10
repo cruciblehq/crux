@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/utils-go/httpx"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/utils/httpx"
 )
 
 func createReleaseErrorServer(t *testing.T, code ErrorCode) *Client {

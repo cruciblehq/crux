@@ -12,8 +12,8 @@ import (
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/errdefs"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Returns the containerd namespace of blueprint id.

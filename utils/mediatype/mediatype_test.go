@@ -3,7 +3,7 @@ package mediatype
 import (
 	"testing"
 
-	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/crux/utils/codec"
 )
 
 func TestString(t *testing.T) {

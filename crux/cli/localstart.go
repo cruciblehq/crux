@@ -5,7 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Classifies an error of 'start' ([localError]).

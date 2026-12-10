@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/registry/cache"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/registry/cache"
 )
 
 func TestUnusedEntries(t *testing.T) {

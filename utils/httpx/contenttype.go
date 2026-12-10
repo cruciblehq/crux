@@ -1,8 +1,8 @@
 package httpx
 
 import (
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/mediatype"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/mediatype"
 )
 
 // Checks that the Content-Type value header names the media type expected.

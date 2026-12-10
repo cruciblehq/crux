@@ -4,7 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/x509"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Encodes key in PKCS #8 DER form.

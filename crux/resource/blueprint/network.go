@@ -1,6 +1,6 @@
 package blueprint
 
-import "github.com/cruciblehq/spec/manifest"
+import "github.com/cruciblehq/crux/spec/manifest"
 
 // Derives the network entries of the infrastructure from the network specs of
 // the containers.

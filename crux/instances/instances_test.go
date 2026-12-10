@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/utils/file"
 )
 
 func TestCreate(t *testing.T) {

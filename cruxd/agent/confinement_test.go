@@ -6,7 +6,7 @@ import (
 
 	"github.com/opencontainers/runtime-spec/specs-go"
 
-	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/crux/spec/agent"
 )
 
 func infoWithSpec(spec specs.Spec) agent.BlueprintInfo {

@@ -1,4 +1,4 @@
-# utils-go
+# utils
 
 Generic Go utility packages.
 

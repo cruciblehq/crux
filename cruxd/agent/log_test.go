@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 func TestLogFailure(t *testing.T) {

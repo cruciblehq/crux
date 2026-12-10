@@ -8,8 +8,8 @@ import (
 	"os"
 
 	"github.com/cruciblehq/crux/crux/resource"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/registry"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Description of errors from pushing a package.

@@ -1,6 +1,6 @@
 package recipe
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrBuild      = crex.New("build failed")

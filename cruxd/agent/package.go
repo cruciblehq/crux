@@ -4,8 +4,8 @@ import (
 	"context"
 	"io"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Puts the package archive r into the agent's archive cache.

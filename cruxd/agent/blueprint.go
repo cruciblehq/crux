@@ -6,11 +6,11 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/cruciblehq/cruxd/cgroup"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/retry"
+	"github.com/cruciblehq/crux/cruxd/cgroup"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/retry"
 )
 
 // One blueprint on the instance and the workers that run it.

@@ -4,9 +4,9 @@ Normative data models and wire contracts for Crucible.
 
 ## Purpose
 
-This project defines what Crucible programs must agree on: protocols, contracts,
-and formats. This includes schemas, validation behavior, reference parsing, and
-// the semantics of manifests and plans.
+These packages define what Crucible programs must agree on: protocols,
+contracts, and formats. This includes schemas, validation behavior, reference
+parsing, and the semantics of manifests and plans.
 
 ## Package Layout
 
@@ -15,3 +15,4 @@ and formats. This includes schemas, validation behavior, reference parsing, and
 - `reference`: Resource reference grammar and version constraints
 - `registry`: Registry API contract and types
 - `trust`: Machine identity, enrollment, revocation, and mutual TLS
+- `workload`: Protocol between a worker and the agent on its instance

@@ -8,7 +8,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 
-	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/crux/spec/agent"
 )
 
 type startedTask struct {

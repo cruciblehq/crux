@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 func mustParseConstraint(t *testing.T, s string) *VersionConstraint {

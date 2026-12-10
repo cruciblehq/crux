@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 func testRecord(started bool) blueprintRecord {

@@ -3,7 +3,7 @@ package resource
 import (
 	"debug/buildinfo"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Names of the Go build settings that hold version control state.

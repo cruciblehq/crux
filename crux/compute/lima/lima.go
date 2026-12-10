@@ -15,9 +15,9 @@ import (
 	"strings"
 
 	"github.com/cruciblehq/crux/crux/dirs"
-	"github.com/cruciblehq/utils-go/archive"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/process"
+	"github.com/cruciblehq/crux/utils/archive"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/process"
 )
 
 // Lima configuration.

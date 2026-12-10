@@ -3,9 +3,9 @@ package workload
 import (
 	"path"
 
-	"github.com/cruciblehq/spec/workload"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/workload"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Format of the messages on the channel between the agent and a companion.

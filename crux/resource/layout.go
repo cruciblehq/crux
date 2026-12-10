@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/file"
 )
 
 // Descriptions of failures of the manifest of a project.

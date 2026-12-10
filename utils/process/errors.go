@@ -1,6 +1,6 @@
 package process
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrStart = crex.New("command could not start")

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/retry"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/retry"
 )
 
 func testClient(t *testing.T) *Client {

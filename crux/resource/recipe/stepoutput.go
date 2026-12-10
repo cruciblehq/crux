@@ -7,7 +7,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/cruciblehq/utils-go/iox"
+	"github.com/cruciblehq/crux/utils/iox"
 )
 
 const (

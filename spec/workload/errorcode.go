@@ -3,7 +3,7 @@ package workload
 import (
 	"net/http"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Classification of a failed request.

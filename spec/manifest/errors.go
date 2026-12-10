@@ -1,6 +1,6 @@
 package manifest
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrInvalidResourceType        = crex.New("invalid resource type")

@@ -3,7 +3,7 @@ package cli
 import (
 	"context"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Represents the 'crux init' command.

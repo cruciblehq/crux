@@ -12,9 +12,9 @@ import (
 	"strconv"
 
 	"github.com/cruciblehq/crux/crux/resource/oci"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Persistent mutable build state within a single stage.

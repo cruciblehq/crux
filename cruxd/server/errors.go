@@ -1,6 +1,6 @@
 package server
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrMissingEnrollment  = crex.New("missing enrollment data")

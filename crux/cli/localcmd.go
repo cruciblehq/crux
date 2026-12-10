@@ -6,8 +6,8 @@ import (
 	"os"
 
 	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Recovery from a local instance that runs a version of Crucible crux does not

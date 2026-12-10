@@ -5,9 +5,9 @@ import (
 	"errors"
 	"os"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry/cache"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry/cache"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Holds the output of a successful [Pull] call.

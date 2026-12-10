@@ -1,6 +1,6 @@
 package registry
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrInvalidVersion           = crex.New("invalid version")

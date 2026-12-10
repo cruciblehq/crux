@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 // The agent on one instance.

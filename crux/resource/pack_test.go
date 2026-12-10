@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cruciblehq/utils-go/archive"
+	"github.com/cruciblehq/crux/utils/archive"
 )
 
 func TestPack(t *testing.T) {

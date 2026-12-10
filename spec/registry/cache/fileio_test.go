@@ -8,7 +8,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/crux/utils/codec"
 )
 
 func TestOpenFile(t *testing.T) {

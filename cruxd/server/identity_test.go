@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cruciblehq/spec/trust"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/spec/trust"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/file"
 )
 
 type testCA struct {

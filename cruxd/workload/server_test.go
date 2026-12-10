@@ -5,8 +5,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/workload"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/workload"
 )
 
 var (

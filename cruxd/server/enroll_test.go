@@ -7,9 +7,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/trust"
-	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/trust"
+	"github.com/cruciblehq/crux/utils/codec"
 )
 
 func TestEnroll(t *testing.T) {

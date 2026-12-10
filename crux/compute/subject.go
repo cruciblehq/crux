@@ -3,8 +3,8 @@ package compute
 import (
 	"fmt"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 // The subjects a request names: a lease, an image, a path in an image, a

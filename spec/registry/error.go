@@ -3,7 +3,7 @@ package registry
 import (
 	"fmt"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Error response from the registry API.

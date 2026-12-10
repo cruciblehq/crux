@@ -1,6 +1,6 @@
 package agent
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrUnavailable   = crex.New("containerd is unavailable")

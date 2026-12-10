@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-const testPackage = "github.com/cruciblehq/utils-go/crex"
+const testPackage = "github.com/cruciblehq/crux/utils/crex"
 
 func asError(t *testing.T, err error) *Error {
 	t.Helper()

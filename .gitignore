@@ -10,13 +10,25 @@
 
 # Output of the go coverage tool
 *.out
+*.coverprofile
+
+# Profiles
+*.prof
 
 # Go workspace file
 go.work
 go.work.sum
 
 # Build outputs
+/crux/crux
+/cruxd/cruxd
 dist/
+
+# TLS material (certificates and keys for mTLS)
+*.pem
+*.key
+*.crt
+*.csr
 
 # IDE files
 .vscode/

@@ -1,6 +1,6 @@
 package compute
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrUnsupportedProvider     = crex.New("unsupported provider")

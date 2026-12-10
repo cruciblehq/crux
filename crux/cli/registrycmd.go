@@ -14,11 +14,11 @@ import (
 	"strings"
 
 	"github.com/cruciblehq/crux/crux/dirs"
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/file"
 	"golang.org/x/term"
 )
 

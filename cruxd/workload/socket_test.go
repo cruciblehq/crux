@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/cruxd/cgroup"
-	"github.com/cruciblehq/spec/workload"
-	"github.com/cruciblehq/utils-go/codec"
+	"github.com/cruciblehq/crux/cruxd/cgroup"
+	"github.com/cruciblehq/crux/spec/workload"
+	"github.com/cruciblehq/crux/utils/codec"
 )
 
 func workerCgroup(t *testing.T) string {

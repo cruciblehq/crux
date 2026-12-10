@@ -6,7 +6,7 @@ import (
 	"sort"
 	"unicode"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 	es "github.com/evanw/esbuild/pkg/api"
 )
 

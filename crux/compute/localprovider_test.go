@@ -11,7 +11,7 @@ import (
 	"github.com/adrg/xdg"
 	"github.com/cruciblehq/crux/crux/compute/lima"
 	"github.com/cruciblehq/crux/crux/dirs"
-	"github.com/cruciblehq/utils-go/file"
+	"github.com/cruciblehq/crux/utils/file"
 )
 
 func useTempDir(t *testing.T) string {

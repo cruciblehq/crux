@@ -1,6 +1,6 @@
 package compute
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 // Provider registered under each name.
 var providers = map[ProviderName]Provider{

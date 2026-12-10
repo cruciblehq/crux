@@ -3,7 +3,7 @@ package manifest
 import (
 	"testing"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 func TestComputeAWSValidate(t *testing.T) {

@@ -8,11 +8,11 @@ import (
 
 	"github.com/opencontainers/runtime-spec/specs-go"
 
-	"github.com/cruciblehq/cruxd/workload"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/retry"
+	"github.com/cruciblehq/crux/cruxd/workload"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/retry"
 )
 
 // Restart delays of a worker that exits.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 func TestBlueprintNamespace(t *testing.T) {

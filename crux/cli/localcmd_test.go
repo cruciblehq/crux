@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 func localErrorReason(t *testing.T, err error) string {

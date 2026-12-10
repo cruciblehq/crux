@@ -1,6 +1,6 @@
 package reference
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrInvalidIdentifier        = crex.New("invalid identifier")

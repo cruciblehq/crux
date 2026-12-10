@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // A named set of environment variables.

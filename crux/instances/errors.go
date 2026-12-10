@@ -1,6 +1,6 @@
 package instances
 
-import "github.com/cruciblehq/utils-go/crex"
+import "github.com/cruciblehq/crux/utils/crex"
 
 var (
 	ErrRecordNotFound = crex.New("instance record not found")

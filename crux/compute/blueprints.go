@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 // Creates the blueprint id on the instance from info, without starting it.

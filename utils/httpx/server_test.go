@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/mediatype"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/mediatype"
 )
 
 type payload struct {

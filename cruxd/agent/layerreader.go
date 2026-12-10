@@ -9,9 +9,9 @@ import (
 	"github.com/containerd/containerd/v2/core/images"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
-	"github.com/cruciblehq/utils-go/archive"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/iox"
+	"github.com/cruciblehq/crux/utils/archive"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/iox"
 )
 
 // Opens the content at desc from cs, decompressing gzip layers automatically.

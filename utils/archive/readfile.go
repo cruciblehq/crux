@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Returns the contents of the regular file name in the archive r in format f.

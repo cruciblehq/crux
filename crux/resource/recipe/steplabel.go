@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 // Returns the label of step in the stage named stage: the stage and the line

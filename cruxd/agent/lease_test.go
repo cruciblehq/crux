@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/crux/spec/agent"
 )
 
 func TestCreateLease(t *testing.T) {

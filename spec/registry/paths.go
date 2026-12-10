@@ -1,6 +1,6 @@
 package registry
 
-import "github.com/cruciblehq/utils-go/httpx"
+import "github.com/cruciblehq/crux/utils/httpx"
 
 // URL path patterns of the registry API.
 //

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 func TestWatchCreate(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 
 	"github.com/adrg/xdg"
 
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/reference"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/reference"
 )
 
 func TestMachineArch(t *testing.T) {

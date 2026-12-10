@@ -3,8 +3,8 @@ package service
 import (
 	"testing"
 
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/spec/registry"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/spec/registry"
 )
 
 func TestNewBuilder(t *testing.T) {

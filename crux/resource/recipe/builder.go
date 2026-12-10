@@ -5,10 +5,10 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/manifest"
-	"github.com/cruciblehq/spec/registry"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/spec/registry"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Text written as created_by in the history of the final exported image.

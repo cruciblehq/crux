@@ -3,7 +3,7 @@ package reference
 import (
 	"strings"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Whitespace-tokenized reference string parser.

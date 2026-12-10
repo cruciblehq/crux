@@ -6,6 +6,13 @@
 Crux is a command-line tool for scaffolding, building, packaging, distributing,
 and deploying Crucible resources.
 
+## Layout
+
+- `crux`: The command-line tool.
+- `cruxd`: The agent that runs on each instance.
+- `spec`: What Crucible programs must agree on: protocols, contracts, and formats.
+- `utils`: Generic Go packages.
+
 # A Heartfelt Welcoming
 
 If you're here, you've probably been invited to our **Alpha Developer Program**.

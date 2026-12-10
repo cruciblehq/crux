@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/cruciblehq/spec/manifest"
+	"github.com/cruciblehq/crux/spec/manifest"
 )
 
 func TestLeasePath(t *testing.T) {

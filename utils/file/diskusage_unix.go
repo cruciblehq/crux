@@ -5,7 +5,7 @@ package file
 import (
 	"syscall"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Returns the fraction of the file system holding path that is in use, from

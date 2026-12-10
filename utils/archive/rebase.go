@@ -8,7 +8,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Copies every entry of the uncompressed tar stream r to w, renaming the

@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/cruciblehq/spec/agent"
+	"github.com/cruciblehq/crux/spec/agent"
 )
 
 // Name of an infrastructure provider, used to look up its [Provider].

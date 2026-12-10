@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/mediatype"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/mediatype"
 )
 
 // Decodes the body of r into v after checking its media type.

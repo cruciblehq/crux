@@ -1,8 +1,8 @@
 package registry
 
 import (
-	"github.com/cruciblehq/spec/reference"
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Properties a client sets when creating a resource.

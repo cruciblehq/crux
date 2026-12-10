@@ -10,11 +10,11 @@ import (
 	"github.com/cruciblehq/crux/crux/authority"
 	"github.com/cruciblehq/crux/crux/dirs"
 	"github.com/cruciblehq/crux/crux/instances"
-	"github.com/cruciblehq/spec/agent"
-	"github.com/cruciblehq/spec/trust"
-	"github.com/cruciblehq/utils-go/codec"
-	"github.com/cruciblehq/utils-go/crex"
-	"github.com/cruciblehq/utils-go/retry"
+	"github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/spec/trust"
+	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/utils/retry"
 )
 
 // Instance readiness timing.

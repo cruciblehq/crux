@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/cruciblehq/utils-go/crex"
+	"github.com/cruciblehq/crux/utils/crex"
 )
 
 // Compression applied to a tar archive.
