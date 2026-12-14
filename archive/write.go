@@ -12,8 +12,6 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-const descWriteArchive = "cannot write archive"
-
 // Writes src to w as an archive in format f, with src placed at name.
 //
 // name is a slash-separated path inside the archive; leading slashes are
@@ -38,7 +36,7 @@ func Write(w io.Writer, src, name string, f Format) error {
 		err = closeErr
 	}
 	return crex.From(crex.Explain(err)).
-		Description(descWriteArchive).
+		Description("cannot write archive").
 		Err()
 }
 

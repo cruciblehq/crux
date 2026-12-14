@@ -11,6 +11,8 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
+const descWriteArchive = "cannot write archive"
+
 // Copies every entry of the uncompressed tar stream r to w, renaming the
 // entries at from so they sit at to instead.
 //
