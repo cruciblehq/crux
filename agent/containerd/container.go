@@ -20,7 +20,6 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/cgroup"
 	"github.com/cruciblehq/crux/crex"
 )
 
@@ -82,7 +81,7 @@ func (c *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 		return "", err
 	}
 	defer release()
-	ctr, err := c.createContainer(ctx, c.namespace, cgroup.Namespace(c.namespace), image, specs.Spec{}, opts, nil)
+	ctr, err := c.createContainer(ctx, c.namespace, namespaceCgroup(c.namespace), image, specs.Spec{}, opts, nil)
 	if err != nil {
 		return "", err
 	}
@@ -337,7 +336,7 @@ func (c *container) specOpts(id string) []oci.SpecOpts {
 	opts := []oci.SpecOpts{
 		baseSpecOpt(c.base),
 		oci.WithImageConfig(c.img),
-		withContainerdFields(cgroup.Container(c.cgroupParent, id)),
+		withContainerdFields(containerCgroup(c.cgroupParent, id)),
 		withKeepAliveArgs(),
 		withProcessOptions(c.opts),
 	}

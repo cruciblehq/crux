@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/cgroup"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/retry"
@@ -346,7 +345,7 @@ func (c *Agent) newReplica(b *blueprint, sliceID string, desc manifest.Replica) 
 	rp := &replica{
 		desc:   desc,
 		slice:  sliceID,
-		cgroup: cgroup.Slice(b.namespace, sliceID),
+		cgroup: sliceCgroup(b.namespace, sliceID),
 	}
 	env := b.info.Environments[desc.Environment].Variables
 	for _, w := range desc.Workers {
@@ -360,7 +359,7 @@ func (c *Agent) newReplica(b *blueprint, sliceID string, desc manifest.Replica) 
 				Env:         env,
 				HostNetwork: true,
 			},
-			cgroup: cgroup.Worker(rp.cgroup, desc.ID, w.Name),
+			cgroup: workerCgroup(rp.cgroup, desc.ID, w.Name),
 			delays: delays,
 		})
 	}
