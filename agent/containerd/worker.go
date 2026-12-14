@@ -113,7 +113,7 @@ func closeSockets(b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := closeSocket(w); err != nil {
-				logFailure("cannot close the socket of a worker", recoverySocket, atWorker(err, rp.desc, w.desc), "blueprint", b.id)
+				logFailure("cannot close the socket of a worker", "cruxd removes what the socket left the next time it starts.", atWorker(err, rp.desc, w.desc), "blueprint", b.id)
 			}
 		}
 	}
@@ -167,7 +167,7 @@ func (c *Agent) superviseWorker(ctx context.Context, b *blueprint, rp *replica, 
 			return
 		}
 		if err := c.startWorker(ctx, b, rp, w); err != nil {
-			logFailure("cannot start a worker again", recoveryWorker, err, "blueprint", b.id)
+			logFailure("cannot start a worker again", "cruxd starts the worker again after the next delay. If it keeps failing, check the service image and that containerd is running.", err, "blueprint", b.id)
 			continue
 		}
 		w.mu.Lock()
@@ -191,7 +191,7 @@ func (c *Agent) awaitWorkerExit(ctx context.Context, b *blueprint, rp *replica, 
 	}
 	ran := time.Since(w.started)
 	if err := c.discardWorker(context.WithoutCancel(ctx), w); err != nil {
-		logFailure("cannot remove the container of an exited worker", recoveryContainerd, atWorker(err, rp.desc, w.desc), "blueprint", b.id)
+		logFailure("cannot remove the container of an exited worker", "Check that containerd is running.", atWorker(err, rp.desc, w.desc), "blueprint", b.id)
 	}
 	return ran, true
 }

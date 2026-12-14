@@ -13,8 +13,7 @@ import (
 )
 
 const (
-	errMsgInternal    = "the agent failed while handling the request"
-	errMsgUnavailable = "the agent cannot reach containerd"
+	errMsgInternal = "the agent failed while handling the request"
 )
 
 // Writes an [agent.Error] with code and message as the response.
@@ -78,7 +77,7 @@ func answer(err error) agent.Error {
 	if code == agent.ErrorCodeUnavailable {
 		return agent.Error{
 			Code:    code,
-			Message: errMsgUnavailable,
+			Message: "the agent cannot reach containerd",
 		}
 	}
 	return agent.Error{

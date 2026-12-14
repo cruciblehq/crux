@@ -304,7 +304,7 @@ func (c *Agent) startRestoredWorkers(ctx context.Context, b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := c.startWorker(ctx, b, rp, w); err != nil {
-				logFailure("cannot start a worker of a restored blueprint", recoveryWorker, err, "blueprint", b.id)
+				logFailure("cannot start a worker of a restored blueprint", "cruxd starts the worker again after the next delay. If it keeps failing, check the service image and that containerd is running.", err, "blueprint", b.id)
 			}
 		}
 	}

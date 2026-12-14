@@ -14,7 +14,7 @@ func TestLogFailure(t *testing.T) {
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 
-	logFailure("cannot remove an idle lease", recoveryContainerd, crex.Newf(ErrContainer, "container %q is stuck", "c1"), "lease", "l1")
+	logFailure("cannot remove an idle lease", "Check that containerd is running.", crex.Newf(ErrContainer, "container %q is stuck", "c1"), "lease", "l1")
 
 	out := logs.String()
 	if !strings.Contains(out, `error.recovery="Check that containerd is running."`) {

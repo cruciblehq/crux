@@ -19,7 +19,11 @@ const (
 	cacheMinAge        = 10 * time.Minute // Time since its last use before an entry may be removed.
 )
 
-const descTrimCache = "cannot trim the package cache"
+// Description and recovery of the failures of trimming the package cache.
+const (
+	descTrimCache = "cannot trim the package cache"
+	recoveryCache = "cruxd trims the cache again the next time it imports a package or creates a blueprint. If it keeps failing, check that the cache directory can be read and written."
+)
 
 // Removes unused entries from the package cache, least recently used first,
 // while the disk holding it is above [cacheHighWatermark], until it is below

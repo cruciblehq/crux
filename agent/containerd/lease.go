@@ -18,6 +18,9 @@ import (
 // How often the agent looks for leases that went unused for [agent.LeaseIdleTimeout].
 const leaseExpiryInterval = time.Minute
 
+// Recovery of the failures of removing idle leases.
+const recoveryLease = "Restart cruxd, which removes the containers and images that leases left behind."
+
 // The images and containers of one piece of work.
 //
 // A lease is in use while a request that names it, or one of its containers

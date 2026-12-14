@@ -19,7 +19,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 			Description("health check failed").
 			Err()
 		crex.LogError(slog.Default(), failure, httpx.RequestIDKey, w.Header().Get(httpx.HeaderRequestID))
-		writeError(w, agent.ErrorCodeUnavailable, errMsgUnavailable)
+		writeError(w, agent.ErrorCodeUnavailable, "the agent cannot reach containerd")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
