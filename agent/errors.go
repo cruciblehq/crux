@@ -20,5 +20,6 @@ var (
 	ErrUnsupportedLocalResource = crex.New("unsupported local resource")
 	ErrInvalidDigest            = crex.New("invalid digest")
 	ErrEndpointNotFound         = crex.New("endpoint not found")
+	ErrUnavailable              = crex.New("agent is unavailable")
 	ErrClosed                   = crex.New("agent is closed")
 )

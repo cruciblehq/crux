@@ -1,16 +1,13 @@
 package agent
 
-import "github.com/opencontainers/runtime-spec/specs-go"
-
 // Largest encoded exec message in bytes, newline included.
 const MaxExecMessageSize = 16 << 20
 
 // Controls how a container process is executed.
 //
 // Each field configures one aspect of the process's environment. Fields with
-// zero values fall back to defaults from the OCI spec or image configuration.
+// zero values fall back to the defaults of the agent or the image configuration.
 type ExecOptions struct {
-	OCI         specs.Spec        `codec:"oci,omitempty"`          // OCI runtime spec applied as the base configuration at container start.
 	Shell       string            `codec:"shell,omitempty"`        // Shell for "shell -c command" invocation; defaults to /bin/sh.
 	Env         map[string]string `codec:"env,omitempty"`          // Environment variables merged into the spec env.
 	Workdir     string            `codec:"workdir,omitempty"`      // Working directory for the process.
@@ -40,13 +37,13 @@ const (
 // A single message in the streamed response to an [ExecRequest], encoded as one
 // JSON object on its own line (see [ExecWriter] and [ExecReader]).
 //
-// Output messages carry a chunk of a named [Channel]; the stream ends with
+// Output messages carry a chunk of a named [Stream]; the stream ends with
 // exactly one terminal message: [ExecExit] with the process exit code, or
 // [ExecError] with an [Error] when the command could not complete.
 type ExecResponse struct {
-	Type    ExecResponseType `codec:"type"`              // What the message carries.
-	Channel Channel          `codec:"channel,omitempty"` // Source channel, for [ExecOutput].
-	Data    []byte           `codec:"data,omitempty"`    // Output bytes, for [ExecOutput].
-	Code    int              `codec:"code,omitempty"`    // Exit code, for [ExecExit].
-	Error   *Error           `codec:"error,omitempty"`   // Failure, for [ExecError].
+	Type   ExecResponseType `codec:"type"`             // What the message carries.
+	Stream Stream           `codec:"stream,omitempty"` // Stream the output comes from, for [ExecOutput].
+	Data   []byte           `codec:"data,omitempty"`   // Output bytes, for [ExecOutput].
+	Code   int              `codec:"code,omitempty"`   // Exit code, for [ExecExit].
+	Error  *Error           `codec:"error,omitempty"`  // Failure, for [ExecError].
 }

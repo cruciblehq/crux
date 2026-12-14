@@ -30,8 +30,8 @@
 //
 // The response to an [ExecRequest] is a stream of [ExecResponse] messages,
 // one JSON object per line (see [ExecWriter] and [ExecReader]). Each output
-// message carries a chunk of process output on a named [Channel]. Names in
-// angle brackets, such as [ChannelStdout], are reserved by the protocol. The
+// message carries a chunk of process output on a named [Stream]. Names in
+// angle brackets, such as [StreamStdout], are reserved by the protocol. The
 // stream ends with one terminal message: [ExecExit] with the exit code, or
 // [ExecError] with an [Error].
 //

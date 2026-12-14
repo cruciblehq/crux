@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-func TestExecWriterChannel(t *testing.T) {
+func TestExecWriterStream(t *testing.T) {
 	var buf bytes.Buffer
 	w := NewExecWriter(&buf)
-	n, err := w.Channel(ChannelStderr).Write([]byte("oops"))
+	n, err := w.Stream(StreamStderr).Write([]byte("oops"))
 	if err != nil || n != 4 {
 		t.Fatalf("Write() = (%d, %v), want (4, nil)", n, err)
 	}
@@ -16,7 +16,7 @@ func TestExecWriterChannel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Next() = %v, want nil", err)
 	}
-	if msg.Type != ExecOutput || msg.Channel != ChannelStderr || string(msg.Data) != "oops" {
+	if msg.Type != ExecOutput || msg.Stream != StreamStderr || string(msg.Data) != "oops" {
 		t.Errorf("message = %+v, want stderr output \"oops\"", msg)
 	}
 }

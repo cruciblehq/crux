@@ -49,17 +49,17 @@ func (e *ExecWriter) Send(msg ExecResponse) error {
 	return nil
 }
 
-// Sends p as [ExecOutput] messages on channel ch.
+// Sends p as [ExecOutput] messages on stream s.
 //
 // p is split into chunks of at most [MaxExecChunkSize] bytes, one message
 // each.
-func (e *ExecWriter) Output(ch Channel, p []byte) error {
+func (e *ExecWriter) Output(s Stream, p []byte) error {
 	for len(p) > 0 {
 		n := min(len(p), MaxExecChunkSize)
 		if err := e.Send(ExecResponse{
-			Type:    ExecOutput,
-			Channel: ch,
-			Data:    p[:n],
+			Type:   ExecOutput,
+			Stream: s,
+			Data:   p[:n],
 		}); err != nil {
 			return err
 		}
@@ -68,12 +68,12 @@ func (e *ExecWriter) Output(ch Channel, p []byte) error {
 	return nil
 }
 
-// Returns a writer that sends each write as output on channel ch.
+// Returns a writer that sends each write as output on stream s.
 //
 // Large writes are split as in [ExecWriter.Output].
-func (e *ExecWriter) Channel(ch Channel) io.Writer {
-	return &channelWriter{
-		stream:  e,
-		channel: ch,
+func (e *ExecWriter) Stream(s Stream) io.Writer {
+	return &streamWriter{
+		out:    e,
+		stream: s,
 	}
 }

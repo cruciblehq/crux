@@ -20,7 +20,7 @@ func TestExecWriterSend(t *testing.T) {
 	var buf flushRecorder
 	w := NewExecWriter(&buf)
 	sent := []ExecResponse{
-		{Type: ExecOutput, Channel: ChannelStdout, Data: []byte("hello\n")},
+		{Type: ExecOutput, Stream: StreamStdout, Data: []byte("hello\n")},
 		{Type: ExecExit, Code: 3},
 	}
 	for _, msg := range sent {
@@ -51,7 +51,7 @@ func TestExecWriterOutputChunks(t *testing.T) {
 	var buf bytes.Buffer
 	data := bytes.Repeat([]byte("x"), MaxExecChunkSize+10)
 
-	if err := NewExecWriter(&buf).Output(ChannelStderr, data); err != nil {
+	if err := NewExecWriter(&buf).Output(StreamStderr, data); err != nil {
 		t.Fatalf("Output() = %v, want nil", err)
 	}
 
@@ -65,7 +65,7 @@ func TestExecWriterOutputChunks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Next() = %v, want nil", err)
 		}
-		if msg.Type != ExecOutput || msg.Channel != ChannelStderr {
+		if msg.Type != ExecOutput || msg.Stream != StreamStderr {
 			t.Errorf("message = %+v, want stderr output", msg)
 		}
 		if len(msg.Data) > MaxExecChunkSize {
@@ -80,7 +80,7 @@ func TestExecWriterOutputChunks(t *testing.T) {
 
 func TestExecWriterOutputEmpty(t *testing.T) {
 	var buf bytes.Buffer
-	if err := NewExecWriter(&buf).Output(ChannelStdout, nil); err != nil {
+	if err := NewExecWriter(&buf).Output(StreamStdout, nil); err != nil {
 		t.Fatalf("Output() = %v, want nil", err)
 	}
 	if buf.Len() != 0 {
@@ -91,9 +91,9 @@ func TestExecWriterOutputEmpty(t *testing.T) {
 func TestExecWriterMessageTooLarge(t *testing.T) {
 	var buf bytes.Buffer
 	msg := ExecResponse{
-		Type:    ExecOutput,
-		Channel: ChannelStdout,
-		Data:    make([]byte, MaxExecMessageSize),
+		Type:   ExecOutput,
+		Stream: StreamStdout,
+		Data:   make([]byte, MaxExecMessageSize),
 	}
 
 	if err := NewExecWriter(&buf).Send(msg); !errors.Is(err, ErrInvalidExecMessage) {
