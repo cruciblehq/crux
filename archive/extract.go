@@ -8,10 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/file"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/file"
 )
 
 const descExtractArchive = "cannot extract archive"
@@ -119,7 +118,7 @@ func extract(r io.Reader, dest string, f Format) error {
 	}
 	defer dr.Close()
 
-	return crex.From(readTar(tar.NewReader(dr), dest)).
+	return crex.From(crex.Explain(readTar(tar.NewReader(dr), dest))).
 		Description(descExtractArchive).
 		Err()
 }
@@ -140,7 +139,7 @@ func readTar(tr *tar.Reader, dest string) error {
 			return crex.Wrap(ErrInvalidArchive, err)
 		}
 		if err := extractChecked(header, tr, dest); err != nil {
-			return err
+			return crex.AtName(err, "entry", header.Name)
 		}
 	}
 }
@@ -159,35 +158,6 @@ func extractChecked(header *tar.Header, tr *tar.Reader, dest string) error {
 		return err
 	}
 	return extractEntry(header, tr, dest, target)
-}
-
-// Validates and joins an archive path with the destination directory.
-//
-// Strips leading "./" prefixes common in tar archives, then uses
-// [filepath.Localize] to convert slash-separated paths to OS format and
-// [filepath.IsLocal] to ensure the path is local (not absolute, no ".."
-// traversal, no reserved names on Windows). Returns the validated path
-// joined with dest, or ("", nil) for root entries like "./" that resolve
-// to the destination itself.
-func validateAndJoinPath(dest, name string) (string, error) {
-	name = strings.TrimPrefix(name, "./")
-	name = strings.TrimRight(name, "/")
-
-	if name == "." || name == "" {
-		return "", nil
-	}
-
-	localName, err := filepath.Localize(name)
-	if err != nil {
-		return "", ErrInvalidPath
-	}
-
-	// Not empty, not absolute path, no ".." traversal, no reserved names on Windows
-	if !filepath.IsLocal(localName) {
-		return "", ErrInvalidPath
-	}
-
-	return filepath.Join(dest, localName), nil
 }
 
 // Extracts a single tar entry to target.
@@ -216,7 +186,7 @@ func extractEntry(header *tar.Header, tr *tar.Reader, dest, target string) error
 		return nil
 
 	default:
-		return ErrUnsupportedFileType
+		return crex.Newf(ErrUnsupportedFileType, "entry type %q is not a file, a directory, or a link", string(header.Typeflag))
 	}
 }
 
@@ -251,108 +221,6 @@ func extractHardlink(header *tar.Header, dest, target string) error {
 	return os.Link(linkTarget, target)
 }
 
-// Rejects symlinks whose resolved target escapes the destination tree.
-//
-// A relative linkname is resolved from the directory that holds the symlink.
-// An absolute linkname is used as is. For example, a symlink at "foo/bar/link"
-// with linkname "../x" resolves to "foo/x". It is valid when dest is "foo",
-// but invalid when dest is "foo/bar". The resolved link target must be equal
-// to or inside the cleaned destination path.
-func validateSymlink(dest, target, linkname string) error {
-	resolved := linkname
-	if !filepath.IsAbs(resolved) {
-		resolved = filepath.Join(filepath.Dir(target), resolved)
-	}
-	resolved = filepath.Clean(resolved)
-	cleanDest := filepath.Clean(dest)
-	if resolved != cleanDest && !file.IsInside(resolved, cleanDest) {
-		return ErrInvalidPath
-	}
-	return nil
-}
-
-// Validates each component of the path for directory escape.
-//
-// Each component of the path is checked for existence and if it is a symlink,
-// the resolved target is validated to ensure it does not escape the destination
-// tree. This prevents directory traversal attacks via symlinks in intermediate
-// directories.
-func validatePathComponents(dest, dir string) error {
-	cleanDest := filepath.Clean(dest)
-	rel, err := filepath.Rel(cleanDest, dir)
-	if err != nil {
-		return ErrInvalidPath
-	}
-
-	current := cleanDest
-	for part := range strings.SplitSeq(rel, string(filepath.Separator)) {
-		if part == "." || part == "" {
-			continue
-		}
-		current = filepath.Join(current, part)
-		exists, err := checkComponent(current, cleanDest)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return nil
-		}
-	}
-	return nil
-}
-
-// Checks current, a component of a path inside cleanDest: a symlink must
-// resolve inside cleanDest. Returns false when current does not exist, so
-// nothing below it exists either.
-func checkComponent(current, cleanDest string) (bool, error) {
-	info, err := os.Lstat(current)
-	if os.IsNotExist(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, ErrInvalidPath
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return true, checkSymlinkEscape(current, cleanDest)
-	}
-	return true, nil
-}
-
-// Rejects symlinks that escape the destination tree.
-//
-// Unlike [validateSymlink], which validates the declared linkname string, this
-// function follows the full OS symlink chain. It is used to detect cases where
-// previously extracted or pre-existing symlinks in intermediate path components
-// chain together to escape the destination tree.
-func checkSymlinkEscape(current, cleanDest string) error {
-	resolved, err := filepath.EvalSymlinks(current)
-	if err != nil {
-		return ErrInvalidPath
-	}
-	resolved = filepath.Clean(resolved)
-	if resolved != cleanDest && !file.IsInside(resolved, cleanDest) {
-		return ErrInvalidPath
-	}
-	return nil
-}
-
-// Rejects hard links whose target would escape the destination tree.
-//
-// Hard link Linkname in a tar archive is an archive-relative path to a
-// previously extracted entry. It is validated and joined with dest the
-// same way regular entry names are, ensuring the resolved target stays
-// within the destination tree.
-func validateHardlink(dest, linkname string) (string, error) {
-	target, err := validateAndJoinPath(dest, linkname)
-	if err != nil {
-		return "", err
-	}
-	if target == "" {
-		return "", ErrInvalidPath
-	}
-	return target, nil
-}
-
 // Removes what is at target unless it is a directory.
 //
 // A new entry then replaces an existing file or symlink instead of writing
@@ -384,11 +252,9 @@ func extractFile(r io.Reader, target string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-
-	if _, err = io.Copy(f, r); err != nil {
+	if _, err := io.Copy(f, r); err != nil {
+		_ = f.Close()
 		return err
 	}
-
-	return nil
+	return f.Close()
 }

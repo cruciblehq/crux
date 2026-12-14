@@ -9,7 +9,7 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 const descWriteArchive = "cannot write archive"
@@ -37,7 +37,7 @@ func Write(w io.Writer, src, name string, f Format) error {
 	if closeErr := cw.Close(); err == nil {
 		err = closeErr
 	}
-	return crex.From(err).
+	return crex.From(crex.Explain(err)).
 		Description(descWriteArchive).
 		Err()
 }

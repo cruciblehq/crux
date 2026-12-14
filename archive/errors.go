@@ -1,6 +1,6 @@
 package archive
 
-import "github.com/cruciblehq/crux/utils/crex"
+import "github.com/cruciblehq/crux/crex"
 
 var (
 	ErrInvalidArchive      = crex.New("invalid archive")

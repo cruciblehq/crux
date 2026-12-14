@@ -20,9 +20,9 @@ func TestFormatOf(t *testing.T) {
 		{"ARCHIVE.TAR.ZST", Zstd, false},
 		{"ARCHIVE.TAR.GZ", Gzip, false},
 		{"archive.tar", Tar, false},
-		{"archive.zip", Tar, true},
-		{"archive.rar", Tar, true},
-		{"noextension", Tar, true},
+		{"archive.zip", "", true},
+		{"archive.rar", "", true},
+		{"noextension", "", true},
 	}
 
 	for _, tt := range tests {

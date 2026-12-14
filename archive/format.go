@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Compression applied to a tar archive.
@@ -51,7 +51,7 @@ func FormatOfName(name string) (Format, error) {
 	case strings.HasSuffix(lower, extTar):
 		return Tar, nil
 	default:
-		return Tar, crex.Newf(ErrUnsupportedFormat, "unknown archive extension in %q", name)
+		return "", crex.Newf(ErrUnsupportedFormat, "unknown archive extension in %q", name)
 	}
 }
 
@@ -63,7 +63,7 @@ func DetectFormat(r io.Reader) (Format, io.Reader, error) {
 	br := bufio.NewReader(r)
 	head, err := br.Peek(len(zstdMagic))
 	if err != nil && !errors.Is(err, io.EOF) {
-		return Tar, br, crex.From(err).
+		return "", br, crex.From(err).
 			Description("cannot detect archive format").
 			Reason("the start of the stream could not be read").
 			Err()
