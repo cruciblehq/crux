@@ -1,13 +1,13 @@
-package cli
+package main
 
 import (
 	"context"
 	"errors"
 	"os"
 
-	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/crux/spec/agent"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/compute"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Recovery from a local instance that runs a version of Crucible crux does not

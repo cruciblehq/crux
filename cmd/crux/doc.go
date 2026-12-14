@@ -1,4 +1,4 @@
-// Package cli parses arguments and dispatches subcommands for the crux CLI.
+// Package main parses the arguments of crux and dispatches its subcommands.
 //
 // Kong parses the arguments into [RootCmd] and calls the Run method of the
 // selected subcommand. The subcommands build resources into their package
@@ -12,10 +12,4 @@
 // working directory and is resolved to an absolute path before Run. -q and -v
 // adjust verbosity, -d enables debug output, and --no-local-resources refuses
 // resources read from files on this machine.
-//
-// Running the CLI:
-//
-//	if err := cli.Execute(ctx); err != nil {
-//		log.Fatal(err)
-//	}
-package cli
+package main

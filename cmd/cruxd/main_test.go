@@ -5,9 +5,9 @@ import (
 	"io/fs"
 	"testing"
 
-	"github.com/cruciblehq/crux/cruxd/server"
-	"github.com/cruciblehq/crux/spec/trust"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/agent/server"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/trust"
 )
 
 func checkBlame(t *testing.T, err error, want crex.Blame) {

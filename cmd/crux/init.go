@@ -1,9 +1,9 @@
-package cli
+package main
 
 import (
 	"context"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Represents the 'crux init' command.

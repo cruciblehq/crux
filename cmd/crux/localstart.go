@@ -1,11 +1,11 @@
-package cli
+package main
 
 import (
 	"context"
 	"log/slog"
 
-	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/compute"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Classifies an error of 'start' ([localError]).

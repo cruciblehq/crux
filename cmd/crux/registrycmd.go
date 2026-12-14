@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"bufio"
@@ -13,12 +13,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/cruciblehq/crux/crux/dirs"
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/spec/registry"
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/file"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/dirs"
+	"github.com/cruciblehq/crux/file"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry"
 	"golang.org/x/term"
 )
 

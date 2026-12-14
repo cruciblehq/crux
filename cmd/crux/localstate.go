@@ -1,10 +1,10 @@
-package cli
+package main
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/cruciblehq/crux/crux/compute"
+	"github.com/cruciblehq/crux/compute"
 )
 
 // Represents the 'crux local state' command.

@@ -80,6 +80,7 @@ jobs:
       - name: Build
         env:
           VERSION: ${{ needs.release.outputs.version }}
+          STAGE: ${{ github.ref_name }}
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "0"
@@ -88,7 +89,7 @@ jobs:
           mkdir -p dist
           go build -v -ldflags "\
             -X main.version=${VERSION} \
-            -X main.stage=release \
+            -X main.stage=${STAGE} \
             -X main.gitCommit=${COMMIT}" \
           -o "dist/crux-${GOOS}-${GOARCH}" ./cmd/crux
 

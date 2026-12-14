@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"context"
@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/cruciblehq/crux/crux/resource"
-	"github.com/cruciblehq/crux/spec/agent"
-	"github.com/cruciblehq/crux/spec/manifest"
-	"github.com/cruciblehq/crux/spec/registry"
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/file"
-	"github.com/cruciblehq/crux/utils/watch"
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/file"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/resource"
+	"github.com/cruciblehq/crux/watch"
 )
 
 // Represents the 'crux build' command.

@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"context"
@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"strings"
 
-	"github.com/cruciblehq/crux/spec/manifest"
-	"github.com/cruciblehq/crux/spec/registry"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/registry"
 )
 
 const descRemoveRelease = "cannot remove release"

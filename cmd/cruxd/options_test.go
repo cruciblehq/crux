@@ -2,68 +2,78 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/cruciblehq/crux/cruxd/workload"
-	specagent "github.com/cruciblehq/crux/spec/agent"
+	"github.com/cruciblehq/crux/agent"
 )
 
-func TestParseCommandLineDefaults(t *testing.T) {
-	cli, ctx, err := parseCommandLine(nil)
+func cruxwFile(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "cruxw")
+	if err := os.WriteFile(path, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestParseOptionsDefaults(t *testing.T) {
+	cruxw := cruxwFile(t)
+	opts, err := parseOptions([]string{"--cruxw", cruxw})
 	if err != nil {
-		t.Fatalf("parseCommandLine() = %v, want nil", err)
+		t.Fatalf("parseOptions() = %v, want nil", err)
 	}
-	if ctx.Command() != "agent" {
-		t.Errorf("Command() = %q, want %q", ctx.Command(), "agent")
+	if opts.Port != agent.DefaultPort {
+		t.Errorf("Port = %d, want %d", opts.Port, agent.DefaultPort)
 	}
-	if cli.Agent.Port != specagent.DefaultPort {
-		t.Errorf("Port = %d, want %d", cli.Agent.Port, specagent.DefaultPort)
+	if opts.Enrollment != "" {
+		t.Errorf("Enrollment = %q, want %q", opts.Enrollment, "")
 	}
-	if cli.Agent.Enrollment != "" {
-		t.Errorf("Enrollment = %q, want %q", cli.Agent.Enrollment, "")
+	if opts.Cruxw != cruxw {
+		t.Errorf("Cruxw = %q, want %q", opts.Cruxw, cruxw)
 	}
-	if cli.Agent.NoLocalResources {
+	if opts.NoLocalResources {
 		t.Error("NoLocalResources = true, want false")
 	}
 }
 
-func TestParseCommandLine(t *testing.T) {
-	cli, ctx, err := parseCommandLine([]string{"--port", "9000", "--enrollment", "/etc/crucible/enrollment.json", "--no-local-resources"})
+func TestParseOptions(t *testing.T) {
+	opts, err := parseOptions([]string{"--port", "9000", "--enrollment", "/etc/crucible/enrollment.json", "--cruxw", cruxwFile(t), "--no-local-resources"})
 	if err != nil {
-		t.Fatalf("parseCommandLine() = %v, want nil", err)
+		t.Fatalf("parseOptions() = %v, want nil", err)
 	}
-	if ctx.Command() != "agent" {
-		t.Errorf("Command() = %q, want %q", ctx.Command(), "agent")
+	if opts.Port != 9000 {
+		t.Errorf("Port = %d, want %d", opts.Port, 9000)
 	}
-	if cli.Agent.Port != 9000 {
-		t.Errorf("Port = %d, want %d", cli.Agent.Port, 9000)
+	if opts.Enrollment != "/etc/crucible/enrollment.json" {
+		t.Errorf("Enrollment = %q, want %q", opts.Enrollment, "/etc/crucible/enrollment.json")
 	}
-	if cli.Agent.Enrollment != "/etc/crucible/enrollment.json" {
-		t.Errorf("Enrollment = %q, want %q", cli.Agent.Enrollment, "/etc/crucible/enrollment.json")
-	}
-	if !cli.Agent.NoLocalResources {
+	if !opts.NoLocalResources {
 		t.Error("NoLocalResources = false, want true")
 	}
 }
 
-func TestParseCommandLineCompanion(t *testing.T) {
-	_, ctx, err := parseCommandLine([]string{workload.CompanionCommand})
-	if err != nil {
-		t.Fatalf("parseCommandLine() = %v, want nil", err)
-	}
-	if ctx.Command() != workload.CompanionCommand {
-		t.Errorf("Command() = %q, want %q", ctx.Command(), workload.CompanionCommand)
+func TestParseOptionsMissingCruxw(t *testing.T) {
+	if _, err := parseOptions(nil); err == nil {
+		t.Error("parseOptions() = nil, want an error")
 	}
 }
 
-func TestParseCommandLinePortOutOfRange(t *testing.T) {
-	if _, _, err := parseCommandLine([]string{"--port", "0"}); !errors.Is(err, ErrInvalidPort) {
-		t.Errorf("parseCommandLine() = %v, want %v", err, ErrInvalidPort)
+func TestParseOptionsCruxwNotFound(t *testing.T) {
+	if _, err := parseOptions([]string{"--cruxw", filepath.Join(t.TempDir(), "missing")}); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("parseOptions() = %v, want %v", err, os.ErrNotExist)
 	}
 }
 
-func TestParseCommandLineUnknownFlag(t *testing.T) {
-	if _, _, err := parseCommandLine([]string{"--unknown"}); err == nil {
-		t.Error("parseCommandLine() = nil, want an error")
+func TestParseOptionsPortOutOfRange(t *testing.T) {
+	if _, err := parseOptions([]string{"--port", "0", "--cruxw", cruxwFile(t)}); !errors.Is(err, ErrInvalidPort) {
+		t.Errorf("parseOptions() = %v, want %v", err, ErrInvalidPort)
+	}
+}
+
+func TestParseOptionsUnknownFlag(t *testing.T) {
+	if _, err := parseOptions([]string{"--unknown", "--cruxw", cruxwFile(t)}); err == nil {
+		t.Error("parseOptions() = nil, want an error")
 	}
 }

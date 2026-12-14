@@ -1,5 +1,5 @@
 package main
 
-import "github.com/cruciblehq/crux/utils/crex"
+import "github.com/cruciblehq/crux/crex"
 
 var ErrInvalidPort = crex.New("invalid port")

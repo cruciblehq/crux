@@ -1,6 +1,6 @@
-package cli
+package main
 
-import "github.com/cruciblehq/crux/spec/reference"
+import "github.com/cruciblehq/crux/reference"
 
 // Application name, used as the slog group name.
 const Name = "crux"

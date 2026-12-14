@@ -1,4 +1,4 @@
-package cli
+package main
 
 // Argument separator used by kong to distinguish between command flags and
 // positional arguments.

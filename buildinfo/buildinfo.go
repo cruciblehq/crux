@@ -59,6 +59,7 @@ func (i Info) withRecorded(bi *debug.BuildInfo) Info {
 		for _, s := range bi.Settings {
 			if s.Key == vcsRevision {
 				i.commit = s.Value[:min(len(s.Value), shortRevisionLength)]
+				break
 			}
 		}
 	}

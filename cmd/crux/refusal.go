@@ -1,11 +1,11 @@
-package cli
+package main
 
 import (
 	"errors"
 
-	"github.com/cruciblehq/crux/spec/agent"
-	"github.com/cruciblehq/crux/spec/registry"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/registry"
 )
 
 // Blames the user for err when it is a refusal of a server that nothing has

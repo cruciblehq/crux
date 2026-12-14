@@ -1,9 +1,9 @@
-package cli
+package main
 
 import (
 	"strconv"
 
-	"github.com/cruciblehq/crux/utils/buildinfo"
+	"github.com/cruciblehq/crux/buildinfo"
 )
 
 // Values set at link time with -ldflags "-X".

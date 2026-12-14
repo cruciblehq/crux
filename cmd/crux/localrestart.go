@@ -1,10 +1,10 @@
-package cli
+package main
 
 import (
 	"context"
 	"log/slog"
 
-	"github.com/cruciblehq/crux/crux/compute"
+	"github.com/cruciblehq/crux/compute"
 )
 
 // Classifies an error of 'restart' ([localError]).

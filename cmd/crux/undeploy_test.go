@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"context"
@@ -6,9 +6,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cruciblehq/crux/spec/agent"
-	"github.com/cruciblehq/crux/spec/manifest"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest"
 )
 
 func TestUndeployFrom(t *testing.T) {

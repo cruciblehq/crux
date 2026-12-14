@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 
 	"github.com/adrg/xdg"
 
-	"github.com/cruciblehq/crux/crux/dirs"
-	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/dirs"
+	"github.com/cruciblehq/crux/reference"
 )
 
 func useDataDir(t *testing.T) {

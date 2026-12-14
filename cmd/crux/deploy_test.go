@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"context"
@@ -10,10 +10,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/cruciblehq/crux/spec/agent"
-	"github.com/cruciblehq/crux/spec/manifest"
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/spec/registry"
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry"
 )
 
 // Methods it does not override panic through the nil embedded interface.

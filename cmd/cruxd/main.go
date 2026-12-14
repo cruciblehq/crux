@@ -13,12 +13,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/cruciblehq/crux/cruxd/agent"
-	"github.com/cruciblehq/crux/cruxd/server"
-	"github.com/cruciblehq/crux/cruxd/workload"
-	"github.com/cruciblehq/crux/spec/trust"
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/agent/containerd"
+	"github.com/cruciblehq/crux/agent/server"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/trust"
+	"github.com/cruciblehq/crux/worker/socket"
 )
 
 // Server timeouts.
@@ -41,14 +41,13 @@ const (
 // sockets do not outlive cruxd.
 const socketDir = "/run/cruxd/sockets"
 
-// Runs the command of the command line: the agent, which loads its identity,
-// starts on containerd, and serves the agent protocol until interrupted, or the
-// companion of a worker, which the agent starts.
+// Loads the agent identity, starts the agent on containerd, and serves the
+// agent protocol until interrupted.
 func main() {
 	logger := newLogger()
 	slog.SetDefault(logger)
 
-	_, ctx, err := parseCommandLine(os.Args[1:])
+	opts, err := parseOptions(os.Args[1:])
 	if err != nil {
 		crex.LogError(logger, crex.From(err).
 			Description("cannot read the arguments").
@@ -57,7 +56,7 @@ func main() {
 			Err())
 		os.Exit(2)
 	}
-	if err := ctx.Run(logger); err != nil {
+	if err := serve(logger, opts); err != nil {
 		crex.LogError(logger, err)
 		os.Exit(1)
 	}
@@ -90,18 +89,18 @@ func serve(logger *slog.Logger, opts options) error {
 
 // Starts the agent on containerd with opts, removes the containers an earlier
 // run left, and restores the blueprints of the instance.
-func startAgent(opts options) (*agent.Client, error) {
-	workloads, err := workload.NewServer(socketDir)
+func startAgent(opts options) (*containerd.Agent, error) {
+	sockets, err := socket.NewOpener(socketDir, opts.Cruxw)
 	if err != nil {
 		return nil, crex.From(err).
 			Recovery("Check that %s can be written, then restart cruxd.", socketDir).
 			Err()
 	}
-	client, err := agent.New(agent.DefaultSocket, agent.DefaultNamespace, filepath.Join(stateDir, blueprintDir), filepath.Join(stateDir, cacheDir), workloads, !opts.NoLocalResources)
+	client, err := containerd.New(containerd.DefaultSocket, containerd.DefaultNamespace, filepath.Join(stateDir, blueprintDir), filepath.Join(stateDir, cacheDir), sockets, !opts.NoLocalResources)
 	if err != nil {
 		return nil, crex.From(err).
 			Description("cannot start the agent").
-			Recovery("Check that containerd serves %s and that %s can be written, then restart cruxd.", agent.DefaultSocket, stateDir).
+			Recovery("Check that containerd serves %s and that %s can be written, then restart cruxd.", containerd.DefaultSocket, stateDir).
 			Err()
 	}
 	if err := client.Prune(context.Background()); err != nil {

@@ -1,12 +1,12 @@
-package cli
+package main
 
 import (
 	"context"
 	"log/slog"
 
-	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/crux/spec/agent"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/compute"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Description of errors from the undeploy command.

@@ -1,11 +1,11 @@
-package cli
+package main
 
 import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/compute"
+	"github.com/cruciblehq/crux/crex"
 )
 
 func localErrorReason(t *testing.T, err error) string {

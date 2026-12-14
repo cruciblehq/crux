@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"context"
@@ -7,9 +7,9 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/cruciblehq/crux/crux/resource"
-	"github.com/cruciblehq/crux/spec/registry"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/resource"
 )
 
 // Description of errors from pushing a package.

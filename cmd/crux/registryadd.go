@@ -1,11 +1,11 @@
-package cli
+package main
 
 import (
 	"context"
 	"fmt"
 	"log/slog"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Represents the 'crux registry add' command.

@@ -1,12 +1,12 @@
-package cli
+package main
 
 import (
 	"context"
 	"fmt"
 
-	"github.com/cruciblehq/crux/crux/dirs"
-	"github.com/cruciblehq/crux/spec/registry/cache"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/dirs"
+	"github.com/cruciblehq/crux/registry/cache"
 )
 
 // Represents the 'crux cache list' command.

@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"context"
@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Represents the 'crux registry remove' command.

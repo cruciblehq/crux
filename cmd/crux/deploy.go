@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"context"
@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cruciblehq/crux/crux/compute"
-	"github.com/cruciblehq/crux/crux/resource"
-	"github.com/cruciblehq/crux/crux/resource/blueprint"
-	"github.com/cruciblehq/crux/spec/agent"
-	"github.com/cruciblehq/crux/spec/manifest"
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/spec/registry"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/compute"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/resource"
+	"github.com/cruciblehq/crux/resource/blueprint"
 )
 
 // Environment a service deployed on its own gets.

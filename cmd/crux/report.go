@@ -1,4 +1,4 @@
-package cli
+package main
 
 import (
 	"fmt"
@@ -8,10 +8,10 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/cruciblehq/crux/crux/dirs"
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/file"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/dirs"
+	"github.com/cruciblehq/crux/file"
 )
 
 // Saves a report of err.
