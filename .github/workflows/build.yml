@@ -5,10 +5,27 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# One release at a time. A newer push replaces a run still waiting, and releases
+# its commits too.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  # --- Test + Release ---
+  # --- Check ---
+  check:
+    uses: cruciblehq/.github/.github/workflows/go-check.yml@259ae5e49b13d193db1396aa0759c8774078661c # main
+    with:
+      coverage-threshold: 15
+      goos: linux darwin
+
+  # --- Release ---
   release:
     name: Release
+    needs: check
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -16,29 +33,21 @@ jobs:
       released: ${{ steps.release.outputs.released }}
       version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version: "1.25.x"
-
-      - name: Verify Go modules
-        uses: cruciblehq/.github/actions/go-verify-modules@main
-
-      - name: Run Go tests and coverage
-        uses: cruciblehq/.github/actions/go-test-coverage@main
-        with:
-          coverage-threshold: "15"
+          go-version-file: go.mod
 
       - name: Generate Go docs
-        uses: cruciblehq/.github/actions/go-docs@main
+        uses: cruciblehq/.github/actions/go-docs@259ae5e49b13d193db1396aa0759c8774078661c # main
 
       - name: Semantic Release
         id: release
-        uses: cruciblehq/.github/actions/semantic-release@main
+        uses: cruciblehq/.github/actions/semantic-release@259ae5e49b13d193db1396aa0759c8774078661c # main
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -47,58 +56,43 @@ jobs:
     name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
     needs: release
     if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
     strategy:
-      fail-fast: true
       matrix:
         include:
-          - os: ubuntu-latest
-            goos: linux
+          - goos: linux
             goarch: amd64
-          - os: ubuntu-latest
-            goos: linux
+          - goos: linux
             goarch: arm64
-          - os: macos-latest
-            goos: darwin
+          - goos: darwin
             goarch: amd64
-          - os: macos-latest
-            goos: darwin
+          - goos: darwin
             goarch: arm64
-    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          go-version: "1.25.x"
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
 
       - name: Build
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
         run: |
-          VERSION="${{ needs.release.outputs.version }}"
           COMMIT=$(git rev-parse --short HEAD)
-          STAGE="release"
-
           mkdir -p dist
-          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
           go build -v -ldflags "\
-            -X github.com/cruciblehq/crux/crux/cli.version=${VERSION} \
-            -X github.com/cruciblehq/crux/crux/cli.stage=${STAGE} \
-            -X github.com/cruciblehq/crux/crux/cli.gitCommit=${COMMIT}" \
-          -o dist/crux-${{ matrix.goos }}-${{ matrix.goarch }} ./crux/cmd/crux
+            -X main.version=${VERSION} \
+            -X main.stage=release \
+            -X main.gitCommit=${COMMIT}" \
+          -o "dist/crux-${GOOS}-${GOARCH}" ./cmd/crux
 
-      - name: Sign macOS binary
-        if: matrix.goos == 'darwin'
-        id: sign
-        uses: cruciblehq/.github/actions/sign-macos@main
-        with:
-          binary: dist/crux-${{ matrix.goos }}-${{ matrix.goarch }}
-          mac_cert_p12: ${{ secrets.MAC_CERT_P12 }}
-          mac_cert_pwd: ${{ secrets.MAC_CERT_PWD }}
-          mac_sign_identity: ${{ secrets.MAC_SIGN_IDENTITY }}
-
-      - name: Cleanup keychain
-        if: matrix.goos == 'darwin' && always()
-        run: security delete-keychain "${{ steps.sign.outputs.keychain }}"
-
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: crux-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/
@@ -110,18 +104,18 @@ jobs:
     if: needs.release.outputs.released == 'true'
     runs-on: macos-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: crux-darwin-amd64
           path: dist/amd64
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: crux-darwin-arm64
           path: dist/arm64
 
       - name: Create universal binary
-        uses: cruciblehq/.github/actions/create-universal-binary@main
+        uses: cruciblehq/.github/actions/create-universal-binary@259ae5e49b13d193db1396aa0759c8774078661c # main
         with:
           amd64-binary: dist/amd64/crux-darwin-amd64
           arm64-binary: dist/arm64/crux-darwin-arm64
@@ -129,13 +123,13 @@ jobs:
 
       - name: Import signing certificate
         id: import-cert
-        uses: cruciblehq/.github/actions/import-mac-cert@main
+        uses: cruciblehq/.github/actions/import-mac-cert@259ae5e49b13d193db1396aa0759c8774078661c # main
         with:
           mac_cert_p12: ${{ secrets.MAC_CERT_P12 }}
           mac_cert_pwd: ${{ secrets.MAC_CERT_PWD }}
 
       - name: Notarize universal binary
-        uses: cruciblehq/.github/actions/notarize-macos@main
+        uses: cruciblehq/.github/actions/notarize-macos@259ae5e49b13d193db1396aa0759c8774078661c # main
         with:
           binary: dist/crux-darwin-universal
           mac_sign_identity: ${{ secrets.MAC_SIGN_IDENTITY }}
@@ -145,9 +139,11 @@ jobs:
 
       - name: Cleanup keychain
         if: always()
-        run: security delete-keychain "${{ steps.import-cert.outputs.keychain }}"
+        env:
+          KEYCHAIN: ${{ steps.import-cert.outputs.keychain }}
+        run: security delete-keychain "$KEYCHAIN"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: crux-darwin-universal
           path: dist/crux-darwin-universal
@@ -161,18 +157,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
 
       - name: Package archives
         run: |
           mkdir -p dist
-          for dir in artifacts/crux-*; do
-            [ -d "$dir" ] || continue
-            PLATFORM=$(basename "$dir" | sed 's/^crux-//')
-            BINARY=$(ls "$dir" | head -1)
-            tar -czf "dist/crux-${PLATFORM}.tar.gz" -C "$dir" "$BINARY"
+          # macOS ships only the notarized universal binary.
+          for platform in linux-amd64 linux-arm64 darwin-universal; do
+            tar -czf "dist/crux-${platform}.tar.gz" -C "artifacts/crux-${platform}" "crux-${platform}"
           done
 
           cd dist && sha256sum crux-*.tar.gz > checksums.txt
@@ -182,14 +176,12 @@ jobs:
       - name: Upload to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="v${{ needs.release.outputs.version }}"
-          gh release upload "$TAG" dist/* \
-            --repo "$GITHUB_REPOSITORY"
+          TAG: v${{ needs.release.outputs.version }}
+        run: gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY"
 
   # --- Publish Pages ---
   publish-pages:
     needs: release
     permissions:
       contents: write
-    uses: cruciblehq/.github/.github/workflows/publish-pages.yml@main
+    uses: cruciblehq/.github/.github/workflows/publish-pages.yml@259ae5e49b13d193db1396aa0759c8774078661c # main

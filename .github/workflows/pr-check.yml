@@ -4,8 +4,12 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   check:
-    uses: cruciblehq/.github/.github/workflows/go-check.yml
+    uses: cruciblehq/.github/.github/workflows/go-check.yml@259ae5e49b13d193db1396aa0759c8774078661c # main
     with:
       coverage-threshold: 15
+      goos: linux darwin
