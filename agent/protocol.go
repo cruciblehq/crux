@@ -3,8 +3,8 @@ package agent
 import (
 	"strings"
 
-	"github.com/cruciblehq/crux/spec/manifest"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/manifest"
 )
 
 // Version of the wire contract.

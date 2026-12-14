@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/spec/manifest"
-	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/reference"
 )
 
 func validBlueprintInfo() BlueprintInfo {

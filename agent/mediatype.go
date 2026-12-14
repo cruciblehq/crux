@@ -1,8 +1,8 @@
 package agent
 
 import (
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/mediatype"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/mediatype"
 )
 
 // Encoding of message bodies in the agent protocol.

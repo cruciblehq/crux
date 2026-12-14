@@ -10,26 +10,12 @@ const MaxExecMessageSize = 16 << 20
 // Each field configures one aspect of the process's environment. Fields with
 // zero values fall back to defaults from the OCI spec or image configuration.
 type ExecOptions struct {
-
-	// OCI runtime spec applied as the base configuration at container start.
-	OCI specs.Spec `codec:"oci,omitempty"`
-
-	// Shell for "shell -c command" invocation; defaults to /bin/sh.
-	Shell string `codec:"shell,omitempty"`
-
-	// Environment variables merged into the spec env.
-	Env map[string]string `codec:"env,omitempty"`
-
-	// Working directory for the process.
-	Workdir string `codec:"workdir,omitempty"`
-
-	// User identity as numeric "uid" or "uid:gid".
-	User string `codec:"user,omitempty"`
-
-	// Whether the container uses the network of the instance instead of a
-	// network of its own, which has no connections. Build steps and workers
-	// use it to reach the network.
-	HostNetwork bool `codec:"host_network,omitempty"`
+	OCI         specs.Spec        `codec:"oci,omitempty"`          // OCI runtime spec applied as the base configuration at container start.
+	Shell       string            `codec:"shell,omitempty"`        // Shell for "shell -c command" invocation; defaults to /bin/sh.
+	Env         map[string]string `codec:"env,omitempty"`          // Environment variables merged into the spec env.
+	Workdir     string            `codec:"workdir,omitempty"`      // Working directory for the process.
+	User        string            `codec:"user,omitempty"`         // User identity as numeric "uid" or "uid:gid".
+	HostNetwork bool              `codec:"host_network,omitempty"` // Whether the container uses the network of the instance.
 }
 
 // Requests that a command be executed in a started container.

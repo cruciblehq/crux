@@ -5,8 +5,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Reads the streamed response to an [ExecRequest].

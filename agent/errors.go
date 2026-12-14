@@ -1,6 +1,6 @@
 package agent
 
-import "github.com/cruciblehq/crux/utils/crex"
+import "github.com/cruciblehq/crux/crex"
 
 var (
 	ErrInvalidErrorCode         = crex.New("invalid error code")

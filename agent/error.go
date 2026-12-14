@@ -3,7 +3,7 @@ package agent
 import (
 	"fmt"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Error response for a failed operation.

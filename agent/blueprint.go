@@ -1,9 +1,9 @@
 package agent
 
 import (
-	"github.com/cruciblehq/crux/spec/manifest"
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/reference"
 )
 
 // Describes a blueprint to create on the instance.
@@ -32,6 +32,22 @@ type Blueprint struct {
 // The blueprints on the instance.
 type BlueprintList struct {
 	Blueprints []manifest.BlueprintID `codec:"blueprints"` // Blueprints, ordered by name and version.
+}
+
+// State of one replica of a blueprint on the instance.
+type ReplicaState struct {
+	ID      string        `codec:"id"`      // ID of the replica.
+	Service string        `codec:"service"` // ID of the service the replica runs.
+	Slice   string        `codec:"slice"`   // ID of the slice the replica runs in.
+	Workers []WorkerState `codec:"workers"` // State of each worker, in the order the replica declares them.
+}
+
+// State of one worker of a replica on the instance.
+type WorkerState struct {
+	Name     string  `codec:"name"`     // Name of the worker.
+	Image    ImageID `codec:"image"`    // Image the worker runs.
+	Running  bool    `codec:"running"`  // Whether the worker's main process is running.
+	Restarts int     `codec:"restarts"` // Times the agent restarted the worker since the blueprint started.
 }
 
 // Returns the identity of the blueprint of plan p, and the description of the

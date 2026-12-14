@@ -4,57 +4,54 @@ import (
 	"context"
 	"io"
 
-	"github.com/cruciblehq/crux/spec/manifest"
+	"github.com/cruciblehq/crux/manifest"
 )
 
-// The agent on one instance.
+// The interface for an agent on one instance.
 //
-// An Agent is flat: every method takes the identity of what it acts on. The
-// agent names leases, images, and containers, and the client names blueprints.
-// A method that acts on a lease, image, container, or blueprint the instance
-// does not have fails with an error tagged [ErrLeaseNotFound], [ErrImageNotFound],
-// [ErrContainerNotFound], or [ErrBlueprintNotFound]. Creating something that
-// exists fails, starting something started fails, and stopping something not
-// started fails. After [Agent.Close], every method fails with an error wrapping
-// [ErrClosed]. Every image and container a client makes belongs to a lease, and
-// leaves the instance with it.
+// Methods of this interface take the identity of what they act on. The names
+// for leases, images, and containers are assigned by the agent; the names for
+// blueprints are assigned by the client. A method that acts on a lease, image,
+// container, or blueprint that the instance doesn't know fails with an error.
+// Requests are not idempotent: creating something that already exists fails,
+// starting something that is already running fails, and stopping something
+// that is not running fails. After [Agent.Close], all calls fail with an error.
+// Every image and container a client makes belongs to a lease.
 type Agent interface {
 
 	// Creates a lease.
 	//
-	// The lease holds the images and containers created into it until
-	// [Agent.RemoveLease] removes it, or until it goes unused for
-	// [LeaseIdleTimeout].
+	// The lease holds images and containers until [Agent.RemoveLease] removes
+	// it or until it goes unused for [LeaseIdleTimeout].
 	CreateLease(ctx context.Context) (LeaseID, error)
 
-	// Removes the lease with its containers and images.
+	// Removes the lease.
 	//
 	// Started containers are stopped first. An image that another lease also
 	// holds stays until that lease is removed too.
 	RemoveLease(ctx context.Context, id LeaseID) error
 
-	// Imports an OCI image archive into the agent's image store, held by the
-	// lease.
+	// Imports an image into the agent's image store, held by the given lease.
 	//
 	// r must be an OCI tar archive, as [Agent.ExportImage] writes. When the
 	// archive holds several images, only the first is kept. The image is
-	// unpacked so all layer snapshots exist. Importing an image the store has
-	// adds the lease to the leases that hold it.
+	// unpacked so all layer snapshots exist. Importing an image that has
+	// already been imported adds the lease to the leases that hold it.
 	ImportImage(ctx context.Context, lease LeaseID, r io.Reader) (ImageID, error)
 
 	// Writes the image as an OCI tar archive to w.
 	//
 	// The archive holds all layer blobs, manifests, and config descriptors,
 	// and can be imported again with [Agent.ImportImage]. Fails with an error
-	// tagged [ErrImageNotFound] when the store has no such image.
+	// when the store has no such image.
 	ExportImage(ctx context.Context, image ImageID, w io.Writer) error
 
 	// Returns the directory at path in the image as a tar stream.
 	//
 	// path is matched against the merged view of all image layers. Fails with
-	// an error tagged [ErrImageNotFound] when the store has no such image, and
-	// [ErrPathNotFound] when no layer holds path. The caller must close the
-	// returned [io.ReadCloser].
+	// [ErrImageNotFound] when the image doesn't exist, and [ErrPathNotFound]
+	// when path doesn't exist in any layer. The caller must close the returned
+	// [io.ReadCloser].
 	ExportImageFiles(ctx context.Context, image ImageID, path string) (io.ReadCloser, error)
 
 	// Returns the config of the image.
@@ -80,11 +77,11 @@ type Agent interface {
 	// Stops the main process of the container.
 	//
 	// Sends a graceful termination signal and kills the process after a grace
-	// period. The writable snapshot is kept. Fails with an error tagged
-	// [ErrContainerNotStarted] when the container is not started.
+	// period. The writable snapshot is kept. Fails with [ErrContainerNotStarted]
+	// when the container is not started.
 	StopContainer(ctx context.Context, id ContainerID) error
 
-	// Executes a command in the started container and returns its exit code.
+	// Executes a command in the container and returns the exit code.
 	//
 	// The command is passed as a single argument to opts.Shell, or to the
 	// default shell. Changes to the files accumulate in the writable snapshot.
@@ -94,8 +91,7 @@ type Agent interface {
 	// started.
 	ExecContainer(ctx context.Context, id ContainerID, stdout, stderr io.Writer, command string, opts ExecOptions) (int, error)
 
-	// Applies an uncompressed tar archive to the writable snapshot of the
-	// container.
+	// Applies an uncompressed tar archive to the container's writable snapshot.
 	//
 	// Entries are applied as absolute paths in the container, keeping
 	// permissions, ownership, and timestamps. OCI whiteout entries follow the
@@ -116,9 +112,9 @@ type Agent interface {
 	// Creates an image from the current state of the container.
 	//
 	// The image holds the changes in the writable snapshot and the config of
-	// [Agent.ReadContainerImageConfig], with a history entry that holds
-	// createdBy, which says how the image was made. The lease of the container
-	// holds the image. The container is not affected.
+	// [Agent.ReadContainerImageConfig], with a history entry with createdBy,
+	// which says how the image was made. The container's lease holds the
+	// image. The container is not affected.
 	CommitContainer(ctx context.Context, id ContainerID, createdBy string) (ImageID, error)
 
 	// Removes the container and its writable snapshot.
@@ -130,12 +126,12 @@ type Agent interface {
 	// Creates the blueprint id on the instance from info, without starting it.
 	//
 	// The agent gets the image of every service: it pulls a service in a
-	// registry itself, and finds a local resource among the archives imported
-	// with [Agent.ImportPackage]. It keeps the blueprint, without its token,
-	// across restarts of the agent and the instance. Fails with an error
-	// tagged [ErrBlueprintExists] when the instance has the blueprint, since a
-	// blueprint never changes, and [ErrInvalidDigest] when an archive does not
-	// have the digest its reference names.
+	// registry, and finds a local resource among the archives imported with
+	// [Agent.ImportPackage]. It keeps the blueprint, without its token, across
+	// restarts of the agent and the instance. Fails with an error tagged
+	// [ErrBlueprintExists] when the instance has the blueprint, since a
+	// blueprint never changes, and [ErrInvalidDigest] when an archive does
+	// not have the digest its reference names.
 	CreateBlueprint(ctx context.Context, id manifest.BlueprintID, info BlueprintInfo) error
 
 	// Starts the blueprint.
