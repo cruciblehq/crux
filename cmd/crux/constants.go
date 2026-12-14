@@ -2,14 +2,11 @@ package main
 
 import "github.com/cruciblehq/crux/reference"
 
-// Application name, used as the slog group name.
-const Name = "crux"
-
 // Defaults for the registry and namespace.
 const (
-	DefaultRegistryURL = "http://hub.cruciblehq.xyz:8080" // URL of the built-in Crucible registry.
-	DefaultNamespace   = "official"                       // Default namespace for resource references.
+	defaultRegistryURL = "http://hub.cruciblehq.xyz:8080" // URL of the built-in Crucible registry.
+	defaultNamespace   = "official"                       // Default namespace for resource references.
 )
 
-// Built-in Crucible registry, parsed from [DefaultRegistryURL].
-var DefaultRegistry = reference.MustParseRegistry(DefaultRegistryURL)
+// Built-in Crucible registry, parsed from [defaultRegistryURL].
+var defaultRegistry = reference.MustParseRegistry(defaultRegistryURL)

@@ -1,28 +1,64 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
+	"github.com/alecthomas/kong"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/worker/assignment"
 	"github.com/cruciblehq/crux/worker/server"
 )
 
-// Serves the socket of the worker that the agent assigns, until the agent
-// closes the channel to this process.
+// Grace period for requests in progress to finish once a signal stops cruxw.
+const shutdownTimeout = 10 * time.Second
+
+// Name of the program, in its usage and its log.
+const programName = "cruxw"
+
+// Exit codes of cruxw.
+const (
+	exitSuccess = 0 // cruxw stopped when the agent closed the channel.
+	exitFailure = 1 // cruxw failed.
+	exitUsage   = 2 // The command line is wrong.
+)
+
+// Starts the log, reads the command line, and serves the socket of the worker
+// that the agent assigns, until the agent closes the channel to this process.
 func main() {
-	logger := slog.New(crex.NewHandler(slog.LevelInfo).SetFormatter(&crex.JSONFormatter{Verbose: true}))
-	slog.SetDefault(logger)
-	logger.Info("starting cruxw", "version", Build.String())
-	if err := run(logger); err != nil {
-		crex.LogError(logger, err)
-		os.Exit(1)
+	log := crex.NewLogger(programName, debugBuild, quietBuild)
+	slog.SetDefault(log.Logger)
+
+	var opts options
+	kong.Parse(&opts, parserOptions()...)
+	log.Start(crex.LogOptions(opts.Log))
+
+	log.Info("starting cruxw", "version", buildInfo.String())
+	if err := run(log.Logger); err != nil {
+		crex.LogError(log.Logger, err)
+		os.Exit(exitFailure)
 	}
+	log.Info("cruxw stopped")
+}
+
+// Exits cruxw for kong.
+//
+// kong exits with a code other than 0 only when the command line does not
+// parse, which is [exitUsage].
+func exitParse(code int) {
+	if code != exitSuccess {
+		code = exitUsage
+	}
+	os.Exit(code)
 }
 
 // Takes up the socket and the channel the agent hands this process, and
-// serves the socket until the agent closes the channel.
+// serves the socket until the agent closes the channel or a termination
+// signal arrives. A second signal stops cruxw at once.
 func run(logger *slog.Logger) error {
 	ch, listener, err := assignment.Inherit()
 	if err != nil {
@@ -31,5 +67,9 @@ func run(logger *slog.Logger) error {
 			Recovery("Leave cruxw to the agent, which starts it for each worker.").
 			Err()
 	}
-	return server.Serve(listener, ch, logger)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+
+	return server.Serve(ctx, listener, ch, logger, shutdownTimeout)
 }

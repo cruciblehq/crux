@@ -124,7 +124,7 @@ func (c *DeployCmd) plan(ctx context.Context, src registry.Source, man *manifest
 // The plan must name its blueprint and version, since the instance tags
 // everything it runs with them.
 func builtPlan() (*manifest.Plan, error) {
-	path := filepath.Join(resource.BuildDir(RootCmd.Context), manifest.PlanFile)
+	path := filepath.Join(resource.BuildDir(rootCmd.Context), manifest.PlanFile)
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, crex.From(err).
@@ -175,7 +175,7 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 		Description: man.Resource.Description,
 		Version:     man.Resource.Version,
 	}
-	p, err := blueprint.NewBuilder(src, RootCmd.Context, serviceEnvironment, res, manifest.Compute{}).Plan(ctx, cfg)
+	p, err := blueprint.NewBuilder(src, rootCmd.Context, serviceEnvironment, res, manifest.Compute{}).Plan(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +192,7 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 // Returns the reference of the package 'crux build' made for the service of
 // the project, as a local resource.
 func packageReference() (*reference.Reference, error) {
-	pkg := resource.PackagePath(RootCmd.Context)
+	pkg := resource.PackagePath(rootCmd.Context)
 	if _, err := os.Stat(pkg); errors.Is(err, fs.ErrNotExist) {
 		return nil, crex.From(err).
 			Reason("the service has not been built").

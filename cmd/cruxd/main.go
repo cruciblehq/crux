@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alecthomas/kong"
 	"github.com/cruciblehq/crux/agent/containerd"
 	"github.com/cruciblehq/crux/agent/server"
 	"github.com/cruciblehq/crux/crex"
@@ -41,25 +42,45 @@ const (
 // sockets do not outlive cruxd.
 const socketDir = "/run/cruxd/sockets"
 
-// Loads the agent identity, starts the agent on containerd, and serves the
-// agent protocol until interrupted.
-func main() {
-	logger := newLogger()
-	slog.SetDefault(logger)
+// Name of the program, in its usage and its log.
+const programName = "cruxd"
 
-	opts, err := parseOptions(os.Args[1:])
-	if err != nil {
-		crex.LogError(logger, crex.From(err).
-			Description("cannot read the arguments").
-			Recovery("Run 'cruxd --help' to see the valid arguments.").
-			Blame(crex.BlameUser).
-			Err())
-		os.Exit(2)
+// Exit codes of cruxd.
+const (
+	exitSuccess = 0 // cruxd stopped when asked.
+	exitFailure = 1 // cruxd failed.
+	exitUsage   = 2 // The command line is wrong.
+)
+
+// Starts the log, reads the command line, and serves the agent protocol until
+// interrupted.
+func main() {
+	log := crex.NewLogger(programName, debugBuild, quietBuild)
+	slog.SetDefault(log.Logger)
+
+	var opts options
+	kong.Parse(&opts, parserOptions()...)
+	log.Start(crex.LogOptions(opts.Log))
+
+	log.Info("starting cruxd",
+		"version", buildInfo.String(),
+		"port", opts.Port,
+	)
+	if err := serve(log.Logger, opts); err != nil {
+		crex.LogError(log.Logger, err)
+		os.Exit(exitFailure)
 	}
-	if err := serve(logger, opts); err != nil {
-		crex.LogError(logger, err)
-		os.Exit(1)
+}
+
+// Exits cruxd for kong.
+//
+// kong exits with a code other than 0 only when the command line does not
+// parse, which is [exitUsage].
+func exitParse(code int) {
+	if code != exitSuccess {
+		code = exitUsage
 	}
+	os.Exit(code)
 }
 
 // Loads the agent identity, starts the agent, and serves the agent protocol
@@ -73,17 +94,17 @@ func serve(logger *slog.Logger, opts options) error {
 		logger.Info("agent is not enrolled, serving enrollment only")
 	}
 
-	client, err := startAgent(opts)
+	agent, err := startAgent(opts)
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	defer agent.Close()
 
 	build := server.Build{
-		Version: Build.Version(),
-		Commit:  Build.Commit(),
+		Version: buildInfo.Version(),
+		Commit:  buildInfo.Commit(),
 	}
-	s := server.New(client, id, build)
+	s := server.New(agent, id, build)
 	return run(logger, newServer(opts.Port, s, s.TLSConfig()))
 }
 
@@ -96,40 +117,35 @@ func startAgent(opts options) (*containerd.Agent, error) {
 			Recovery("Check that %s can be written, then restart cruxd.", socketDir).
 			Err()
 	}
-	client, err := containerd.New(containerd.DefaultSocket, containerd.DefaultNamespace, filepath.Join(stateDir, blueprintDir), filepath.Join(stateDir, cacheDir), sockets, !opts.NoLocalResources)
+	agent, err := containerd.New(
+		containerd.DefaultSocket,
+		containerd.DefaultNamespace,
+		filepath.Join(stateDir, blueprintDir),
+		filepath.Join(stateDir, cacheDir),
+		sockets,
+		!opts.NoLocalResources,
+	)
 	if err != nil {
 		return nil, crex.From(err).
 			Description("cannot start the agent").
 			Recovery("Check that containerd serves %s and that %s can be written, then restart cruxd.", containerd.DefaultSocket, stateDir).
 			Err()
 	}
-	if err := client.Prune(context.Background()); err != nil {
-		client.Close()
+	if err := agent.Prune(context.Background()); err != nil {
+		agent.Close()
 		return nil, crex.From(err).
 			Description("cannot remove containers left by an earlier run").
 			Recovery("Check that containerd is running, then restart cruxd.").
 			Err()
 	}
-	if err := client.Restore(context.Background()); err != nil {
-		client.Close()
+	if err := agent.Restore(context.Background()); err != nil {
+		agent.Close()
 		return nil, crex.From(err).
 			Description("cannot restore blueprints").
 			Recovery("Check that containerd is running and that the records in %s can be read, then restart cruxd.", filepath.Join(stateDir, blueprintDir)).
 			Err()
 	}
-	return client, nil
-}
-
-// Builds the logger.
-//
-// Records are written to stderr as JSON lines with all their attributes. The
-// level is debug for debug builds and info otherwise.
-func newLogger() *slog.Logger {
-	level := slog.LevelInfo
-	if Debug {
-		level = slog.LevelDebug
-	}
-	return slog.New(crex.NewHandler(level).SetFormatter(&crex.JSONFormatter{Verbose: true}))
+	return agent, nil
 }
 
 // Builds the HTTPS server for handler on port.
@@ -147,15 +163,12 @@ func newServer(port int, handler http.Handler, tlsConfig *tls.Config) *http.Serv
 }
 
 // Serves srv until a termination signal arrives, then shuts it down
-// gracefully.
+// gracefully. A second signal stops cruxd at once.
 func run(logger *slog.Logger, srv *http.Server) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	context.AfterFunc(ctx, stop)
 
-	logger.Info("starting cruxd",
-		"addr", srv.Addr,
-		"version", Build.String(),
-	)
 	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description("cannot serve the agent protocol").
@@ -166,8 +179,6 @@ func run(logger *slog.Logger, srv *http.Server) error {
 	return nil
 }
 
-const descIdentity = "cannot load the agent identity"
-
 // Wraps err, the failure to load the agent identity, with a description, a
 // recovery, and who is at fault.
 //
@@ -176,7 +187,7 @@ const descIdentity = "cannot load the agent identity"
 // read, come from the provisioning of the instance, which is the environment
 // of cruxd.
 func identityError(err error) error {
-	b := crex.From(err).Description(descIdentity)
+	b := crex.From(err).Description("cannot load the agent identity")
 	switch {
 	case errors.Is(err, server.ErrMissingEnrollment):
 		b.Recovery("Start cruxd with --enrollment set to the path of the enrollment data.").

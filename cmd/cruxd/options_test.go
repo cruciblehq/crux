@@ -6,8 +6,19 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/alecthomas/kong"
 	"github.com/cruciblehq/crux/agent"
 )
+
+func parseOptions(args []string) (options, error) {
+	var opts options
+	parser, err := kong.New(&opts, parserOptions()...)
+	if err != nil {
+		return options{}, err
+	}
+	_, err = parser.Parse(args)
+	return opts, err
+}
 
 func cruxwFile(t *testing.T) string {
 	t.Helper()
@@ -67,13 +78,23 @@ func TestParseOptionsCruxwNotFound(t *testing.T) {
 }
 
 func TestParseOptionsPortOutOfRange(t *testing.T) {
-	if _, err := parseOptions([]string{"--port", "0", "--cruxw", cruxwFile(t)}); !errors.Is(err, ErrInvalidPort) {
-		t.Errorf("parseOptions() = %v, want %v", err, ErrInvalidPort)
+	if _, err := parseOptions([]string{"--port", "0", "--cruxw", cruxwFile(t)}); !errors.Is(err, errInvalidPort) {
+		t.Errorf("parseOptions() = %v, want %v", err, errInvalidPort)
 	}
 }
 
 func TestParseOptionsUnknownFlag(t *testing.T) {
 	if _, err := parseOptions([]string{"--unknown", "--cruxw", cruxwFile(t)}); err == nil {
 		t.Error("parseOptions() = nil, want an error")
+	}
+}
+
+func TestParseOptionsLogFlags(t *testing.T) {
+	opts, err := parseOptions([]string{"--cruxw", cruxwFile(t), "-d", "-v", "--json"})
+	if err != nil {
+		t.Fatalf("parseOptions() = %v, want nil", err)
+	}
+	if !opts.Log.Debug || !opts.Log.Verbose || !opts.Log.JSON || opts.Log.Quiet {
+		t.Errorf("Log = %+v, want debug, verbose, and JSON", opts.Log)
 	}
 }

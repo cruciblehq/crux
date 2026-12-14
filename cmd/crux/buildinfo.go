@@ -16,10 +16,10 @@ var (
 )
 
 // Build identity of this binary.
-var Build = buildinfo.New(version, stage, gitCommit)
+var buildInfo = buildinfo.New(version, stage, gitCommit)
 
 // Whether debug mode was enabled at link time. Values that do not parse are false.
-var Debug, _ = strconv.ParseBool(debug)
+var debugBuild, _ = strconv.ParseBool(debug)
 
 // Whether quiet mode was enabled at link time. Values that do not parse are false.
-var Quiet, _ = strconv.ParseBool(quiet)
+var quietBuild, _ = strconv.ParseBool(quiet)

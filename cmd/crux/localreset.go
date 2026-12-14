@@ -46,6 +46,6 @@ func (c *LocalResetCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	slog.Info("local instance reset complete")
+	slog.Info("local instance reset")
 	return nil
 }

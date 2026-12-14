@@ -21,7 +21,7 @@ import (
 // at debug level.
 func keepReport(command string, err error) {
 	r := crex.ReportOf(err)
-	r.Context["version"] = Build.String()
+	r.Context["version"] = buildInfo.String()
 	r.Context["os"] = runtime.GOOS
 	r.Context["arch"] = runtime.GOARCH
 	r.Context["command"] = command

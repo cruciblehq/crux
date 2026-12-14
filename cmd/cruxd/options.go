@@ -8,6 +8,14 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
+// Flags that set how cruxd logs, as [crex.LogOptions] holds them.
+type logFlags struct {
+	Quiet   bool `short:"q" help:"Suppress informational output."` // Whether to write only warnings and errors.
+	Verbose bool `short:"v" help:"Enable verbose output."`         // Whether to write every fact of each record.
+	Debug   bool `short:"d" help:"Enable debug output."`           // Whether to write debug records.
+	JSON    bool `name:"json" help:"Write the log as JSON lines."` // Whether to write JSON lines rather than text.
+}
+
 // Settings of cruxd, read from its command line.
 type options struct {
 
@@ -28,6 +36,9 @@ type options struct {
 	// read files on the instance.
 	NoLocalResources bool `help:"Refuse local resources, whose packages are read from files on the instance."`
 
+	// Flags that set how cruxd logs.
+	Log logFlags `embed:""`
+
 	// Prints the version and exits.
 	Version kong.VersionFlag `help:"Show version information."`
 }
@@ -35,32 +46,24 @@ type options struct {
 // Checks that the port is in range. Kong calls it after parsing.
 func (o *options) Validate() error {
 	if o.Port < 1 || o.Port > 65535 {
-		return crex.Newf(ErrInvalidPort, "port %d is not between 1 and 65535", o.Port)
+		return crex.Newf(errInvalidPort, "port %d is not between 1 and 65535", o.Port)
 	}
 	return nil
 }
 
-// Reads the options from args, the command line arguments without the
-// program name.
+// Returns the options kong reads the command line of cruxd with.
 //
-// Fails when a flag is unknown, missing, or has an invalid value, when the
-// cruxw program does not exist, or when the port is out of range. Help and
-// version are printed, and the program exits.
-func parseOptions(args []string) (options, error) {
-	var opts options
-	parser, err := kong.New(&opts,
-		kong.Name("cruxd"),
+// A command line that does not parse makes kong print the usage and exit with
+// [exitUsage]. Help and version are printed, and the program exits.
+func parserOptions() []kong.Option {
+	return []kong.Option{
+		kong.Name(programName),
 		kong.Description("Crucible agent.\n\nServes the agent protocol to crux on an instance."),
+		kong.UsageOnError(),
 		kong.Vars{
 			"port":    strconv.Itoa(agent.DefaultPort),
-			"version": Build.String(),
+			"version": buildInfo.String(),
 		},
-	)
-	if err != nil {
-		return options{}, err
+		kong.Exit(exitParse),
 	}
-	if _, err := parser.Parse(args); err != nil {
-		return options{}, err
-	}
-	return opts, nil
 }

@@ -3,32 +3,28 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 
 	"github.com/alecthomas/kong"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/file"
 	"github.com/cruciblehq/crux/httpx"
 )
 
-// Exit codes of crux, as shells and most command line programs use them.
-const (
-	exitSuccess     = 0   // The command succeeded.
-	exitFailure     = 1   // The command failed.
-	exitUsage       = 2   // The command line is wrong.
-	exitInterrupted = 130 // The user interrupted the command, as 128 plus the number of SIGINT.
-)
+// Flags that set how crux logs, as [crex.LogOptions] holds them.
+type logFlags struct {
+	Quiet   bool `short:"q" help:"Suppress informational output."` // Whether to write only warnings and errors.
+	Verbose bool `short:"v" help:"Enable verbose output."`         // Whether to write every fact of each record.
+	Debug   bool `short:"d" help:"Enable debug output."`           // Whether to write debug records.
+	JSON    bool `name:"json" help:"Write the log as JSON lines."` // Whether to write JSON lines rather than text.
+}
 
 // Represents the root command for the Crux CLI.
-var RootCmd struct {
-	Context          string `short:"C" help:"Run as if crux was started in the given directory." default:"."`
-	Quiet            bool   `short:"q" help:"Suppress informational output."`
-	Verbose          bool   `short:"v" help:"Enable verbose output."`
-	Debug            bool   `short:"d" help:"Enable debug output."`
-	NoLocalResources bool   `help:"Refuse local resources, whose packages are read from files on this machine."`
+var rootCmd struct {
+	Context          string           `short:"C" help:"Run as if crux was started in the given directory." default:"."`
+	Log              logFlags         `embed:""`
+	NoLocalResources bool             `help:"Refuse local resources, whose packages are read from files on this machine."`
+	VersionFlag      kong.VersionFlag `name:"version" help:"Show version information."`
 
 	Init     InitCmd     `cmd:"" help:"Scaffold a new resource in the working directory."`
 	Build    BuildCmd    `cmd:"" help:"Build a Crucible resource and pack it into its package archive."`
@@ -44,43 +40,32 @@ var RootCmd struct {
 	Version  VersionCmd  `cmd:"" help:"Show version information."`
 }
 
-// Parses arguments, runs the command, and returns the exit code of crux.
+// Parses arguments, starts log, runs the command, and returns the exit code
+// of crux.
 //
 // A command line that does not parse makes kong print the usage and exit with
 // [exitUsage].
-func Execute(ctx context.Context) int {
-
-	kongCtx := kong.Parse(&RootCmd,
-		kong.Name("crux"),
+func execute(ctx context.Context, log *crex.Logger) int {
+	kongCtx := kong.Parse(&rootCmd,
+		kong.Name(programName),
 		kong.Description("Crucible resource manager.\n\nBuild, run, and distribute Crucible resources."),
 		kong.UsageOnError(),
 		kong.Vars{
-			"version": Build.String(),
+			"version": buildInfo.String(),
 		},
 		kong.BindTo(ctx, (*context.Context)(nil)),
 		kong.Exit(exitParse),
 	)
 
-	configureLogger()
+	log.Start(crex.LogOptions(rootCmd.Log))
 
 	// Resolve -C to an absolute path so all downstream consumers get a fully
 	// qualified path.
-	if abs, err := filepath.Abs(RootCmd.Context); err == nil {
-		RootCmd.Context = abs
+	if abs, err := filepath.Abs(rootCmd.Context); err == nil {
+		rootCmd.Context = abs
 	}
 
 	return finish(kongCtx.Command(), kongCtx.Run())
-}
-
-// Exits crux for kong.
-//
-// kong exits with a code other than 0 only when the command line does not
-// parse, which is [exitUsage].
-func exitParse(code int) {
-	if code != exitSuccess {
-		code = exitUsage
-	}
-	os.Exit(code)
 }
 
 // Shows how command ended, and returns the exit code of crux.
@@ -99,36 +84,10 @@ func finish(command string, err error) int {
 	}
 	crex.LogError(slog.Default(), err)
 	if id, ok := crex.DetailOf(err, httpx.RequestIDKey); ok {
-		slog.Debug(fmt.Sprintf("The server logged this failure under request %v.", id))
+		slog.Debug("the server logged this failure", "request", id)
 	}
 	if crex.IsReportable(err) {
 		keepReport(command, err)
 	}
 	return exitFailure
-}
-
-// Configures the global logger based on CLI flags.
-func configureLogger() {
-	handler, ok := slog.Default().Handler().(crex.Handler)
-	if !ok {
-		return // Not a crex.Handler, nothing to configure
-	}
-
-	// Configure formatter
-	formatter := crex.NewPrettyFormatter(file.IsTerminal(os.Stderr))
-	formatter.Verbose = RootCmd.Verbose
-
-	// Configure level
-	if RootCmd.Debug {
-		LogLevel.Set(slog.LevelDebug)
-	} else if RootCmd.Quiet {
-		LogLevel.Set(slog.LevelWarn)
-	} else {
-		LogLevel.Set(slog.LevelInfo)
-	}
-
-	// Commit
-	handler.SetFormatter(formatter)
-	handler.SetStream(os.Stderr)
-	handler.Flush()
 }

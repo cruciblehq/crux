@@ -10,37 +10,45 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// The entry point for the Crux CLI application.
-//
-// It initializes logging, displays startup information, and executes the root
-// command, then exits with the code the command ends with.
+// Name of the program, in its usage and its log.
+const programName = "crux"
+
+// Exit codes of crux.
+const (
+	exitSuccess     = 0   // The command succeeded.
+	exitFailure     = 1   // The command failed.
+	exitUsage       = 2   // The command line is wrong.
+	exitInterrupted = 130 // The user interrupted the command, as 128 plus the number of SIGINT.
+)
+
+// Starts the log, runs the command of the command line, and exits with the
+// code the command ends with.
 func main() {
-	slog.SetDefault(logger())
+	log := crex.NewLogger(programName, debugBuild, quietBuild)
+	slog.SetDefault(log.Logger)
 
-	slog.Debug("build",
-		"version", Build.String(),
-	)
-
-	slog.Debug("crux is running",
+	log.Debug("starting crux",
+		"version", buildInfo.String(),
 		"pid", os.Getpid(),
 		"cwd", cwd(),
 		"args", os.Args,
 	)
 
 	ctx, stop := setUpSignalHandler()
-	code := Execute(ctx)
+	code := execute(ctx, log)
 	stop()
 	os.Exit(code)
 }
 
-// Creates a buffered logger for CLI operation.
+// Exits crux for kong.
 //
-// The initial log level is derived from build-time linker flags. The CLI
-// reconfigures and flushes the handler after parsing flags.
-func logger() *slog.Logger {
-	LogLevel.Set(logLevel())
-	handler := crex.NewHandler(&LogLevel)
-	return slog.New(handler.WithGroup(Name))
+// kong exits with a code other than 0 only when the command line does not
+// parse, which is [exitUsage].
+func exitParse(code int) {
+	if code != exitSuccess {
+		code = exitUsage
+	}
+	os.Exit(code)
 }
 
 // Sets up a signal handler.
@@ -62,20 +70,6 @@ func setUpSignalHandler() (context.Context, context.CancelFunc) {
 	}()
 
 	return ctx, stop
-}
-
-// Returns the log level derived from build-time linker flags.
-//
-// Debug builds default to debug level, quiet builds default to warn level, and
-// all others default to info level.
-func logLevel() slog.Level {
-	if Debug {
-		return slog.LevelDebug
-	}
-	if Quiet {
-		return slog.LevelWarn
-	}
-	return slog.LevelInfo
 }
 
 // Returns the current working directory or "(unknown)".

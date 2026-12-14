@@ -36,7 +36,7 @@ func (c *PushCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	pkg := resource.PackagePath(RootCmd.Context)
+	pkg := resource.PackagePath(rootCmd.Context)
 	archive, err := os.Open(pkg)
 	if errors.Is(err, fs.ErrNotExist) {
 		return crex.From(err).
@@ -57,7 +57,7 @@ func (c *PushCmd) Run(ctx context.Context) error {
 		return pushError(err)
 	}
 
-	slog.Info("package pushed successfully")
+	slog.Info("package pushed")
 
 	return nil
 }

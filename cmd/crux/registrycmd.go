@@ -97,7 +97,7 @@ func (c *registryConfig) find(name string) (registryEntry, bool) {
 	if name == builtinRegistry {
 		return registryEntry{
 			Name: builtinRegistry,
-			URL:  DefaultRegistryURL,
+			URL:  defaultRegistryURL,
 		}, true
 	}
 	for _, e := range c.Registries {
@@ -209,11 +209,11 @@ func openRegistrySource(name string) (registry.Source, error) {
 	if err != nil {
 		return registry.Source{}, err
 	}
-	src, err := registry.NewSource(reg, DefaultNamespace, dirs.Registry(), credentials)
+	src, err := registry.NewSource(reg, defaultNamespace, dirs.Registry(), credentials)
 	if err != nil {
 		return registry.Source{}, err
 	}
-	if RootCmd.NoLocalResources {
+	if rootCmd.NoLocalResources {
 		src = src.WithoutLocalResources()
 	}
 	return src, nil

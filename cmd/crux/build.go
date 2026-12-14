@@ -30,7 +30,6 @@ const recoveryManifest = "Fix crucible.yaml, then try again."
 
 // Performs an initial build, and if the Watch flag is set, enters watch mode.
 func (c *BuildCmd) Run(ctx context.Context) error {
-
 	slog.Info("building resource...", "watch", c.Watch)
 
 	src, err := openRegistrySource(c.Registry)
@@ -48,7 +47,7 @@ func (c *BuildCmd) Run(ctx context.Context) error {
 			Err()
 	}
 
-	slog.Info("build completed successfully", "output", result.Output)
+	slog.Info("resource built", "output", result.Output)
 
 	// Watch mode
 	if c.Watch {
@@ -70,7 +69,7 @@ func (c *BuildCmd) watchAndRebuild(ctx context.Context, src registry.Source) err
 	rebuild := func(we *watch.Event) error {
 		return c.rebuild(ctx, src, we)
 	}
-	if _, err := watch.WatchRecursive(RootCmd.Context, rebuild); err != nil {
+	if _, err := watch.WatchRecursive(rootCmd.Context, rebuild); err != nil {
 		return crex.From(err).
 			Description("cannot watch for changes").
 			Recovery("Run the command again without watch mode.").
@@ -95,7 +94,7 @@ func (c *BuildCmd) rebuild(ctx context.Context, src registry.Source, we *watch.E
 			Err())
 		return nil
 	}
-	slog.Info("rebuild completed successfully")
+	slog.Info("resource rebuilt")
 	return nil
 }
 
@@ -107,7 +106,7 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 		return nil, err
 	}
 
-	output := resource.BuildDir(RootCmd.Context)
+	output := resource.BuildDir(rootCmd.Context)
 	if err := os.MkdirAll(output, file.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Is(resource.ErrFileSystemOperation).
@@ -116,12 +115,12 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 			Err()
 	}
 
-	result, err := resource.Build(ctx, *man, src, RootCmd.Context, c.Environment, output)
+	result, err := resource.Build(ctx, *man, src, rootCmd.Context, c.Environment, output)
 	if err != nil {
 		return nil, buildError(err)
 	}
 
-	pkg := resource.PackagePath(RootCmd.Context)
+	pkg := resource.PackagePath(rootCmd.Context)
 	if _, err := resource.Pack(ctx, output, pkg); err != nil {
 		return nil, err
 	}
@@ -144,7 +143,7 @@ func buildError(err error) error {
 	}
 	if errors.Is(err, agent.ErrEndpointNotFound) {
 		return crex.From(err).
-			Recovery(recoveryUpdateLocal).
+			Recovery("Run 'crux local reset' to update the local instance.").
 			Err()
 	}
 	return blameUserForRefusal(err)
@@ -156,7 +155,7 @@ func buildError(err error) error {
 // decode or breaks a rule, are the user's fault. The reason is the rule it
 // breaks.
 func readProjectManifest() (*manifest.Manifest, error) {
-	man, err := resource.ReadManifest(RootCmd.Context)
+	man, err := resource.ReadManifest(rootCmd.Context)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, crex.From(err).
 			Description("no manifest found").
