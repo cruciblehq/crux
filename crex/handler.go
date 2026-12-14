@@ -17,9 +17,10 @@ import (
 // [slog.Leveler] given to [NewHandler]. The handler buffers log records until
 // a formatter is set. At that point, it starts flushing buffered records to
 // the output stream. The flush can happen implicitly on the next log record
-// or explicitly by calling [Handler.Flush].
-//
-// The handler is safe for concurrent use.
+// or explicitly by calling [Handler.Flush]. While it buffers, the handler keeps
+// records of every level, and a flush writes only those at the minimum level or
+// above. A program can thus log before it knows its level, such as while it
+// reads its command line. The handler is safe for concurrent use.
 type Handler interface {
 	slog.Handler
 
@@ -39,7 +40,8 @@ type Handler interface {
 	// Returns the current Formatter of the handler.
 	Formatter() Formatter
 
-	// Writes all buffered records to the output stream using the set formatter.
+	// Writes the buffered records at the minimum level or above to the output
+	// stream using the set formatter, and drops the others.
 	//
 	// The bool return value indicates whether a flush was attempted, which
 	// happens only if a formatter is set. The error return value indicates
@@ -133,11 +135,12 @@ func (h *handler) Flush() (bool, error) {
 	return h.flush()
 }
 
-// Writes all buffered records to the output stream.
+// Writes the buffered records at the minimum level or above to the output
+// stream, and removes every record it got past from the buffer.
 //
 // Returns (false, nil) if no formatter is set. Returns (true, nil) on success.
-// Returns (true, err) if an error occurred; written records are removed from
-// buffer, unwritten records remain.
+// Returns (true, err) if an error occurred; records before the failed one are
+// removed from the buffer, and the rest remain.
 //
 // Caller must hold the state mutex.
 func (h *handler) flush() (bool, error) {
@@ -148,8 +151,11 @@ func (h *handler) flush() (bool, error) {
 	var err error
 	var idx int
 
-	// Write in order
+	level := h.state.level.Level()
 	for idx = 0; idx < len(h.state.buffer); idx++ {
+		if h.state.buffer[idx].Record.Level < level {
+			continue
+		}
 		err = h.state.formatter.Write(h.state.stream, &h.state.buffer[idx])
 		if err != nil {
 			break
@@ -162,9 +168,14 @@ func (h *handler) flush() (bool, error) {
 	return true, err
 }
 
-// Whether the given level meets the handler's current minimum level.
+// Whether the handler takes a record at level: always while it buffers, and
+// then when level meets its minimum level.
 func (h *handler) Enabled(_ context.Context, level slog.Level) bool {
-	return level >= h.state.level.Level()
+	h.state.mux.RLock()
+	buffering := h.state.formatter == nil
+	h.state.mux.RUnlock()
+
+	return buffering || level >= h.state.level.Level()
 }
 
 // Appends a clone of the record (with local attrs merged) to the shared buffer

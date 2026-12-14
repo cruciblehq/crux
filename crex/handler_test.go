@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+func writingHandler(level slog.Leveler) Handler {
+	return NewHandler(level).SetFormatter(NewJSONFormatter())
+}
+
 func TestNewHandler(t *testing.T) {
 	h := NewHandler(nil)
 
@@ -17,6 +21,7 @@ func TestNewHandler(t *testing.T) {
 		t.Fatal("NewHandler() returned nil")
 	}
 
+	h.SetFormatter(NewJSONFormatter())
 	if !h.Enabled(context.Background(), slog.LevelInfo) || h.Enabled(context.Background(), slog.LevelDebug) {
 		t.Error("NewHandler(nil) level is not info")
 	}
@@ -28,7 +33,7 @@ func TestNewHandler(t *testing.T) {
 }
 
 func TestNewHandler_Level(t *testing.T) {
-	h := NewHandler(slog.LevelWarn)
+	h := writingHandler(slog.LevelWarn)
 
 	if h.Enabled(context.Background(), slog.LevelInfo) {
 		t.Error("Enabled(info) = true, want false at warn")
@@ -40,7 +45,7 @@ func TestNewHandler_Level(t *testing.T) {
 
 func TestNewHandler_LevelVar(t *testing.T) {
 	var level slog.LevelVar
-	h := NewHandler(&level)
+	h := writingHandler(&level)
 
 	level.Set(slog.LevelDebug)
 
@@ -96,13 +101,56 @@ func TestHandler_Enabled(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := NewHandler(tt.handlerLevel)
+			h := writingHandler(tt.handlerLevel)
 
 			got := h.Enabled(context.Background(), tt.recordLevel)
 			if got != tt.want {
 				t.Errorf("Enabled() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestHandler_EnabledWhileBuffering(t *testing.T) {
+	h := NewHandler(slog.LevelWarn)
+	if !h.Enabled(context.Background(), slog.LevelDebug) {
+		t.Error("Enabled(debug) = false, want true while buffering")
+	}
+}
+
+func TestHandler_FlushDropsBufferedBelowLevel(t *testing.T) {
+	var level slog.LevelVar
+	h := NewHandler(&level)
+	logger := slog.New(h)
+	logger.Debug("dropped")
+	logger.Info("kept")
+
+	level.Set(slog.LevelInfo)
+	var buf bytes.Buffer
+	h.SetStream(&buf).SetFormatter(NewPrettyFormatter(false))
+	if _, err := h.Flush(); err != nil {
+		t.Fatalf("Flush() = %v, want nil", err)
+	}
+
+	if got := buf.String(); strings.Contains(got, "dropped") || !strings.Contains(got, "kept") {
+		t.Errorf("output = %q, want only the info record", got)
+	}
+}
+
+func TestHandler_FlushKeepsBufferedDebug(t *testing.T) {
+	var level slog.LevelVar
+	h := NewHandler(&level)
+	slog.New(h).Debug("early")
+
+	level.Set(slog.LevelDebug)
+	var buf bytes.Buffer
+	h.SetStream(&buf).SetFormatter(NewPrettyFormatter(false))
+	if _, err := h.Flush(); err != nil {
+		t.Fatalf("Flush() = %v, want nil", err)
+	}
+
+	if !strings.Contains(buf.String(), "early") {
+		t.Errorf("output = %q, want the debug record", buf.String())
 	}
 }
 

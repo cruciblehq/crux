@@ -8,7 +8,7 @@ import (
 )
 
 // Key that marks a logged value as a crex error, for the formatters.
-const crexErrorMarker = "!github.com/cruciblehq/crux/utils/crex.Error"
+const crexErrorMarker = "!github.com/cruciblehq/crux/crex.Error"
 
 // Attribute keys of a logged crex error, shared by the error and the
 // formatters.
