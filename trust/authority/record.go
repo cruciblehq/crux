@@ -16,6 +16,9 @@ import (
 // Reason of a failure to find the record of an instance, with %q for its name.
 const reasonRecordNotFound = "no record for instance %q"
 
+// Extension of the file of each instance record, after the instance name.
+const recordExt = ".json"
+
 // What the authority knows about one instance.
 //
 // A record holds the instance identifier checked on every connection and,
@@ -114,5 +117,5 @@ func writeRecord(dir, name string, r record) error {
 
 // Returns the file of the record for the instance name.
 func recordPath(dir, name string) string {
-	return filepath.Join(dir, fmt.Sprintf("%s.json", name))
+	return filepath.Join(dir, fmt.Sprintf("%s%s", name, recordExt))
 }

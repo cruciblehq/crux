@@ -18,6 +18,18 @@ import (
 // Description of errors from [Peer].
 const descPeer = "cannot read the cgroup of the peer"
 
+// Files of the proc file system that [Peer] reads.
+const (
+	fdinfoFormat     = "/proc/self/fdinfo/%d" // Facts about a file descriptor of this process, by number.
+	procCgroupFormat = "/proc/%d/cgroup"      // Cgroups of a process, by process ID.
+)
+
+// Starts of the lines that [Peer] reads.
+const (
+	fdinfoPidPrefix = "Pid:" // Line of a pidfd's fdinfo that gives its process ID.
+	cgroupV2Prefix  = "0::"  // Line of a process's cgroup file that gives its cgroup v2 path.
+)
+
 // Returns the cgroup of the process that opened conn, a Unix socket
 // connection, such as "/system.slice/app/worker".
 //
@@ -42,14 +54,35 @@ func Peer(conn syscall.Conn) (string, error) {
 		return "", err
 	}
 	if pidfd >= 0 {
-		if err := unix.PidfdSendSignal(pidfd, 0, nil, 0); err != nil {
-			return "", crex.Fail(ErrPeerNotFound).
-				Description(descPeer).
-				Reason("the peer exited while its cgroup was read").
-				Err()
+		if err := checkAlive(pidfd); err != nil {
+			return "", err
 		}
 	}
 	return cgroup, nil
+}
+
+// Fails with [ErrPeerNotFound] when the process of pidfd has exited and been
+// reaped, so its process ID may name another process.
+//
+// Signal 0 checks the process without sending anything. A process that this
+// one may not signal still exists, since the kernel checks permission only
+// for a process it found.
+func checkAlive(pidfd int) error {
+	err := unix.PidfdSendSignal(pidfd, 0, nil, 0)
+	switch {
+	case err == nil, errors.Is(err, unix.EPERM):
+		return nil
+	case errors.Is(err, unix.ESRCH):
+		return crex.Fail(ErrPeerNotFound).
+			Description(descPeer).
+			Reason("the peer exited while its cgroup was read").
+			Err()
+	default:
+		return crex.From(crex.Explain(err)).
+			Description(descPeer).
+			Reason("the kernel did not say whether the peer is alive").
+			Err()
+	}
 }
 
 // Returns a pidfd of the process that opened conn, or -1 and its process ID
@@ -87,7 +120,7 @@ func peerProcess(conn syscall.Conn) (int, int, error) {
 //
 // The kernel reports -1 for a process that exited.
 func pidOf(pidfd int) (int, error) {
-	data, err := os.ReadFile(fmt.Sprintf("/proc/self/fdinfo/%d", pidfd))
+	data, err := os.ReadFile(fmt.Sprintf(fdinfoFormat, pidfd))
 	if err != nil {
 		return 0, crex.From(crex.Explain(err)).
 			Description(descPeer).
@@ -95,7 +128,7 @@ func pidOf(pidfd int) (int, error) {
 	}
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
-		value, ok := strings.CutPrefix(scanner.Text(), "Pid:")
+		value, ok := strings.CutPrefix(scanner.Text(), fdinfoPidPrefix)
 		if !ok {
 			continue
 		}
@@ -116,7 +149,7 @@ func pidOf(pidfd int) (int, error) {
 
 // Returns the cgroup v2 path of process pid, from /proc/pid/cgroup.
 func readCgroup(pid int) (string, error) {
-	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
+	data, err := os.ReadFile(fmt.Sprintf(procCgroupFormat, pid))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", crex.Fail(ErrPeerNotFound).
 			Description(descPeer).
@@ -130,7 +163,7 @@ func readCgroup(pid int) (string, error) {
 	}
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
-		if path, ok := strings.CutPrefix(scanner.Text(), "0::"); ok {
+		if path, ok := strings.CutPrefix(scanner.Text(), cgroupV2Prefix); ok {
 			return path, nil
 		}
 	}

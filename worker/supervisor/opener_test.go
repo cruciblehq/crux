@@ -3,9 +3,11 @@ package supervisor
 import (
 	"bytes"
 	"errors"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cruciblehq/crux/manifest"
@@ -49,6 +51,7 @@ func testJournal(t *testing.T) (string, <-chan []byte) {
 			if err != nil {
 				return
 			}
+			t.Logf("journal: %q", buf[:n])
 			select {
 			case entries <- bytes.Clone(buf[:n]):
 			default:
@@ -67,11 +70,20 @@ func newOpenerWithJournal(t *testing.T, program string) (*Opener, <-chan []byte)
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
 	journal, entries := testJournal(t)
-	o, err := NewOpener(base, program, nil, journal, nil)
+	o, err := NewOpener(base, program, nil, journal, slog.New(slog.NewTextHandler(testLog{t}, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return o, entries
+}
+
+type testLog struct {
+	t *testing.T
+}
+
+func (l testLog) Write(p []byte) (int, error) {
+	l.t.Log(strings.TrimSpace(string(p)))
+	return len(p), nil
 }
 
 func newOpener(t *testing.T, program string) *Opener {

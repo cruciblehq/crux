@@ -45,19 +45,49 @@ func (j *journalWriter) Write(p []byte) (int, error) {
 // Sends the journal entry p in a sealed memory file, whose descriptor goes
 // over the socket.
 func (j *journalWriter) writeMemfd(p []byte) error {
-	fd, err := unix.MemfdCreate("journal", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
+	f, err := sealedFile(p)
 	if err != nil {
 		return err
 	}
-	f := os.NewFile(uintptr(fd), "journal")
 	defer f.Close()
+	return j.sendFile(f)
+}
+
+// Returns a memory file that holds p and can no longer change.
+func sealedFile(p []byte) (*os.File, error) {
+	fd, err := unix.MemfdCreate("journal", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), "journal")
 	if _, err := f.Write(p); err != nil {
-		return err
+		f.Close()
+		return nil, err
 	}
 	seals := unix.F_SEAL_SHRINK | unix.F_SEAL_GROW | unix.F_SEAL_WRITE | unix.F_SEAL_SEAL
 	if _, err := unix.FcntlInt(f.Fd(), unix.F_ADD_SEALS, seals); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// Sends the descriptor of f over the socket, as a message with no data.
+//
+// The net package refuses messages with descriptors on a connected datagram
+// socket, so the message goes through the socket's descriptor itself.
+func (j *journalWriter) sendFile(f *os.File) error {
+	raw, err := j.conn.SyscallConn()
+	if err != nil {
 		return err
 	}
-	_, _, err = j.conn.WriteMsgUnix(nil, unix.UnixRights(int(f.Fd())), nil)
-	return err
+	rights := unix.UnixRights(int(f.Fd()))
+	var sendErr error
+	if err := raw.Write(func(fd uintptr) bool {
+		sendErr = unix.Sendmsg(int(fd), nil, rights, nil, 0)
+		return !errors.Is(sendErr, unix.EAGAIN)
+	}); err != nil {
+		return err
+	}
+	return sendErr
 }

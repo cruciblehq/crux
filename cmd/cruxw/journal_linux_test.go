@@ -77,7 +77,9 @@ func TestJournalWriterMemfd(t *testing.T) {
 	if seals&unix.F_SEAL_WRITE == 0 {
 		t.Errorf("seals = %#x, want F_SEAL_WRITE set", seals)
 	}
-	got, err := io.ReadAll(f)
+	// The descriptor shares its offset with the writer, which left it at the
+	// end; journald maps the file instead.
+	got, err := io.ReadAll(io.NewSectionReader(f, 0, int64(len(entry))+1))
 	if err != nil {
 		t.Fatal(err)
 	}

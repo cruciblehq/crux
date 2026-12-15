@@ -71,6 +71,20 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
+	s, err := newSocket(dir, o, a)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.serve(delays); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Kills what an earlier run left in the cgroup of the server of a, listens in
+// dir, and returns the socket with an ID for its server. Nothing serves the
+// socket yet.
+func newSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 	serverCgroup := control.ServerCgroup(a.Cgroup)
 	if err := killLeftovers(context.Background(), serverCgroup); err != nil {
 		return nil, crex.From(err).
@@ -81,7 +95,7 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Socket{
+	return &Socket{
 		dir:          dir,
 		assigned:     a,
 		serverCgroup: serverCgroup,
@@ -90,27 +104,40 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 		opener:       o,
 		logger:       o.logger.With("worker", a.Identity),
 		supervised:   make(chan struct{}),
-	}
+	}, nil
+}
+
+// Starts the server of s and supervises it, restarting it after delays.
+//
+// When the server cannot start, the ID, the listener, and the directory of s
+// are released.
+func (s *Socket) serve(delays *retry.Backoff) error {
 	p, err := s.startProcess()
 	if err != nil {
-		o.ids.release(s.id)
-		_ = listener.Close()
-		_ = os.RemoveAll(dir)
-		return nil, err
+		s.opener.ids.release(s.id)
+		_ = s.listener.Close()
+		_ = os.RemoveAll(s.dir)
+		return err
 	}
 	s.process = p
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	go s.supervise(ctx, delays)
-	return s, nil
+	return nil
 }
 
-// Kills whatever is left in the cgroup of a server, and waits up to
-// [killTimeout] for it to exit.
+// Kills whatever is left in the cgroup of a server, waits up to [killTimeout]
+// for it to exit, and removes the cgroup.
+//
+// The next server starts in a new cgroup, since some kernels go on killing
+// every process later started into a cgroup that was killed.
 func killLeftovers(ctx context.Context, serverCgroup string) error {
 	ctx, cancel := context.WithTimeout(ctx, killTimeout)
 	defer cancel()
-	return cgroup.Kill(ctx, serverCgroup)
+	if err := cgroup.Kill(ctx, serverCgroup); err != nil {
+		return err
+	}
+	return cgroup.Remove(serverCgroup)
 }
 
 // Creates dir, a directory that must not exist, and listens on a socket in it
@@ -158,8 +185,8 @@ func (s *Socket) Mount() specs.Mount {
 }
 
 // Stops supervising the server and stops it, kills whatever is left in its
-// cgroup, closes the socket, removes the directory of the socket and the
-// cgroup of the server, and frees the server's user ID.
+// cgroup and removes the cgroup, closes the socket, removes the directory of
+// the socket, and frees the server's user ID.
 //
 // Every step runs even when an earlier one fails, and the failures are joined.
 func (s *Socket) Close() error {
@@ -175,7 +202,6 @@ func (s *Socket) Close() error {
 			Reason("the directory %s could not be removed", s.dir).
 			Err())
 	}
-	errs = append(errs, cgroup.Remove(s.serverCgroup))
 	s.opener.ids.release(s.id)
 	return crex.From(errors.Join(errs...)).
 		Description("cannot close the socket of a worker").

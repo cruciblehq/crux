@@ -10,12 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
-	"time"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/watch"
 	"github.com/cruciblehq/crux/xos"
 )
 
@@ -25,6 +24,22 @@ const (
 	descStart  = "cannot start a process in a cgroup"
 	descKill   = "cannot kill the processes of a cgroup"
 )
+
+// Interface files of a cgroup, in its directory.
+const (
+	killFile   = "cgroup.kill"   // Kills every process of the cgroup and those below it when [killValue] is written.
+	eventsFile = "cgroup.events" // Events of the cgroup, one key and its value on each line.
+)
+
+// Value written to [killFile] to kill the processes of a cgroup.
+const killValue = "1"
+
+// Key of [eventsFile] that says whether the cgroup or one below it has a
+// process. Its value is [emptyValue] when none has.
+const populatedKey = "populated"
+
+// Value of [populatedKey] when the cgroup and those below it have no process.
+const emptyValue = "0"
 
 // Creates cgroup, and the cgroups above it that are missing.
 //
@@ -123,17 +138,30 @@ func Start(cmd *exec.Cmd, cgroup string) error {
 // Kills every process in cgroup and in the cgroups below it, and waits until
 // they have exited or ctx ends.
 //
-// The kernel sends each of them SIGKILL (cgroup.kill, Linux 5.14 and later),
+// The kernel sends each of them SIGKILL ([killFile], Linux 5.14 and later),
 // so none can escape by starting another process. A missing cgroup is not an
 // error. Fails with [ErrInvalidCgroup] when cgroup is not valid ([Validate]).
+//
+// A killed cgroup must take no new process: some kernels, such as Linux 6.8,
+// kill every process [Start] puts into it afterwards. Remove it and create it
+// again first.
 func Kill(ctx context.Context, cgroup string) error {
 	if err := Validate(cgroup); err != nil {
 		return crex.From(err).
 			Description(descKill).
 			Err()
 	}
+	if err := writeKill(cgroup); err != nil {
+		return err
+	}
+	return awaitEmpty(ctx, cgroup)
+}
+
+// Writes [killValue] to the [killFile] of cgroup. A missing cgroup has nothing
+// to kill.
+func writeKill(cgroup string) error {
 	dir := filepath.Join(Root, cgroup)
-	f, err := os.OpenFile(filepath.Join(dir, "cgroup.kill"), os.O_WRONLY, 0)
+	f, err := os.OpenFile(filepath.Join(dir, killFile), os.O_WRONLY, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		if _, statErr := os.Stat(dir); errors.Is(statErr, os.ErrNotExist) {
 			return nil
@@ -142,10 +170,10 @@ func Kill(ctx context.Context, cgroup string) error {
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descKill).
-			Reason("the cgroup %s has no cgroup.kill file that can be written", cgroup).
+			Reason("the cgroup %s has no %s file that can be written", cgroup, crex.Safe(killFile)).
 			Err()
 	}
-	_, err = f.WriteString("1")
+	_, err = f.WriteString(killValue)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
@@ -155,72 +183,72 @@ func Kill(ctx context.Context, cgroup string) error {
 			Detail("cgroup", cgroup).
 			Err()
 	}
-	return awaitEmpty(ctx, cgroup)
+	return nil
 }
 
 // Waits until cgroup and the cgroups below it have no process left, or ctx ends.
 //
-// The kernel marks cgroup.events modified whenever populated changes, so the
-// file is read again only after such an event. It is read once after the watch
-// is set, so a change before it is not missed.
+// The kernel reports a change to [eventsFile] whenever the cgroup becomes
+// empty, so the file is read again only then. It is also read once after the
+// watch starts, so a change before the watch is not missed.
 func awaitEmpty(ctx context.Context, cgroup string) error {
-	events := filepath.Join(Root, cgroup, "cgroup.events")
-	fd, err := unix.InotifyInit1(unix.IN_CLOEXEC | unix.IN_NONBLOCK)
-	if err != nil {
-		return crex.From(crex.Explain(err)).
-			Description(descKill).
-			Reason("the events of the cgroup %s could not be watched", cgroup).
-			Err()
+	empty := make(chan struct{}, 1)
+	w, err := watchEvents(cgroup, empty)
+	if err != nil || w == nil {
+		return err
 	}
-	// A descriptor that does not block goes to the runtime's poller, so a
-	// deadline can end a read.
-	watch := os.NewFile(uintptr(fd), "inotify")
-	defer watch.Close()
-	if _, err := unix.InotifyAddWatch(fd, events, unix.IN_MODIFY); err != nil {
-		if errors.Is(err, unix.ENOENT) {
-			return nil
-		}
-		return crex.From(crex.Explain(err)).
-			Description(descKill).
-			Reason("the events of the cgroup %s could not be watched", cgroup).
-			Err()
+	defer w.Close()
+	if err := checkEmpty(cgroup, empty); err != nil {
+		return err
 	}
-	stop := context.AfterFunc(ctx, func() {
-		_ = watch.SetReadDeadline(time.Now())
-	})
-	defer stop()
-
-	buf := make([]byte, unix.SizeofInotifyEvent+unix.NAME_MAX+1)
-	for {
-		busy, err := populated(cgroup)
-		if err != nil || !busy {
-			return err
-		}
-		if _, err := watch.Read(buf); err != nil {
-			return awaitError(ctx, cgroup, err)
-		}
-	}
-}
-
-// Returns the error of a read of the watch on the events of cgroup that failed,
-// or that ctx ended.
-func awaitError(ctx context.Context, cgroup string, err error) error {
-	if ctx.Err() != nil {
+	select {
+	case <-empty:
+		return nil
+	case <-w.Done():
+		return w.Err()
+	case <-ctx.Done():
 		return crex.From(ctx.Err()).
 			Description(descKill).
 			Reason("the processes of the cgroup %s did not exit in time", cgroup).
 			Err()
 	}
-	return crex.From(crex.Explain(err)).
-		Description(descKill).
-		Reason("the events of the cgroup %s could not be read", cgroup).
-		Err()
 }
 
-// Whether cgroup or a cgroup below it has a process, from the populated key
-// of its cgroup.events file. A cgroup removed meanwhile has none.
+// Watches the [eventsFile] of cgroup, and checks after each change whether the
+// cgroup is empty ([checkEmpty]). Returns no watcher when the cgroup is gone.
+func watchEvents(cgroup string, empty chan<- struct{}) (*watch.Watcher, error) {
+	w, err := watch.Watch(filepath.Join(Root, cgroup, eventsFile), func(*watch.Event) error {
+		return checkEmpty(cgroup, empty)
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, crex.From(crex.Explain(err)).
+			Description(descKill).
+			Reason("the events of the cgroup %s could not be watched", cgroup).
+			Err()
+	}
+	return w, nil
+}
+
+// Sends on empty when cgroup has no process left, unless a send is pending.
+func checkEmpty(cgroup string, empty chan<- struct{}) error {
+	busy, err := populated(cgroup)
+	if err != nil || busy {
+		return err
+	}
+	select {
+	case empty <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+// Whether cgroup or a cgroup below it has a process, from the [populatedKey]
+// of its [eventsFile]. A cgroup removed meanwhile has none.
 func populated(cgroup string) (bool, error) {
-	data, err := os.ReadFile(filepath.Join(Root, cgroup, "cgroup.events"))
+	data, err := os.ReadFile(filepath.Join(Root, cgroup, eventsFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -232,8 +260,8 @@ func populated(cgroup string) (bool, error) {
 	}
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
-		if value, ok := bytes.CutPrefix(scanner.Bytes(), []byte("populated ")); ok {
-			return string(value) != "0", nil
+		if key, value, _ := strings.Cut(scanner.Text(), " "); key == populatedKey {
+			return value != emptyValue, nil
 		}
 	}
 	return false, crex.Fail(nil).

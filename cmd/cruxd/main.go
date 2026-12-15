@@ -31,6 +31,9 @@ const (
 // Name of the program, in its usage and its log.
 const programName = "cruxd"
 
+// Description of errors from starting the agent.
+const descStartAgent = "cannot start the agent"
+
 // Exit codes of cruxd.
 const (
 	exitSuccess = 0 // cruxd stopped when asked.
@@ -102,21 +105,12 @@ func serve(logger *slog.Logger, opts options) error {
 	return run(logger, srv, ln)
 }
 
-// Starts the agent on containerd with opts, removes the containers an earlier
-// run left, and restores the blueprints of the instance. The servers of the
-// workers' sockets log to journald, with the flags of cruxd, and their failures
-// go to logger.
+// Starts the agent on containerd with opts and the sockets of the workers
+// ([openSockets]), then recovers the state of the instance ([recoverAgent]).
 func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
-	if err := supervisor.CheckIDs(etcDir); err != nil {
-		return nil, crex.From(err).
-			Description("cannot start the agent").
-			Err()
-	}
-	sockets, err := supervisor.NewOpener(socketDir, opts.Cruxw, opts.Log.args(), journalSocket, logger)
+	sockets, err := openSockets(opts, logger)
 	if err != nil {
-		return nil, crex.From(err).
-			Recovery("Check that %s can be written, then restart cruxd.", socketDir).
-			Err()
+		return nil, err
 	}
 	agent, err := containerd.New(
 		containerd.DefaultSocket,
@@ -127,25 +121,51 @@ func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
 	)
 	if err != nil {
 		return nil, crex.From(err).
-			Description("cannot start the agent").
-			Recovery("Check that containerd serves %s and that %s can be written, then restart cruxd.", containerd.DefaultSocket, stateDir).
+			Description(descStartAgent).
+			Recovery("Make sure that containerd serves %s and that %s can be written, then restart cruxd.", containerd.DefaultSocket, stateDir).
 			Err()
 	}
-	if err := agent.Prune(context.Background()); err != nil {
+	if err := recoverAgent(agent); err != nil {
 		agent.Close()
+		return nil, err
+	}
+	return agent, nil
+}
+
+// Checks that the user and group IDs of the servers of the workers' sockets are
+// free, and returns the opener of those sockets. The servers log to journald,
+// with the flags of cruxd, and their failures go to logger.
+func openSockets(opts options, logger *slog.Logger) (*supervisor.Opener, error) {
+	if err := supervisor.CheckIDs(etcDir); err != nil {
 		return nil, crex.From(err).
+			Description(descStartAgent).
+			Err()
+	}
+	sockets, err := supervisor.NewOpener(socketDir, opts.Cruxw, opts.Log.args(), journalSocket, logger)
+	if err != nil {
+		return nil, crex.From(err).
+			Recovery("Make sure that %s can be written, then restart cruxd.", socketDir).
+			Err()
+	}
+	return sockets, nil
+}
+
+// Removes the containers an earlier run of agent left, and restores the
+// blueprints of the instance.
+func recoverAgent(agent *containerd.Agent) error {
+	if err := agent.Prune(context.Background()); err != nil {
+		return crex.From(err).
 			Description("cannot remove containers left by an earlier run").
-			Recovery("Check that containerd is running, then restart cruxd.").
+			Recovery("Make sure that containerd is running, then restart cruxd.").
 			Err()
 	}
 	if err := agent.Restore(context.Background()); err != nil {
-		agent.Close()
-		return nil, crex.From(err).
+		return crex.From(err).
 			Description("cannot restore blueprints").
-			Recovery("Check that containerd is running and that the blueprint records in %s can be read, then restart cruxd.", stateDir).
+			Recovery("Make sure that containerd is running and that the blueprint records in %s can be read, then restart cruxd.", stateDir).
 			Err()
 	}
-	return agent, nil
+	return nil
 }
 
 // Builds the HTTPS server for handler.

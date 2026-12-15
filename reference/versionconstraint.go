@@ -477,29 +477,37 @@ func validateWildcardFormat(s string) error {
 // matches any version with major 1 and minor 2. Operators are not allowed
 // with wildcards.
 func parseWildcard(s string) (constraint, error) {
-	op := opEqual
-	if len(s) > 0 {
-		switch s[0] {
-		case '>', '<', '!', '~', '^':
-			return constraint{}, crex.Newf(ErrInvalidVersionConstraint, "wildcard version %q must not have an operator", s)
-		case '=':
-			s = s[1:] // Strip explicit = prefix
-		}
+	s, err := stripWildcardOperator(s)
+	if err != nil {
+		return constraint{}, err
 	}
-
-	// Validate
 	if err := validateWildcardFormat(s); err != nil {
 		return constraint{}, err
 	}
-
-	// Remove trailing .x (validation ensures only one)
+	// Validation leaves one wildcard at most, and only at the end.
 	s = strings.TrimSuffix(s, ".x")
 	s = strings.TrimSuffix(s, ".X")
+	return parseWildcardParts(strings.Split(s, "."))
+}
 
-	// Parse major and optional minor
-	parts := strings.Split(s, ".")
-	c := constraint{operator: op}
+// Returns s without its = operator. A wildcard takes no other operator.
+func stripWildcardOperator(s string) (string, error) {
+	if len(s) == 0 {
+		return s, nil
+	}
+	switch s[0] {
+	case '>', '<', '!', '~', '^':
+		return "", crex.Newf(ErrInvalidVersionConstraint, "wildcard version %q must not have an operator", s)
+	case '=':
+		return s[1:], nil
+	}
+	return s, nil
+}
 
+// Returns the equality constraint on the major and the optional minor version
+// that parts, the numbers before a wildcard, give.
+func parseWildcardParts(parts []string) (constraint, error) {
+	c := constraint{operator: opEqual}
 	if len(parts) >= 1 && parts[0] != "" {
 		major, err := strconv.Atoi(parts[0])
 		if err != nil {
@@ -507,7 +515,6 @@ func parseWildcard(s string) (constraint, error) {
 		}
 		c.major = major
 	}
-
 	if len(parts) >= 2 && parts[1] != "" {
 		minor, err := strconv.Atoi(parts[1])
 		if err != nil {
@@ -516,7 +523,6 @@ func parseWildcard(s string) (constraint, error) {
 		c.minor = minor
 		c.minorSet = true
 	}
-
 	return c, nil
 }
 

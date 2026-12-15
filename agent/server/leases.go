@@ -17,28 +17,38 @@ import (
 func (s *Server) createLease(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	defer context.AfterFunc(s.leases, cancel)()
 
 	id, err := s.agent.CreateLease(ctx)
 	if err != nil {
 		fail(w, err)
 		return
 	}
+	if err := writeLease(w, id); err != nil {
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-s.stopHolding:
+	}
+}
+
+// Answers with lease id and flushes it, leaving the response open.
+//
+// An error means the client is gone, or the lease could not be encoded, in
+// which case a failure is answered.
+func writeLease(w http.ResponseWriter, id agent.LeaseID) error {
 	data, err := codec.Encode(agent.Lease{ID: id}, codec.JSON)
 	if err != nil {
 		fail(w, err)
-		return
+		return err
 	}
 	w.Header().Set(xhttp.HeaderLocation, agent.LeasePath(id))
 	w.Header().Set(xhttp.HeaderContentType, agent.MediaTypeLease.With(codec.JSON))
 	w.WriteHeader(http.StatusCreated)
 	if _, err := w.Write(append(data, '\n')); err != nil {
-		return
+		return err
 	}
-	if err := http.NewResponseController(w).Flush(); err != nil {
-		return
-	}
-	<-ctx.Done()
+	return http.NewResponseController(w).Flush()
 }
 
 // Removes the lease with its containers and images.

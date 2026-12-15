@@ -14,47 +14,52 @@ type referenceParser struct {
 
 // Parses the tokens into a Reference.
 func (p *referenceParser) parse(contextType string) (*Reference, error) {
+	ref, err := p.parseIdentifier(contextType)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.parseVersionFor(ref); err != nil {
+		return nil, err
+	}
+	if err := p.parseDigest(ref); err != nil {
+		return nil, err
+	}
+	if tok, ok := p.peek(); ok {
+		return nil, crex.Newf(ErrInvalidReference, "reference %q has unexpected text %q after its digest", strings.Join(p.tokens, " "), tok)
+	}
+	return ref, nil
+}
 
-	// Find where the identifier ends and the version begins
+// Parses the identifier at the start of the tokens, in contextType, and moves
+// past it.
+func (p *referenceParser) parseIdentifier(contextType string) (*Reference, error) {
 	idEnd := p.findIdentifierEnd()
 	if idEnd == 0 {
 		return nil, crex.Newf(ErrInvalidReference, "reference %q names no resource", strings.Join(p.tokens, " "))
 	}
-
-	// Parse the identifier portion
 	idParser := &identifierParser{
 		tokens: p.tokens[:idEnd],
 	}
-
 	id, err := idParser.parse(contextType)
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidReference, err)
 	}
-
-	ref := &Reference{
-		Identifier: *id,
-	}
-
-	// Advance past identifier tokens
 	p.pos = idEnd
+	return &Reference{
+		Identifier: *id,
+	}, nil
+}
 
-	if ref.IsLocal() {
-		if tok, ok := p.peek(); ok && !isDigest(tok) {
-			return nil, crex.Newf(ErrInvalidReference, "local file %q takes no version but has version %q", ref.LocalPath(), tok)
-		}
-	} else if err := p.parseVersion(ref); err != nil {
-		return nil, err
+// Parses the version of ref. A local resource takes none, so only a digest
+// may follow its identifier.
+func (p *referenceParser) parseVersionFor(ref *Reference) error {
+	if !ref.IsLocal() {
+		return p.parseVersion(ref)
 	}
-
-	if err := p.parseDigest(ref); err != nil {
-		return nil, err
+	if tok, ok := p.peek(); ok && !isDigest(tok) {
+		return crex.Newf(ErrInvalidReference, "local file %q takes no version but has version %q", ref.LocalPath(), tok)
 	}
-
-	if tok, ok := p.peek(); ok {
-		return nil, crex.Newf(ErrInvalidReference, "reference %q has unexpected text %q after its digest", strings.Join(p.tokens, " "), tok)
-	}
-
-	return ref, nil
+	return nil
 }
 
 // Finds the end position of identifier tokens.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 )
 
@@ -26,49 +27,52 @@ type PullCmd struct {
 // reference that does not parse, and a refusal of the registry, are the
 // user's fault.
 func (c *PullCmd) Run(ctx context.Context) error {
+	src, ref, err := c.resolve()
+	if err != nil {
+		return err
+	}
+	result, err := src.Pull(ctx, ref)
+	if err != nil {
+		return pullError(err)
+	}
+	slog.Info("resource pulled",
+		"reference", result.Reference,
+		"size", result.Size,
+	)
+	return nil
+}
+
+// Opens the registry of c and parses the reference of c for it, with the
+// type of c.
+func (c *PullCmd) resolve() (registry.Source, *reference.Reference, error) {
 	resType, err := manifest.ParseResourceType(c.Type)
 	if err != nil {
-		return crex.From(err).
+		return registry.Source{}, nil, crex.From(err).
 			Description(descPullResource).
 			Recovery("Use a resource type such as 'widget' or 'service'.").
 			Blame(crex.BlameUser).
 			Err()
 	}
-
 	src, err := openRegistrySource(c.Registry)
 	if err != nil {
-		return crex.From(err).
+		return registry.Source{}, nil, crex.From(err).
 			Description(descPullResource).
 			Err()
 	}
-
 	raw := strings.Join(c.Reference, " ")
-
 	slog.Info("pulling resource...",
 		"reference", raw,
 		"registry", src.Registry(),
 	)
-
 	ref, err := src.Parse(string(resType), raw)
 	if err != nil {
-		return crex.From(err).
+		return registry.Source{}, nil, crex.From(err).
 			Description(descPullResource).
 			Recovery("Write the reference as 'namespace/resource version'.").
 			Blame(crex.BlameUser).
 			Err()
 	}
-
-	result, err := src.Pull(ctx, ref)
-	if err != nil {
-		return pullError(err)
-	}
-
-	slog.Info("resource pulled",
-		"reference", result.Reference,
-		"size", result.Size,
-	)
-
-	return nil
+	return src, ref, nil
 }
 
 // Wraps err, a failure to pull the resource, with a description.

@@ -89,28 +89,15 @@ func New(path, namespace, stateDir string, sockets *supervisor.Opener, localReso
 	if err != nil {
 		return nil, err
 	}
-	blueprintDir := filepath.Join(stateDir, blueprintDirName)
-	if err := os.MkdirAll(blueprintDir, xos.OwnerDirMode); err != nil {
-		return nil, crex.Wrap(ErrBlueprint, err)
-	}
-	cacheDir := filepath.Join(stateDir, cacheDirName)
-	if err := os.MkdirAll(cacheDir, xos.OwnerDirMode); err != nil {
-		return nil, crex.Wrap(ErrPull, err)
-	}
-	conn, err := containerd.New(path,
-		containerd.WithDefaultNamespace(namespace),
-		containerd.WithDefaultRuntime(runcV2Runtime),
-		containerd.WithTimeout(connectTimeout),
-	)
+	blueprintDir, cacheDir, err := makeStateDirs(stateDir)
 	if err != nil {
-		return nil, crex.Wrap(agent.ErrUnavailable, err)
+		return nil, err
 	}
-	archives, err := cache.Open(cacheDir)
+	conn, archives, err := openStores(path, namespace, cacheDir)
 	if err != nil {
-		conn.Close()
-		return nil, crex.Wrap(ErrPull, err)
+		return nil, err
 	}
-	c := &Agent{
+	return &Agent{
 		conn:           conn,
 		namespace:      namespace,
 		stateDir:       stateDir,
@@ -123,8 +110,40 @@ func New(path, namespace, stateDir string, sockets *supervisor.Opener, localReso
 		leases:         make(map[agent.LeaseID]*lease),
 		containers:     make(map[agent.ContainerID]*container),
 		blueprints:     make(map[manifest.BlueprintID]*blueprint),
+	}, nil
+}
+
+// Creates the directories of stateDir that hold the blueprint records and
+// the archive cache, reachable only by the current user, and returns them.
+func makeStateDirs(stateDir string) (string, string, error) {
+	blueprintDir := filepath.Join(stateDir, blueprintDirName)
+	if err := os.MkdirAll(blueprintDir, xos.OwnerDirMode); err != nil {
+		return "", "", crex.Wrap(ErrBlueprint, err)
 	}
-	return c, nil
+	cacheDir := filepath.Join(stateDir, cacheDirName)
+	if err := os.MkdirAll(cacheDir, xos.OwnerDirMode); err != nil {
+		return "", "", crex.Wrap(ErrPull, err)
+	}
+	return blueprintDir, cacheDir, nil
+}
+
+// Connects to the containerd socket at path, with namespace as its default
+// namespace, and opens the archive cache in cacheDir.
+func openStores(path, namespace, cacheDir string) (*containerd.Client, *cache.Cache, error) {
+	conn, err := containerd.New(path,
+		containerd.WithDefaultNamespace(namespace),
+		containerd.WithDefaultRuntime(runcV2Runtime),
+		containerd.WithTimeout(connectTimeout),
+	)
+	if err != nil {
+		return nil, nil, crex.Wrap(agent.ErrUnavailable, err)
+	}
+	archives, err := cache.Open(cacheDir)
+	if err != nil {
+		conn.Close()
+		return nil, nil, crex.Wrap(ErrPull, err)
+	}
+	return conn, archives, nil
 }
 
 // Checks that containerd is serving requests.

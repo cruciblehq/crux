@@ -129,7 +129,14 @@ func workerCgroup(t *testing.T) string {
 
 func openTestSocket(t *testing.T, cgroupPath string) *Socket {
 	t.Helper()
-	sock, err := newOpener(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cgroupPath)
+	sock, _ := openJournaledSocket(t, cgroupPath)
+	return sock
+}
+
+func openJournaledSocket(t *testing.T, cgroupPath string) (*Socket, <-chan []byte) {
+	t.Helper()
+	o, entries := newOpenerWithJournal(t, serverProgram(t))
+	sock, err := o.Open(testBlueprint, testReplica, testWorker, cgroupPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +145,20 @@ func openTestSocket(t *testing.T, cgroupPath string) *Socket {
 			t.Error(err)
 		}
 	})
-	return sock
+	return sock, entries
+}
+
+func logged(entries <-chan []byte) string {
+	var b strings.Builder
+	for {
+		select {
+		case e := <-entries:
+			b.Write(e)
+			b.WriteString("\n")
+		default:
+			return b.String()
+		}
+	}
 }
 
 func socketPath(sock *Socket) string {
@@ -188,10 +208,10 @@ func callFrom(t *testing.T, sock *Socket, cgroupPath, target string) (int, []byt
 
 func TestSocketAnswersWorker(t *testing.T) {
 	cg := workerCgroup(t)
-	sock := openTestSocket(t, cg)
+	sock, entries := openJournaledSocket(t, cg)
 	code, body := callFrom(t, sock, path.Join(cg, "container"), worker.IdentityPath())
 	if code != http.StatusOK {
-		t.Fatalf("status = %d, want %d", code, http.StatusOK)
+		t.Fatalf("status = %d, want %d; cruxw logged:\n%s", code, http.StatusOK, logged(entries))
 	}
 	var got worker.Identity
 	if err := codec.Decode(body, &got, worker.BodyFormat); err != nil {
@@ -256,18 +276,20 @@ func TestSocketServerUser(t *testing.T) {
 	}
 }
 
-func TestSocketServerNetwork(t *testing.T) {
+func TestSocketServerNamespaces(t *testing.T) {
 	sock := openTestSocket(t, workerCgroup(t))
-	theirs, err := os.Readlink(fmt.Sprintf("/proc/%d/ns/net", sock.process.cmd.Process.Pid))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ours, err := os.Readlink("/proc/self/ns/net")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if theirs == ours {
-		t.Errorf("network namespace = %s, want one of its own", theirs)
+	for _, ns := range []string{"net", "ipc"} {
+		theirs, err := os.Readlink(fmt.Sprintf("/proc/%d/ns/%s", sock.process.cmd.Process.Pid, ns))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ours, err := os.Readlink(fmt.Sprintf("/proc/self/ns/%s", ns))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if theirs == ours {
+			t.Errorf("%s namespace = %s, want one of its own", ns, theirs)
+		}
 	}
 }
 

@@ -111,9 +111,53 @@ func TestKill(t *testing.T) {
 	}
 }
 
+func TestWatchEventsReportsEmpty(t *testing.T) {
+	cg := testCgroup(t)
+	cmd := exec.Command("sleep", "600")
+	if err := Start(cmd, cg); err != nil {
+		t.Fatal(err)
+	}
+	empty := make(chan struct{}, 1)
+	w, err := watchEvents(cg, empty)
+	if err != nil || w == nil {
+		t.Fatalf("watchEvents() = %v, %v, want a watcher", w, err)
+	}
+	defer w.Close()
+	if err := checkEmpty(cg, empty); err != nil || len(empty) != 0 {
+		t.Fatalf("checkEmpty() = %v with %d sends, want nil with none while the process runs", err, len(empty))
+	}
+
+	// Only an event of the kernel can report the exit now, since nothing reads the file again otherwise.
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-empty
+	_ = cmd.Wait()
+}
+
 func TestKillMissing(t *testing.T) {
 	if err := Kill(context.Background(), fmt.Sprintf("/cgroup-test-%s", rand.Text())); err != nil {
 		t.Errorf("Kill() = %v, want nil", err)
+	}
+}
+
+func TestStartAfterKillInNewCgroup(t *testing.T) {
+	cg := testCgroup(t)
+	if err := Kill(context.Background(), cg); err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove(cg); err != nil {
+		t.Fatal(err)
+	}
+	if err := Create(cg); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("true")
+	if err := Start(cmd, cg); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("Wait() = %v, want a process started in the new cgroup to run", err)
 	}
 }
 

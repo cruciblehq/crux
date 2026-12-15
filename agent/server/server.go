@@ -1,10 +1,10 @@
 package server
 
 import (
-	"context"
 	"crypto/tls"
 	"fmt"
 	"net/http"
+	"sync"
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
@@ -17,12 +17,12 @@ import (
 // After that, every other route goes to the agent, and build is reported
 // during the handshake.
 type Server struct {
-	mux       *http.ServeMux     // Routes requests to their handlers.
-	agent     agent.Agent        // Agent that handles images, containers, blueprints, and packages.
-	identity  *Identity          // Agent identity enrolled through the server.
-	build     Build              // Build identity reported during the handshake.
-	leases    context.Context    // Ends the requests that hold leases when done ([Server.EndLeases]).
-	endLeases context.CancelFunc // Ends leases.
+	mux             *http.ServeMux // Routes requests to their handlers.
+	agent           agent.Agent    // Agent that handles images, containers, blueprints, and packages.
+	identity        *Identity      // Agent identity enrolled through the server.
+	build           Build          // Build identity reported during the handshake.
+	stopHolding     chan struct{}  // Closed to make every request that holds a lease end, which ends the lease.
+	stopHoldingOnce sync.Once      // Closes stopHolding only once.
 }
 
 // Creates a server for the agent protocol backed by a.
@@ -31,14 +31,12 @@ type Server struct {
 // and identity backs enrollment, certification, and the handshake. Both must
 // be non-nil. build is reported during the handshake.
 func New(a agent.Agent, identity *Identity, build Build) *Server {
-	leases, endLeases := context.WithCancel(context.Background())
 	s := &Server{
-		mux:       http.NewServeMux(),
-		agent:     a,
-		identity:  identity,
-		build:     build,
-		leases:    leases,
-		endLeases: endLeases,
+		mux:         http.NewServeMux(),
+		agent:       a,
+		identity:    identity,
+		build:       build,
+		stopHolding: make(chan struct{}),
 	}
 
 	s.handle(http.MethodGet, agent.PatternHealth, s.health)
@@ -103,7 +101,9 @@ func (s *Server) TLSConfig() *tls.Config {
 // HTTP server would wait for them. Call it when the shutdown starts
 // ([http.Server.RegisterOnShutdown]).
 func (s *Server) EndLeases() {
-	s.endLeases()
+	s.stopHoldingOnce.Do(func() {
+		close(s.stopHolding)
+	})
 }
 
 // Serves an HTTP request: gives it an identifier, turns a panic of its handler
