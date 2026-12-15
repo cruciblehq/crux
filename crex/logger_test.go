@@ -24,7 +24,7 @@ func TestLoggerStartWritesKeptRecords(t *testing.T) {
 	l.Info("kept")
 
 	var buf bytes.Buffer
-	l.start(LogOptions{}, &buf, false)
+	l.start(LogOptions{}, &buf, &PrettyFormatter{})
 	l.Info("later")
 
 	if got := buf.String(); !strings.HasPrefix(got, "prog [info]: kept") || !strings.Contains(got, "later") {
@@ -37,7 +37,7 @@ func TestLoggerStartKeepsDebugLoggedBeforeDebugFlag(t *testing.T) {
 	l.Debug("early")
 
 	var buf bytes.Buffer
-	l.start(LogOptions{Debug: true}, &buf, false)
+	l.start(LogOptions{Debug: true}, &buf, &PrettyFormatter{})
 
 	if !strings.Contains(buf.String(), "early") {
 		t.Errorf("output = %q, want the debug record logged before Start", buf.String())
@@ -49,7 +49,7 @@ func TestLoggerStartDropsKeptRecordsBelowLevel(t *testing.T) {
 	l.Debug("early")
 
 	var buf bytes.Buffer
-	l.start(LogOptions{}, &buf, false)
+	l.start(LogOptions{}, &buf, &PrettyFormatter{})
 
 	if buf.Len() != 0 {
 		t.Errorf("output = %q, want none", buf.String())
@@ -60,7 +60,7 @@ func TestLoggerStartKeepsBuildLevel(t *testing.T) {
 	l := NewLogger("prog", true, false)
 
 	var buf bytes.Buffer
-	l.start(LogOptions{}, &buf, false)
+	l.start(LogOptions{}, &buf, &PrettyFormatter{})
 	l.Debug("detail")
 
 	if !strings.Contains(buf.String(), "detail") {
@@ -72,7 +72,7 @@ func TestLoggerStartFlagOverridesBuildLevel(t *testing.T) {
 	l := NewLogger("prog", true, false)
 
 	var buf bytes.Buffer
-	l.start(LogOptions{Quiet: true}, &buf, false)
+	l.start(LogOptions{Quiet: true}, &buf, &PrettyFormatter{})
 	l.Info("hidden")
 
 	if buf.Len() != 0 {
@@ -80,14 +80,27 @@ func TestLoggerStartFlagOverridesBuildLevel(t *testing.T) {
 	}
 }
 
-func TestLoggerStartJSON(t *testing.T) {
+func TestFormatterForJSON(t *testing.T) {
+	if _, ok := formatterFor(LogOptions{JSON: true}, false).(*JSONFormatter); !ok {
+		t.Error("formatterFor(JSON) is not a JSONFormatter")
+	}
+}
+
+func TestFormatterForPretty(t *testing.T) {
+	f, ok := formatterFor(LogOptions{Verbose: true}, true).(*PrettyFormatter)
+	if !ok || !f.UseColor || !f.Verbose {
+		t.Errorf("formatterFor() = %+v, want a colored, verbose PrettyFormatter", f)
+	}
+}
+
+func TestLoggerStartJournal(t *testing.T) {
 	l := NewLogger("prog", false, false)
+	l.Info("kept")
 
 	var buf bytes.Buffer
-	l.start(LogOptions{JSON: true}, &buf, false)
-	l.Info("message")
+	l.StartJournal(LogOptions{}, &buf)
 
-	if got := buf.String(); !strings.HasPrefix(got, "{") || !strings.Contains(got, `"message":"message"`) {
-		t.Errorf("output = %q, want a JSON line", got)
+	if got := buf.String(); !strings.Contains(got, "MESSAGE=kept\n") || !strings.Contains(got, "SYSLOG_IDENTIFIER=prog\n") {
+		t.Errorf("output = %q, want a journal entry of prog", got)
 	}
 }

@@ -10,15 +10,15 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-func TestControlSendEmpty(t *testing.T) {
-	a, _ := testControlPair(t)
+func TestConnSendEmpty(t *testing.T) {
+	a, _ := testPair(t)
 	if err := a.send(nil); !errors.Is(err, ErrInvalidMessage) {
 		t.Errorf("send() = %v, want %v", err, ErrInvalidMessage)
 	}
 }
 
 func TestReceiveAssignment(t *testing.T) {
-	a, b := testControlPair(t)
+	a, b := testPair(t)
 	if err := a.SendAssignment(validAssignment()); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestReceiveAssignment(t *testing.T) {
 }
 
 func TestReceiveAssignment_Closed(t *testing.T) {
-	a, b := testControlPair(t)
+	a, b := testPair(t)
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestReceiveAssignment_Closed(t *testing.T) {
 }
 
 func TestReceiveAssignment_NotAnAssignment(t *testing.T) {
-	a, b := testControlPair(t)
+	a, b := testPair(t)
 	if err := a.send([]byte("not an assignment")); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestReceiveAssignment_NotAnAssignment(t *testing.T) {
 }
 
 func TestReceiveAssignment_Invalid(t *testing.T) {
-	a, b := testControlPair(t)
+	a, b := testPair(t)
 	invalid := validAssignment()
 	invalid.Cgroup = "crux/worker"
 	if err := a.SendAssignment(invalid); err != nil {
@@ -64,7 +64,7 @@ func TestReceiveAssignment_Invalid(t *testing.T) {
 }
 
 func TestAwaitClose(t *testing.T) {
-	a, b := testControlPair(t)
+	a, b := testPair(t)
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestAwaitClose(t *testing.T) {
 }
 
 func TestAwaitClose_Message(t *testing.T) {
-	a, b := testControlPair(t)
+	a, b := testPair(t)
 	if err := a.send([]byte("more")); err != nil {
 		t.Fatal(err)
 	}

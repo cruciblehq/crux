@@ -77,7 +77,7 @@ func checkError(t *testing.T, resp *http.Response, code worker.ErrorCode) {
 	}
 }
 
-func serverEnds(t *testing.T) (string, net.Listener, *control.Control, *control.Control) {
+func serverEnds(t *testing.T) (string, net.Listener, *control.Conn, *control.Conn) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("servers of workers run only on Linux")
@@ -93,7 +93,7 @@ func serverEnds(t *testing.T) (string, net.Listener, *control.Control, *control.
 	if err != nil {
 		t.Fatal(err)
 	}
-	agent, own, err := control.ControlPair()
+	agent, own, err := control.Pair()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func serverEnds(t *testing.T) (string, net.Listener, *control.Control, *control.
 	return socket, listener, agent, own
 }
 
-func assign(t *testing.T, ctl *control.Control, cgroup string) {
+func assign(t *testing.T, ctl *control.Conn, cgroup string) {
 	t.Helper()
 	err := ctl.SendAssignment(control.Assignment{
 		Identity: testIdentity(),

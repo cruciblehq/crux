@@ -12,9 +12,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func testControlPair(t *testing.T) (*Control, *Control) {
+func testPair(t *testing.T) (*Conn, *Conn) {
 	t.Helper()
-	a, b, err := ControlPair()
+	a, b, err := Pair()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func testControlPair(t *testing.T) (*Control, *Control) {
 	return a, b
 }
 
-func receive(t *testing.T, c *Control) []byte {
+func receive(t *testing.T, c *Conn) []byte {
 	t.Helper()
 	msg, err := c.receive()
 	if err != nil {
@@ -34,8 +34,8 @@ func receive(t *testing.T, c *Control) []byte {
 	return msg
 }
 
-func TestControlSendReceive(t *testing.T) {
-	a, b := testControlPair(t)
+func TestConnSendReceive(t *testing.T) {
+	a, b := testPair(t)
 	if err := a.send([]byte("hello")); err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +44,8 @@ func TestControlSendReceive(t *testing.T) {
 	}
 }
 
-func TestControlKeepsBoundaries(t *testing.T) {
-	a, b := testControlPair(t)
+func TestConnKeepsBoundaries(t *testing.T) {
+	a, b := testPair(t)
 	if err := a.send([]byte("one")); err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +60,8 @@ func TestControlKeepsBoundaries(t *testing.T) {
 	}
 }
 
-func TestControlLargeMessage(t *testing.T) {
-	a, b := testControlPair(t)
+func TestConnLargeMessage(t *testing.T) {
+	a, b := testPair(t)
 	// Larger than any read buffer a receiver could size without asking.
 	want := bytes.Repeat([]byte("x"), 100<<10)
 	if err := a.send(want); err != nil {
@@ -72,8 +72,8 @@ func TestControlLargeMessage(t *testing.T) {
 	}
 }
 
-func TestControlEOF(t *testing.T) {
-	a, b := testControlPair(t)
+func TestConnEOF(t *testing.T) {
+	a, b := testPair(t)
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -82,14 +82,14 @@ func TestControlEOF(t *testing.T) {
 	}
 }
 
-func TestInheritControl(t *testing.T) {
-	a, b := testControlPair(t)
+func TestInheritConn(t *testing.T) {
+	a, b := testPair(t)
 	f, err := a.File()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	c, err := inheritControl(f)
+	c, err := inheritConn(f)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestInheritControl(t *testing.T) {
 	}
 }
 
-func TestInheritControl_StreamSocket(t *testing.T) {
+func TestInheritConn_StreamSocket(t *testing.T) {
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -110,18 +110,18 @@ func TestInheritControl_StreamSocket(t *testing.T) {
 	defer unix.Close(fds[1])
 	f := os.NewFile(uintptr(fds[0]), "stream")
 	defer f.Close()
-	if _, err := inheritControl(f); !errors.Is(err, ErrInvalidControl) {
-		t.Errorf("inheritControl() = %v, want %v", err, ErrInvalidControl)
+	if _, err := inheritConn(f); !errors.Is(err, ErrInvalidConn) {
+		t.Errorf("inheritConn() = %v, want %v", err, ErrInvalidConn)
 	}
 }
 
-func TestInheritControl_NotASocket(t *testing.T) {
+func TestInheritConn_NotASocket(t *testing.T) {
 	f, err := os.Open(os.DevNull)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if _, err := inheritControl(f); !errors.Is(err, ErrInvalidControl) {
-		t.Errorf("inheritControl() = %v, want %v", err, ErrInvalidControl)
+	if _, err := inheritConn(f); !errors.Is(err, ErrInvalidConn) {
+		t.Errorf("inheritConn() = %v, want %v", err, ErrInvalidConn)
 	}
 }

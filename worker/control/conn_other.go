@@ -11,17 +11,17 @@ import (
 
 // Returns the two ends of a new control connection. Only Linux has Unix socket
 // pairs that keep message boundaries, so this fails with [ErrUnsupportedPlatform].
-func ControlPair() (*Control, *Control, error) {
+func Pair() (*Conn, *Conn, error) {
 	return nil, nil, unsupported()
 }
 
 // Returns the end of a control connection on f. Fails with [ErrUnsupportedPlatform].
-func inheritControl(_ *os.File) (*Control, error) {
+func inheritConn(_ *os.File) (*Conn, error) {
 	return nil, unsupported()
 }
 
 // Receives the next message. Fails with [ErrUnsupportedPlatform].
-func (c *Control) receive() ([]byte, error) {
+func (c *Conn) receive() ([]byte, error) {
 	return nil, unsupported()
 }
 

@@ -1,8 +1,11 @@
 package supervisor
 
 import (
+	"bytes"
 	"errors"
+	"net"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/cruciblehq/crux/manifest"
@@ -25,7 +28,37 @@ func testIdentity() worker.Identity {
 	}
 }
 
-func newOpener(t *testing.T, program string) *Opener {
+func testJournal(t *testing.T) (string, <-chan []byte) {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "journal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	path := filepath.Join(dir, "socket")
+	conn, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: path, Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	entries := make(chan []byte, 64)
+	go func() {
+		buf := make([]byte, 1<<16)
+		for {
+			n, err := conn.Read(buf)
+			if err != nil {
+				return
+			}
+			select {
+			case entries <- bytes.Clone(buf[:n]):
+			default:
+			}
+		}
+	}()
+	return path, entries
+}
+
+func newOpenerWithJournal(t *testing.T, program string) (*Opener, <-chan []byte) {
 	t.Helper()
 	// Socket paths are limited to about 100 bytes, which t.TempDir can exceed.
 	base, err := os.MkdirTemp("/tmp", "wl")
@@ -33,10 +66,17 @@ func newOpener(t *testing.T, program string) *Opener {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
-	o, err := NewOpener(base, program, nil, nil)
+	journal, entries := testJournal(t)
+	o, err := NewOpener(base, program, nil, journal, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return o, entries
+}
+
+func newOpener(t *testing.T, program string) *Opener {
+	t.Helper()
+	o, _ := newOpenerWithJournal(t, program)
 	return o
 }
 
@@ -45,7 +85,7 @@ func TestNewOpenerEmptiesDir(t *testing.T) {
 	if err := os.WriteFile(dir+"/left", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o, err := NewOpener(dir, "/usr/local/bin/cruxw", nil, nil)
+	o, err := NewOpener(dir, "/usr/local/bin/cruxw", nil, "/run/systemd/journal/socket", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,5 +119,30 @@ func TestOpenerOpen_InvalidIdentity(t *testing.T) {
 func TestOpenerOpen_InvalidCgroup(t *testing.T) {
 	if _, err := newOpener(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "crux/worker"); !errors.Is(err, control.ErrInvalidAssignment) {
 		t.Errorf("Open() = %v, want %v", err, control.ErrInvalidAssignment)
+	}
+}
+
+func TestDialJournal(t *testing.T) {
+	o, entries := newOpenerWithJournal(t, "/usr/local/bin/cruxw")
+	f, err := o.dialJournal()
+	if err != nil {
+		t.Fatalf("dialJournal() = %v, want nil", err)
+	}
+	defer f.Close()
+	if _, err := f.Write([]byte("MESSAGE=hello\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(<-entries); got != "MESSAGE=hello\n" {
+		t.Errorf("entry = %q, want %q", got, "MESSAGE=hello\n")
+	}
+}
+
+func TestDialJournalMissing(t *testing.T) {
+	o, err := NewOpener(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.dialJournal(); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("dialJournal() = %v, want %v", err, os.ErrNotExist)
 	}
 }

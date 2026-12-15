@@ -84,42 +84,31 @@ func TestWriteUnencodable(t *testing.T) {
 	}
 }
 
-func freeAddr(t *testing.T) string {
+func testListener(t *testing.T) net.Listener {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := ln.Addr().String()
-	ln.Close()
-	return addr
-}
-
-func waitForServer(t *testing.T, client *http.Client, url string) {
-	t.Helper()
-	for range 100 {
-		if resp, err := client.Get(url); err == nil {
-			resp.Body.Close()
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("server at %s did not start", url)
+	return ln
 }
 
 func TestServe(t *testing.T) {
-	addr := freeAddr(t)
+	ln := testListener(t)
 	srv := &http.Server{
-		Addr:    addr,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(ctx, srv, time.Second)
+		done <- Serve(ctx, srv, ln, time.Second)
 	}()
 
-	waitForServer(t, http.DefaultClient, fmt.Sprintf("http://%s", addr))
+	resp, err := http.Get(fmt.Sprintf("http://%s", ln.Addr()))
+	if err != nil {
+		t.Fatalf("Get() = %v, want nil", err)
+	}
+	resp.Body.Close()
 	cancel()
 	if err := <-done; err != nil {
 		t.Errorf("Serve() = %v, want nil", err)
@@ -132,9 +121,8 @@ func TestServeTLS(t *testing.T) {
 	client := ts.Client()
 	ts.Close()
 
-	addr := freeAddr(t)
+	ln := testListener(t)
 	srv := &http.Server{
-		Addr:    addr,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}),
 		TLSConfig: &tls.Config{
 			Certificates: []tls.Certificate{cert},
@@ -143,26 +131,26 @@ func TestServeTLS(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(ctx, srv, time.Second)
+		done <- Serve(ctx, srv, ln, time.Second)
 	}()
 
-	waitForServer(t, client, fmt.Sprintf("https://%s", addr))
+	resp, err := client.Get(fmt.Sprintf("https://%s", ln.Addr()))
+	if err != nil {
+		t.Fatalf("Get() = %v, want nil", err)
+	}
+	resp.Body.Close()
 	cancel()
 	if err := <-done; err != nil {
 		t.Errorf("Serve() = %v, want nil", err)
 	}
 }
 
-func TestServeListenError(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	srv := &http.Server{Addr: ln.Addr().String()}
+func TestServeClosedListener(t *testing.T) {
+	ln := testListener(t)
+	ln.Close()
 
-	if err := Serve(context.Background(), srv, time.Second); err == nil {
-		t.Error("Serve() on a used port = nil, want an error")
+	if err := Serve(context.Background(), &http.Server{}, ln, time.Second); err == nil {
+		t.Error("Serve() on a closed listener = nil, want an error")
 	}
 }
 

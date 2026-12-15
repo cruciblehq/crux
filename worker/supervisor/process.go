@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"syscall"
@@ -26,22 +27,28 @@ const (
 // time to exit after them.
 const stopTimeout = 15 * time.Second
 
+// Time the processes left in the cgroup of a server get to exit once killed.
+const killTimeout = 10 * time.Second
+
 // Description of errors from starting a server.
 const descStartServer = "cannot start the server of a worker's socket"
 
 // One run of the program that serves a socket.
 type process struct {
-	cmd     *exec.Cmd        // Server process.
-	control *control.Control // The agent's end of the control connection to the server.
-	started time.Time        // When the process started.
-	exited  chan struct{}    // Closed once the process has exited.
-	err     error            // Why the process exited; set before exited is closed.
+	cmd     *exec.Cmd     // Server process.
+	conn    *control.Conn // The agent's end of the control connection to the server.
+	started time.Time     // When the process started.
+	exited  chan struct{} // Closed once the process has exited.
+	err     error         // Why the process exited; set before exited is closed.
 }
 
 // Starts the program of the opener in the cgroup of the server, and sends it
 // the worker of s over a new control connection.
+//
+// The process is killed once the server's end of the control connection closes,
+// since a server that closes it while it runs no longer follows the agent.
 func (s *Socket) startProcess() (*process, error) {
-	ours, theirs, err := newControl(s.assigned)
+	ours, theirs, err := newConn(s.assigned)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +60,7 @@ func (s *Socket) startProcess() (*process, error) {
 	}
 	p := &process{
 		cmd:     cmd,
-		control: ours,
+		conn:    ours,
 		started: time.Now(),
 		exited:  make(chan struct{}),
 	}
@@ -61,13 +68,25 @@ func (s *Socket) startProcess() (*process, error) {
 		p.err = crex.Catch(cmd.Wait)
 		close(p.exited)
 	}()
+	go p.killOnClose()
 	return p, nil
+}
+
+// Kills the process once the server's end of the control connection closes or
+// sends a message, which the agent never asks of it. Returns without killing
+// it when the agent's end is closed first.
+func (p *process) killOnClose() {
+	if err := p.conn.AwaitClose(); errors.Is(err, net.ErrClosed) {
+		return
+	}
+	// Kill signals through the pidfd of the process, which cannot reach another process.
+	_ = p.cmd.Process.Kill()
 }
 
 // Returns the two ends of a new control connection to a server, with a sent
 // over it.
-func newControl(a control.Assignment) (*control.Control, *control.Control, error) {
-	ours, theirs, err := control.ControlPair()
+func newConn(a control.Assignment) (*control.Conn, *control.Conn, error) {
+	ours, theirs, err := control.Pair()
 	if err != nil {
 		return nil, nil, crex.From(err).
 			Description(descStartServer).
@@ -83,9 +102,10 @@ func newControl(a control.Assignment) (*control.Control, *control.Control, error
 	return ours, theirs, nil
 }
 
-// Starts the program of the opener in the cgroup of the server, with copies of
-// the listening socket and of ctl.
-func (s *Socket) spawn(ctl *control.Control) (*exec.Cmd, error) {
+// Starts the program of the opener in the cgroup of the server, as the user
+// and group of the server, with copies of the listening socket, of ctl, and
+// of a new socket connected to journald.
+func (s *Socket) spawn(ctl *control.Conn) (*exec.Cmd, error) {
 	files, err := s.serverFiles(ctl)
 	if err != nil {
 		return nil, err
@@ -98,12 +118,13 @@ func (s *Socket) spawn(ctl *control.Control) (*exec.Cmd, error) {
 	}
 	program := s.opener.program
 	cmd := &exec.Cmd{
-		Path:       program,
-		Args:       append([]string{program}, s.opener.args...),
-		Env:        []string{},
-		Dir:        "/",
-		Stderr:     os.Stderr,
-		ExtraFiles: files,
+		Path:        program,
+		Args:        append([]string{program}, s.opener.args...),
+		Env:         []string{},
+		Dir:         "/",
+		Stderr:      os.Stderr,
+		ExtraFiles:  files,
+		SysProcAttr: serverAttr(s.id),
 	}
 	if err := cgroup.Start(cmd, s.serverCgroup); err != nil {
 		_ = cgroup.Remove(s.serverCgroup)
@@ -114,9 +135,10 @@ func (s *Socket) spawn(ctl *control.Control) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// Returns copies of the listening socket and of ctl, which the server finds
-// as [control.ListenerFD] and [control.ControlFD].
-func (s *Socket) serverFiles(ctl *control.Control) ([]*os.File, error) {
+// Returns copies of the listening socket, of ctl, and of a new socket
+// connected to journald, which the server finds as [control.ListenerFD],
+// [control.ConnFD], and [control.JournalFD].
+func (s *Socket) serverFiles(ctl *control.Conn) ([]*os.File, error) {
 	listener, err := s.listener.File()
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
@@ -130,7 +152,12 @@ func (s *Socket) serverFiles(ctl *control.Control) ([]*os.File, error) {
 			Description(descStartServer).
 			Err()
 	}
-	return []*os.File{listener, end}, nil
+	journal, err := s.opener.dialJournal()
+	if err != nil {
+		closeFiles([]*os.File{listener, end})
+		return nil, err
+	}
+	return []*os.File{listener, end, journal}, nil
 }
 
 // Closes files, which a started process holds copies of.
@@ -171,8 +198,8 @@ func (s *Socket) supervise(ctx context.Context, delays *retry.Backoff) {
 	}
 }
 
-// Waits for the server process to exit, logs the exit, and closes its control
-// connection.
+// Waits for the server process to exit, logs the exit, closes its control
+// connection, and kills whatever it left in its cgroup.
 //
 // Returns how long the process ran, or zero when none runs, and false when
 // ctx ends first.
@@ -196,8 +223,14 @@ func (s *Socket) awaitProcessExit(ctx context.Context) (time.Duration, bool) {
 		Description("the server of a worker's socket exited").
 		Recovery("cruxd starts the server again after a delay.").
 		Err())
-	_ = s.process.control.Close()
+	_ = s.process.conn.Close()
 	s.process = nil
+	if err := killLeftovers(ctx, s.serverCgroup); err != nil {
+		crex.LogError(s.logger, crex.From(err).
+			Description("cannot kill what the server of a worker's socket left").
+			Recovery("cruxd starts the server again after a delay, and kills what is left again first.").
+			Err())
+	}
 	return ran, true
 }
 

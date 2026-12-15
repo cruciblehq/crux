@@ -231,6 +231,93 @@ func TestSocketServerCgroup(t *testing.T) {
 	}
 }
 
+func TestSocketServerUser(t *testing.T) {
+	sock := openTestSocket(t, workerCgroup(t))
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", sock.process.cmd.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strconv.FormatUint(uint64(sock.id), 10)
+	for _, line := range strings.Split(string(data), "\n") {
+		key, value, _ := strings.Cut(line, ":")
+		switch key {
+		case "Uid", "Gid":
+			if fields := strings.Fields(value); len(fields) != 4 || fields[0] != id || fields[1] != id || fields[2] != id || fields[3] != id {
+				t.Errorf("%s = %q, want %s four times", key, value, id)
+			}
+		case "Groups", "CapEff", "CapPrm":
+			if v := strings.TrimSpace(value); v != "" && strings.Trim(v, "0") != "" {
+				t.Errorf("%s = %q, want none", key, v)
+			}
+		}
+	}
+	if sock.id < firstID {
+		t.Errorf("id = %d, want at least %d", sock.id, firstID)
+	}
+}
+
+func TestSocketServerNetwork(t *testing.T) {
+	sock := openTestSocket(t, workerCgroup(t))
+	theirs, err := os.Readlink(fmt.Sprintf("/proc/%d/ns/net", sock.process.cmd.Process.Pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours, err := os.Readlink("/proc/self/ns/net")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if theirs == ours {
+		t.Errorf("network namespace = %s, want one of its own", theirs)
+	}
+}
+
+func TestSocketServerLogsToJournal(t *testing.T) {
+	cg := workerCgroup(t)
+	o, entries := newOpenerWithJournal(t, serverProgram(t))
+	sock, err := o.Open(testBlueprint, testReplica, testWorker, cg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sock.Close()
+	entry := string(<-entries)
+	if !strings.Contains(entry, "SYSLOG_IDENTIFIER=cruxw\n") {
+		t.Errorf("entry = %q, want one of cruxw", entry)
+	}
+}
+
+func startLeftover(t *testing.T, cgroupPath string) *exec.Cmd {
+	t.Helper()
+	if err := cgroup.Create(cgroupPath); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sleep", "600")
+	if err := cgroup.Start(cmd, cgroupPath); err != nil {
+		t.Fatal(err)
+	}
+	return cmd
+}
+
+func TestSocketOpenKillsLeftovers(t *testing.T) {
+	cg := workerCgroup(t)
+	leftover := startLeftover(t, control.ServerCgroup(cg))
+	openTestSocket(t, cg)
+	if err := leftover.Wait(); err == nil {
+		t.Error("Wait() = nil, want the leftover killed")
+	}
+}
+
+func TestSocketRestartKillsLeftovers(t *testing.T) {
+	cg := workerCgroup(t)
+	sock := openTestSocket(t, cg)
+	leftover := startLeftover(t, sock.serverCgroup)
+	if err := sock.process.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := leftover.Wait(); err == nil {
+		t.Error("Wait() = nil, want the leftover killed")
+	}
+}
+
 func TestSocketMount(t *testing.T) {
 	sock := openTestSocket(t, workerCgroup(t))
 	m := sock.Mount()
@@ -253,6 +340,9 @@ func TestSocketCloseRemovesDirAndCgroup(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(cgroup.Root, sock.serverCgroup)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Stat(cgroup) = %v, want %v", err, os.ErrNotExist)
+	}
+	if inUse := int(sock.opener.ids.next-firstID) - len(sock.opener.ids.free); inUse != 0 {
+		t.Errorf("IDs in use = %d, want 0 once the socket is closed", inUse)
 	}
 }
 

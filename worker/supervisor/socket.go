@@ -34,9 +34,11 @@ var mountOptions = []string{"rbind", "ro", "nosuid", "nodev", "noexec"}
 // The socket lives in a directory of its own, which is mounted into the
 // worker's containers ([Socket.Mount]). The worker's server serves it: the
 // program cruxw, running in the cgroup [control.ServerCgroup] names below
-// the cgroup of the worker. A server that exits on its own is started again
-// after a delay. The agent keeps the listening socket open, so connections
-// wait in the kernel while no server accepts them.
+// the cgroup of the worker, as a user and group of its own. A server that
+// exits on its own, or closes its control connection, is stopped with
+// whatever it left in its cgroup, and started again after a delay. The agent
+// keeps the listening socket open, so connections wait in the kernel while no
+// server accepts them.
 //
 // Only the supervisor changes process while it runs. [Socket.Close] reads it
 // once the supervisor has returned.
@@ -44,6 +46,7 @@ type Socket struct {
 	dir          string             // Directory on the instance that holds the socket.
 	assigned     control.Assignment // Worker the socket belongs to, as its server is assigned it.
 	serverCgroup string             // Cgroup of the server, as a path from the root of the cgroup hierarchy.
+	id           uint32             // User and group ID of the server.
 	listener     *net.UnixListener  // Listening socket.
 	opener       *Opener            // Opener of the socket, which holds the program, its arguments, and its restart delays.
 	logger       *slog.Logger       // Receives the failures of the server, naming the worker.
@@ -54,6 +57,9 @@ type Socket struct {
 
 // Opens a socket in dir, a directory that must not exist, for the worker of a,
 // and starts the program of o to serve it.
+//
+// Whatever an earlier run of the agent left in the cgroup of the server is
+// killed first.
 func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 	if err := a.Validate(); err != nil {
 		return nil, err
@@ -65,6 +71,12 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
+	serverCgroup := control.ServerCgroup(a.Cgroup)
+	if err := killLeftovers(context.Background(), serverCgroup); err != nil {
+		return nil, crex.From(err).
+			Description(descOpenSocket).
+			Err()
+	}
 	listener, err := listen(dir)
 	if err != nil {
 		return nil, err
@@ -72,7 +84,8 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 	s := &Socket{
 		dir:          dir,
 		assigned:     a,
-		serverCgroup: control.ServerCgroup(a.Cgroup),
+		serverCgroup: serverCgroup,
+		id:           o.ids.take(),
 		listener:     listener,
 		opener:       o,
 		logger:       o.logger.With("worker", a.Identity),
@@ -80,6 +93,7 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 	}
 	p, err := s.startProcess()
 	if err != nil {
+		o.ids.release(s.id)
 		_ = listener.Close()
 		_ = os.RemoveAll(dir)
 		return nil, err
@@ -89,6 +103,14 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 	s.cancel = cancel
 	go s.supervise(ctx, delays)
 	return s, nil
+}
+
+// Kills whatever is left in the cgroup of a server, and waits up to
+// [killTimeout] for it to exit.
+func killLeftovers(ctx context.Context, serverCgroup string) error {
+	ctx, cancel := context.WithTimeout(ctx, killTimeout)
+	defer cancel()
+	return cgroup.Kill(ctx, serverCgroup)
 }
 
 // Creates dir, a directory that must not exist, and listens on a socket in it
@@ -135,25 +157,26 @@ func (s *Socket) Mount() specs.Mount {
 	}
 }
 
-// Stops supervising the server and stops it, closes the socket, and removes
-// the directory of the socket and the cgroup of the server.
+// Stops supervising the server and stops it, kills whatever is left in its
+// cgroup, closes the socket, removes the directory of the socket and the
+// cgroup of the server, and frees the server's user ID.
 //
-// Every step runs even when an earlier one fails, and the failures are
-// joined.
+// Every step runs even when an earlier one fails, and the failures are joined.
 func (s *Socket) Close() error {
 	s.cancel()
 	<-s.supervised
 	var errs []error
 	if s.process != nil {
-		errs = append(errs, s.process.stop(), s.process.control.Close())
+		errs = append(errs, s.process.stop(), s.process.conn.Close())
 	}
-	errs = append(errs, s.listener.Close())
+	errs = append(errs, killLeftovers(context.Background(), s.serverCgroup), s.listener.Close())
 	if err := os.RemoveAll(s.dir); err != nil {
 		errs = append(errs, crex.From(crex.Explain(err)).
 			Reason("the directory %s could not be removed", s.dir).
 			Err())
 	}
 	errs = append(errs, cgroup.Remove(s.serverCgroup))
+	s.opener.ids.release(s.id)
 	return crex.From(errors.Join(errs...)).
 		Description("cannot close the socket of a worker").
 		Err()

@@ -17,10 +17,11 @@ import (
 // client makes belongs to a lease.
 type Agent interface {
 
-	// Creates a lease.
+	// Creates a lease that lasts until [Agent.RemoveLease] removes it or ctx
+	// ends.
 	//
-	// The lease holds images and containers until [Agent.RemoveLease] removes
-	// it or until it goes unused for [LeaseIdleTimeout].
+	// The lease holds images and containers. When ctx ends, the lease is
+	// removed as [Agent.RemoveLease] would, once no request uses it.
 	CreateLease(ctx context.Context) (LeaseID, error)
 
 	// Removes the lease.

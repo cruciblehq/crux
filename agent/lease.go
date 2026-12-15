@@ -1,13 +1,5 @@
 package agent
 
-import "time"
-
-// Time a lease may go unused before the agent removes it.
-//
-// A request that names the lease, or a container or image it holds, uses the
-// lease. The agent never removes a lease while such a request is in progress.
-const LeaseIdleTimeout = 10 * time.Minute
-
 // Identifies a lease.
 //
 // The agent names each lease when it creates it, and the client names it on

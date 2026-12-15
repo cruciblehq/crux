@@ -1,0 +1,86 @@
+package supervisor
+
+import (
+	"os/exec"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/cruciblehq/crux/worker/control"
+)
+
+func startSleeper(t *testing.T) (*process, *control.Conn) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("control connections exist only on Linux")
+	}
+	ours, theirs, err := control.Pair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sleep", "600")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	p := &process{
+		cmd:     cmd,
+		conn:    ours,
+		started: time.Now(),
+		exited:  make(chan struct{}),
+	}
+	go func() {
+		p.err = cmd.Wait()
+		close(p.exited)
+	}()
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-p.exited
+		_ = theirs.Close()
+	})
+	return p, theirs
+}
+
+func TestKillOnClose(t *testing.T) {
+	p, theirs := startSleeper(t)
+	go p.killOnClose()
+
+	if err := theirs.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-p.exited:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the process was not killed after its end of the control connection closed")
+	}
+}
+
+func TestKillOnCloseOwnEndClosed(t *testing.T) {
+	p, _ := startSleeper(t)
+	done := make(chan struct{})
+	go func() {
+		p.killOnClose()
+		close(done)
+	}()
+
+	if err := p.conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	select {
+	case <-p.exited:
+		t.Error("the process was killed after the agent closed its own end")
+	default:
+	}
+}
+
+func TestStopAsksThenWaits(t *testing.T) {
+	p, _ := startSleeper(t)
+	if err := p.stop(); err != nil {
+		t.Fatalf("stop() = %v, want nil", err)
+	}
+	select {
+	case <-p.exited:
+	default:
+		t.Error("stop() returned before the process exited")
+	}
+}

@@ -15,10 +15,11 @@
 // worker it serves, and to stop it.
 //
 // The agent starts the server in the cgroup named by [ServerCgroup], below the
-// worker's cgroup. It hands the server two open files: the worker's listening
-// socket, as file descriptor [ListenerFD], and the server's end of a
-// [Control] connection, as file descriptor [ControlFD]. The server takes both
-// with [Inherit].
+// worker's cgroup. It hands the server three open files: the worker's socket,
+// as file descriptor [ListenerFD], the server's end of a [Conn] connection, as
+// file descriptor [ConnFD], and a socket connected to journald, as descriptor
+// [JournalFD]. The server takes the first two with [Inherit], and the journal
+// with [InheritJournal].
 //
 // The agent sends one message over the control connection: the server's
 // [Assignment], which names the worker and its cgroup. The server then
@@ -26,5 +27,6 @@
 //
 // The agent stops the server with SIGTERM, which lets it finish the requests
 // in progress, or by closing the control connection. The server exits when
-// the control connection closes, so it never outlives the agent.
+// the control connection closes, so it never outlives the agent, and the
+// agent kills the server when the server's end closes.
 package control

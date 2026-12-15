@@ -1,5 +1,5 @@
-// Package cgroup creates and removes cgroups, starts processes in them, and
-// tells which cgroup the process at the other end of a Unix socket is in.
+// Package cgroup creates, kills, and removes cgroups, starts processes in them,
+// and tells which cgroup the process at the other end of a Unix socket is in.
 //
 // Cgroups are named by their path from the root of the cgroup v2 hierarchy,
 // mounted at [Root], such as "/app/worker". A name must be a clean absolute

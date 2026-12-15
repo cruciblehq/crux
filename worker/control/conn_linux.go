@@ -22,20 +22,20 @@ const (
 // Returns the two ends of a new control connection.
 //
 // Neither end passes to a program the process starts, unless it is passed
-// explicitly ([Control.File]).
-func ControlPair() (*Control, *Control, error) {
+// explicitly ([Conn.File]).
+func Pair() (*Conn, *Conn, error) {
 	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
 		return nil, nil, crex.From(crex.Explain(err)).
 			Description(descOpen).
 			Err()
 	}
-	a, err := fdControl(fds[0])
+	a, err := fdConn(fds[0])
 	if err != nil {
 		_ = unix.Close(fds[1])
 		return nil, nil, err
 	}
-	b, err := fdControl(fds[1])
+	b, err := fdConn(fds[1])
 	if err != nil {
 		_ = a.Close()
 		return nil, nil, err
@@ -47,19 +47,19 @@ func ControlPair() (*Control, *Control, error) {
 // server.
 //
 // The end holds a copy of the file descriptor, so the caller still closes f.
-// Fails with [ErrInvalidControl] when f is not a Unix socket that keeps
+// Fails with [ErrInvalidConn] when f is not a Unix socket that keeps
 // message boundaries.
-func inheritControl(f *os.File) (*Control, error) {
-	if err := checkControl(f); err != nil {
+func inheritConn(f *os.File) (*Conn, error) {
+	if err := checkConn(f); err != nil {
 		return nil, err
 	}
-	return fileControl(f)
+	return fileConn(f)
 }
 
 // Receives the next message, whole.
 //
 // Waits for a message to arrive. Returns io.EOF once the other end is closed.
-func (c *Control) receive() ([]byte, error) {
+func (c *Conn) receive() ([]byte, error) {
 	size, err := c.nextSize()
 	if err != nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (c *Control) receive() ([]byte, error) {
 
 // Returns the size of the next message once one has arrived, without taking
 // it from the socket, or zero when the other end is closed.
-func (c *Control) nextSize() (int, error) {
+func (c *Conn) nextSize() (int, error) {
 	raw, err := c.conn.SyscallConn()
 	if err != nil {
 		return 0, crex.From(err).
@@ -113,15 +113,15 @@ func peekSize(fd int) (int, error) {
 
 // Returns the end of a control connection on the file descriptor fd, which it
 // takes over.
-func fdControl(fd int) (*Control, error) {
+func fdConn(fd int) (*Conn, error) {
 	f := os.NewFile(uintptr(fd), "control")
 	defer f.Close()
-	return fileControl(f)
+	return fileConn(f)
 }
 
 // Returns the end of a control connection on a copy of f, a Unix socket that
 // keeps message boundaries.
-func fileControl(f *os.File) (*Control, error) {
+func fileConn(f *os.File) (*Conn, error) {
 	c, err := net.FileConn(f)
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
@@ -131,16 +131,16 @@ func fileControl(f *os.File) (*Control, error) {
 	conn, ok := c.(*net.UnixConn)
 	if !ok {
 		_ = c.Close()
-		return nil, crex.Fail(ErrInvalidControl).
+		return nil, crex.Fail(ErrInvalidConn).
 			Description(descOpen).
 			Reason("the socket is not a Unix socket").
 			Err()
 	}
-	return &Control{conn: conn}, nil
+	return &Conn{conn: conn}, nil
 }
 
 // Checks that f is a Unix socket that keeps message boundaries.
-func checkControl(f *os.File) error {
+func checkConn(f *os.File) error {
 	raw, err := f.SyscallConn()
 	if err != nil {
 		return crex.From(err).
@@ -157,12 +157,12 @@ func checkControl(f *os.File) error {
 	})
 	if err = errors.Join(err, optErr); err != nil {
 		return crex.From(crex.Explain(err)).
-			Is(ErrInvalidControl).
+			Is(ErrInvalidConn).
 			Description(descOpen).
 			Err()
 	}
 	if domain != unix.AF_UNIX || typ != unix.SOCK_SEQPACKET {
-		return crex.Fail(ErrInvalidControl).
+		return crex.Fail(ErrInvalidConn).
 			Description(descOpen).
 			Reason("the socket is not a Unix socket that keeps message boundaries").
 			Err()

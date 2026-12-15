@@ -42,6 +42,16 @@ func writeBody(t *testing.T, w http.ResponseWriter, status int, mt xmime.MediaTy
 
 func serveInstance(t *testing.T, enrollment, token []byte) string {
 	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serveInstanceOn(t, ln, enrollment, token)
+	return ln.Addr().String()
+}
+
+func serveInstanceOn(t *testing.T, ln net.Listener, enrollment, token []byte) {
+	t.Helper()
 	var e trust.Enrollment
 	if err := codec.Decode(enrollment, &e, codec.JSON); err != nil {
 		t.Fatal(err)
@@ -75,17 +85,12 @@ func serveInstance(t *testing.T, enrollment, token []byte) string {
 		w.WriteHeader(http.StatusNoContent)
 	})
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
 	srv := &http.Server{
 		Handler:   mux,
 		TLSConfig: trust.ServerConfig(m.certificate, root, func() *x509.RevocationList { return crl }),
 	}
 	go srv.ServeTLS(ln, "", "")
 	t.Cleanup(func() { srv.Close() })
-	return ln.Addr().String()
 }
 
 func (m *fakeInstance) certificate() *tls.Certificate {
@@ -241,5 +246,55 @@ func TestAwaitInstanceCancelled(t *testing.T) {
 
 	if err := a.AwaitInstance(ctx, "crux", "127.0.0.1:1"); !errors.Is(err, context.Canceled) {
 		t.Errorf("AwaitInstance() = %v, want %v", err, context.Canceled)
+	}
+}
+
+func TestAwaitInstanceBeforeListening(t *testing.T) {
+	a, _, _ := openTest(t)
+	data, err := a.CreateInstance("crux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := readRecord(a.instancesDir, "crux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- a.AwaitInstance(context.Background(), "crux", addr)
+	}()
+	// Another process may take the port in between, which fails the test rather than passing it wrongly.
+	ln, err = net.Listen("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serveInstanceOn(t, ln, data, rec.Token)
+	if err := <-done; err != nil {
+		t.Errorf("AwaitInstance() = %v, want nil", err)
+	}
+}
+
+func TestUnreachableRefused(t *testing.T) {
+	a, _, _ := openTest(t)
+	if _, err := a.CreateInstance("crux"); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+
+	err = a.EnrollInstance(context.Background(), "crux", addr)
+	if !unreachable(err) {
+		t.Errorf("unreachable(%v) = false, want true", err)
 	}
 }

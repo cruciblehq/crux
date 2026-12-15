@@ -19,6 +19,7 @@ const fakePackageDigest = "sha256:abc"
 
 type fakeAgent struct {
 	err       error
+	leases    chan context.Context
 	lease     agent.LeaseID
 	image     agent.ImageID
 	container agent.ContainerID
@@ -33,9 +34,12 @@ type fakeAgent struct {
 	called    string
 }
 
-func (f *fakeAgent) CreateLease(context.Context) (agent.LeaseID, error) {
+func (f *fakeAgent) CreateLease(ctx context.Context) (agent.LeaseID, error) {
 	if f.err != nil {
 		return "", f.err
+	}
+	if f.leases != nil {
+		f.leases <- ctx
 	}
 	return "l1", nil
 }

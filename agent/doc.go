@@ -28,6 +28,10 @@
 // trees are the whole body of their request or response and use their type
 // as is.
 //
+// The response that creates a [Lease] is the lease, one JSON object followed
+// by a newline, and stays open while the lease lasts. The agent removes the
+// lease when the client closes that response, once no request uses the lease.
+//
 // The response to an [ExecRequest] is a stream of [ExecResponse] messages,
 // one JSON object per line (see [ExecWriter] and [ExecReader]). Each output
 // message carries a chunk of process output on a named [Stream]. Names in

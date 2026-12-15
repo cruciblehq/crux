@@ -20,6 +20,12 @@ const shutdownTimeout = 10 * time.Second
 // Name of the program, in its usage and its log.
 const programName = "cruxw"
 
+// Messages of errors from [run].
+const (
+	descServe     = "cannot serve the socket of a worker"
+	recoveryAgent = "Leave cruxw to the agent, which starts it for each worker."
+)
+
 // Exit codes of cruxw.
 const (
 	exitSuccess = 0 // cruxw stopped when the agent closed the control connection or asked it to stop.
@@ -29,13 +35,22 @@ const (
 
 // Starts the log, reads the command line, and serves the socket of the worker
 // that the agent assigns, until the agent stops this process.
+//
+// The log goes to journald through the socket the agent hands this process.
+// Without one, it goes to standard error.
 func main() {
 	log := crex.NewLogger(programName, debugBuild, quietBuild)
 	slog.SetDefault(log.Logger)
 
 	var opts options
 	kong.Parse(&opts, parserOptions()...)
-	log.Start(crex.LogOptions(opts.Log))
+	journal, err := control.InheritJournal()
+	if err != nil {
+		log.Start(crex.LogOptions(opts.Log))
+		crex.LogError(log.Logger, err)
+	} else {
+		log.StartJournal(crex.LogOptions(opts.Log), newJournalWriter(journal))
+	}
 
 	log.Info("starting cruxw", "version", buildInfo.String())
 	if err := run(log.Logger); err != nil {
@@ -56,15 +71,22 @@ func exitParse(code int) {
 	os.Exit(code)
 }
 
-// Takes up the socket and the control connection the agent hands this process,
-// and serves the socket until the agent closes the control connection or a
-// termination signal arrives. A second signal stops cruxw at once.
+// Confines cruxw, takes up the socket and the control connection the agent
+// hands this process, and serves the socket until the agent closes the control
+// connection or a termination signal arrives. A second signal stops cruxw at
+// once.
 func run(logger *slog.Logger) error {
+	if err := confine(); err != nil {
+		return crex.From(err).
+			Description(descServe).
+			Recovery(recoveryAgent).
+			Err()
+	}
 	ctl, listener, err := control.Inherit()
 	if err != nil {
 		return crex.From(err).
-			Description("cannot serve the socket of a worker").
-			Recovery("Leave cruxw to the agent, which starts it for each worker.").
+			Description(descServe).
+			Recovery(recoveryAgent).
 			Err()
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

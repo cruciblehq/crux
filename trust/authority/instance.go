@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"syscall"
 	"time"
 
 	"github.com/cruciblehq/crux/agent"
@@ -16,9 +17,9 @@ import (
 
 // Instance readiness timing.
 const (
-	instanceReadyTimeout = 15 * time.Minute // Longest wait for an instance to enroll and report healthy.
-	instancePollInterval = 2 * time.Second  // Wait between readiness attempts.
-	instanceTryTimeout   = 5 * time.Second  // Longest wait for one readiness attempt.
+	instanceReadyTimeout = 15 * time.Minute       // Longest wait for an instance to enroll and report healthy.
+	instanceRetryInitial = 100 * time.Millisecond // First wait before connecting again while the instance accepts no connection.
+	instanceRetryMax     = 5 * time.Second        // Longest wait before connecting again.
 )
 
 // Creates the record of the instance name and returns its enrollment data.
@@ -81,12 +82,11 @@ func (a *Authority) EnrollInstance(ctx context.Context, name, addr string) error
 	return updateRecord(a.instancesDir, name, rec)
 }
 
-// Connects to the agent of the enrolled instance name at addr over mutual
-// TLS.
+// Connects to the agent of the enrolled instance name at addr over mutual TLS.
 //
-// Only the agent certificate the root signed for this instance is accepted,
-// and the revocation list is sent in the handshake. Fails with
-// [ErrInstanceNotEnrolled] when the instance has not enrolled.
+// Only the agent certificate the root signed for this instance is accepted, and
+// the revocation list is sent in the handshake. Fails with [ErrInstanceNotEnrolled]
+// when the instance has not enrolled.
 func (a *Authority) ConnectInstance(ctx context.Context, name, addr string) (agent.Agent, error) {
 	rec, err := readRecord(a.instancesDir, name)
 	if err != nil {
@@ -106,32 +106,59 @@ func (a *Authority) ConnectInstance(ctx context.Context, name, addr string) (age
 // Blocks until the instance name, whose agent listens at addr, is enrolled
 // and its agent reports healthy.
 //
-// Enrolls the instance when it has not enrolled yet. Retries every
-// [instancePollInterval], because the instance may still be booting. Returns
+// Enrolls the instance when it has not enrolled yet. The machine opens the
+// port of cruxd early in boot and connections wait there until cruxd serves,
+// so one connection is enough once the instance accepts it. Until then, while
+// the instance boots, connecting is tried again with a growing wait. Returns
 // an error when ctx ends or [instanceReadyTimeout] passes.
 func (a *Authority) AwaitInstance(ctx context.Context, name, addr string) error {
-	interval, err := retry.NewConstant(instancePollInterval)
+	ctx, cancel := context.WithTimeoutCause(ctx, instanceReadyTimeout, retry.ErrTimeout)
+	defer cancel()
+	delays, err := retry.NewExponential(instanceRetryInitial, 2, instanceRetryMax)
 	if err != nil {
 		return err
 	}
-	err = retry.Poll(ctx, instanceReadyTimeout, interval, func(ctx context.Context) error {
-		return a.instanceReady(ctx, name, addr)
-	})
-	if errors.Is(err, retry.ErrTimeout) {
-		return crex.From(err).
-			Description("cannot reach the instance").
-			Reason("cruxd did not become healthy within %s", crex.Safe(instanceReadyTimeout)).
-			Recovery("Recreate the instance, then try again.").
-			Err()
+	for attempt := 1; ; attempt++ {
+		err := a.instanceReady(ctx, name, addr)
+		switch {
+		case err == nil:
+			return nil
+		case ctx.Err() != nil:
+			return awaitError(ctx, err)
+		case !unreachable(err):
+			return err
+		}
+		if !retry.Sleep(ctx, delays.Delay(attempt)) {
+			return awaitError(ctx, err)
+		}
 	}
-	return err
+}
+
+// Returns the error of a wait for an instance that ctx ended, with err, the
+// error of the last attempt.
+func awaitError(ctx context.Context, err error) error {
+	if !errors.Is(context.Cause(ctx), retry.ErrTimeout) {
+		return ctx.Err()
+	}
+	return crex.From(err).
+		Is(retry.ErrTimeout).
+		Description("cannot reach the instance").
+		Reason("cruxd did not become healthy within %s", crex.Safe(instanceReadyTimeout)).
+		Recovery("Recreate the instance, then try again.").
+		Err()
+}
+
+// Whether err says no connection could be made, as while an instance boots:
+// nothing listens yet, or its network is not up.
+func unreachable(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.ETIMEDOUT) ||
+		errors.Is(err, syscall.EHOSTUNREACH) ||
+		errors.Is(err, syscall.ENETUNREACH)
 }
 
 // Enrolls the instance if it has not enrolled yet, then checks its health.
 func (a *Authority) instanceReady(ctx context.Context, name, addr string) error {
-	ctx, cancel := context.WithTimeout(ctx, instanceTryTimeout)
-	defer cancel()
-
 	rec, err := readRecord(a.instancesDir, name)
 	if err != nil {
 		return err
@@ -146,9 +173,6 @@ func (a *Authority) instanceReady(ctx context.Context, name, addr string) error 
 
 // Connects to the agent of the enrolled instance and checks its health.
 func (a *Authority) instanceHealthy(ctx context.Context, name, addr string) error {
-	ctx, cancel := context.WithTimeout(ctx, instanceTryTimeout)
-	defer cancel()
-
 	ag, err := a.ConnectInstance(ctx, name, addr)
 	if err != nil {
 		return err

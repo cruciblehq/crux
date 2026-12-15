@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/cruciblehq/crux/agent"
 )
@@ -102,27 +101,45 @@ func TestUseImageMarksHoldingLeases(t *testing.T) {
 	}
 }
 
-func TestIdleLeases(t *testing.T) {
+func TestEndLease(t *testing.T) {
 	c := testAgent(t)
-	idle, err := c.CreateLease(context.Background())
+	id, err := c.CreateLease(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	busy, err := c.CreateLease(context.Background())
+
+	c.endLease(id)
+
+	if _, ok := c.leases[id]; ok {
+		t.Error("lease still known after endLease")
+	}
+}
+
+func TestEndLeaseInUse(t *testing.T) {
+	c := testAgent(t)
+	id, err := c.CreateLease(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.CreateLease(context.Background()); err != nil {
+	release, err := c.useLease(id)
+	if err != nil {
 		t.Fatal(err)
 	}
-	past := time.Now().Add(-agent.LeaseIdleTimeout)
-	c.leases[idle].lastUsed = past
-	c.leases[busy].lastUsed = past
-	c.leases[busy].inUse = 1
 
-	got := c.idleLeases(time.Now())
-
-	if len(got) != 1 || got[0] != idle {
-		t.Errorf("idleLeases() = %v, want [%s]", got, idle)
+	c.endLease(id)
+	if _, ok := c.leases[id]; !ok {
+		t.Fatal("lease removed while a request uses it")
 	}
+	if _, err := c.useLease(id); !errors.Is(err, agent.ErrLeaseNotFound) {
+		t.Errorf("useLease() after endLease = %v, want %v", err, agent.ErrLeaseNotFound)
+	}
+	release()
+	if _, ok := c.leases[id]; ok {
+		t.Error("lease still known after its last request ended")
+	}
+}
+
+func TestEndLeaseRemoved(t *testing.T) {
+	c := testAgent(t)
+	c.endLease("missing")
 }

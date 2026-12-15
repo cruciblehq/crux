@@ -21,12 +21,12 @@ const (
 // (SOCK_SEQPACKET), so each message arrives whole. Messages may be sent from
 // several goroutines at once, and received from one at a time, since a
 // message is sized before it is read.
-type Control struct {
+type Conn struct {
 	conn *net.UnixConn // Socket of this end.
 }
 
 // Sends a, the assignment of the server at the other end.
-func (c *Control) SendAssignment(a Assignment) error {
+func (c *Conn) SendAssignment(a Assignment) error {
 	msg, err := codec.Encode(a, messageFormat)
 	if err != nil {
 		return crex.From(err).
@@ -41,7 +41,7 @@ func (c *Control) SendAssignment(a Assignment) error {
 //
 // Fails with io.EOF when the agent closes the connection before sending one,
 // and with [ErrInvalidAssignment] when what arrives is not a valid assignment.
-func (c *Control) ReceiveAssignment() (Assignment, error) {
+func (c *Conn) ReceiveAssignment() (Assignment, error) {
 	msg, err := c.receive()
 	if err != nil {
 		return Assignment{}, crex.From(err).
@@ -62,7 +62,7 @@ func (c *Control) ReceiveAssignment() (Assignment, error) {
 //
 // The agent sends nothing after the assignment, so a message fails with
 // [ErrInvalidMessage].
-func (c *Control) AwaitClose() error {
+func (c *Conn) AwaitClose() error {
 	_, err := c.receive()
 	if errors.Is(err, io.EOF) {
 		return nil
@@ -81,7 +81,7 @@ func (c *Control) AwaitClose() error {
 //
 // msg must have at least one byte, since the other end reads an empty message
 // as the end of the connection.
-func (c *Control) send(msg []byte) error {
+func (c *Conn) send(msg []byte) error {
 	if len(msg) == 0 {
 		return crex.Fail(ErrInvalidMessage).
 			Description(descSend).
@@ -99,7 +99,7 @@ func (c *Control) send(msg []byte) error {
 
 // Returns a copy of the file descriptor of this end, to pass to a server.
 // The caller closes it.
-func (c *Control) File() (*os.File, error) {
+func (c *Conn) File() (*os.File, error) {
 	f, err := c.conn.File()
 	if err != nil {
 		return nil, crex.From(err).
@@ -110,7 +110,7 @@ func (c *Control) File() (*os.File, error) {
 }
 
 // Closes this end, so the other end receives io.EOF.
-func (c *Control) Close() error {
+func (c *Conn) Close() error {
 	return crex.From(c.conn.Close()).
 		Description("cannot close the control connection of a server").
 		Err()

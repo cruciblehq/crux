@@ -38,8 +38,8 @@ func (f logFlags) args() []string {
 // Settings of cruxd, read from its command line.
 type options struct {
 
-	// Port the agent protocol is served on.
-	Port int `default:"${port}" help:"Port the agent protocol is served on."`
+	// Port the agent protocol is served on when systemd passes no socket.
+	Port int `default:"${port}" help:"Port the agent protocol is served on when systemd passes no socket."`
 
 	// Path of the enrollment data. Whoever provisions the instance writes the
 	// data and passes its path. Empty when there is no enrollment data.

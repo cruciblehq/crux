@@ -12,7 +12,8 @@ import (
 // File descriptors through which the agent hands a server what it serves.
 const (
 	ListenerFD = 3 // Listening socket of the worker.
-	ControlFD  = 4 // The server's end of its control connection to the agent.
+	ConnFD     = 4 // The server's end of its control connection to the agent.
+	JournalFD  = 5 // Datagram socket connected to journald, where the server writes its log.
 )
 
 // Format of the messages on the control connection.
@@ -28,15 +29,15 @@ func ServerCgroup(workerCgroup string) string {
 }
 
 // Returns what the agent hands a server: the server's end of the control
-// connection, from [ControlFD], and the listening socket of the worker, from
+// connection, from [ConnFD], and the listening socket of the worker, from
 // [ListenerFD].
 //
-// Fails with [ErrInvalidControl] when [ControlFD] is not the end of a control
+// Fails with [ErrInvalidConn] when [ConnFD] is not the end of a control
 // connection.
-func Inherit() (*Control, net.Listener, error) {
-	f := os.NewFile(ControlFD, "control")
+func Inherit() (*Conn, net.Listener, error) {
+	f := os.NewFile(ConnFD, "control")
 	defer f.Close()
-	ctl, err := inheritControl(f)
+	ctl, err := inheritConn(f)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -50,4 +51,35 @@ func Inherit() (*Control, net.Listener, error) {
 			Err()
 	}
 	return ctl, listener, nil
+}
+
+// Returns the socket connected to journald that the agent hands a server, from
+// [JournalFD].
+//
+// Fails with [ErrInvalidJournal] when [JournalFD] is not a connected Unix
+// datagram socket.
+func InheritJournal() (*net.UnixConn, error) {
+	f := os.NewFile(JournalFD, "journal")
+	defer f.Close()
+	return journalOf(f)
+}
+
+// Returns the journald socket on a copy of f, a connected Unix datagram
+// socket. The caller still closes f.
+//
+// Fails with [ErrInvalidJournal] when f is not one.
+func journalOf(f *os.File) (*net.UnixConn, error) {
+	c, err := net.FileConn(f)
+	if err != nil {
+		return nil, crex.From(crex.Explain(err)).
+			Is(ErrInvalidJournal).
+			Reason("file descriptor %d is not a socket", crex.Safe(f.Fd())).
+			Err()
+	}
+	conn, ok := c.(*net.UnixConn)
+	if !ok || conn.LocalAddr().Network() != "unixgram" {
+		_ = c.Close()
+		return nil, crex.Newf(ErrInvalidJournal, "file descriptor %d is not a Unix datagram socket", crex.Safe(f.Fd()))
+	}
+	return conn, nil
 }

@@ -195,7 +195,7 @@ func (a *Agent) container(id agent.ContainerID) (*container, func(), error) {
 		return nil, nil, crex.Newf(agent.ErrContainerNotFound, "container %q is not on the instance", id)
 	}
 	if l, ok := a.leases[ctr.lease]; ok {
-		return ctr, a.use(l), nil
+		return ctr, a.use(ctr.lease, l), nil
 	}
 	return ctr, func() {
 		// The workers of blueprints belong to no lease, so there is nothing to release.

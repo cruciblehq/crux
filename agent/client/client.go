@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync"
 	"sync/atomic"
 
 	"github.com/cruciblehq/crux/agent"
@@ -58,9 +59,11 @@ const reasonVersionMismatch = "the instance runs a version of cruxd that does no
 // Each method sends one request to cruxd and maps its response back to the
 // [agent.Agent] contract.
 type Client struct {
-	base   string       // Base URL of the cruxd endpoint.
-	http   *http.Client // Client used for every request.
-	closed atomic.Bool  // Whether Close was called.
+	base   string                   // Base URL of the cruxd endpoint.
+	http   *http.Client             // Client used for every request.
+	mu     sync.Mutex               // Protects leases.
+	leases map[agent.LeaseID]func() // Ends the open request that holds each lease.
+	closed atomic.Bool              // Whether Close was called.
 }
 
 // A message body: a value encoded in [agent.BodyFormat], with its media type.
@@ -110,6 +113,7 @@ func newClient(addr string, cfg *tls.Config) *Client {
 			TLSClientConfig:   cfg,
 			ForceAttemptHTTP2: true,
 		}},
+		leases: make(map[agent.LeaseID]func()),
 	}
 }
 
@@ -118,14 +122,16 @@ func (c *Client) Health(ctx context.Context) error {
 	return c.call(ctx, http.MethodGet, agent.HealthPath(), subject{}, message{}, http.StatusNoContent, message{})
 }
 
-// Releases idle connections to cruxd.
+// Ends the leases of the client and releases idle connections to cruxd.
 //
-// Does not affect images, containers, or blueprints on the instance. Later
-// requests fail with [agent.ErrClosed]. Always returns nil.
+// cruxd removes the leases once no request uses them. Blueprints on the
+// instance are not affected. Later requests fail with [agent.ErrClosed].
+// Always returns nil.
 func (c *Client) Close() error {
 	if c.closed.Swap(true) {
 		return nil
 	}
+	c.endLeases()
 	c.http.CloseIdleConnections()
 	return nil
 }

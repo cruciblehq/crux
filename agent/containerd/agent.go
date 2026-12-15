@@ -69,7 +69,6 @@ type Agent struct {
 	leases         map[agent.LeaseID]*lease            // Leases created with [Agent.CreateLease].
 	containers     map[agent.ContainerID]*container    // Containers created with [Agent.CreateContainer].
 	blueprints     map[manifest.BlueprintID]*blueprint // Blueprints on the instance.
-	done           chan struct{}                       // Closed by [Agent.Close] to stop the expiry of leases.
 	closed         atomic.Bool                         // Whether Close was called.
 }
 
@@ -124,9 +123,7 @@ func New(path, namespace, stateDir string, sockets *supervisor.Opener, localReso
 		leases:         make(map[agent.LeaseID]*lease),
 		containers:     make(map[agent.ContainerID]*container),
 		blueprints:     make(map[manifest.BlueprintID]*blueprint),
-		done:           make(chan struct{}),
 	}
-	go c.expireLeases(c.done)
 	return c, nil
 }
 
@@ -151,8 +148,8 @@ func (a *Agent) Health(ctx context.Context) error {
 	return nil
 }
 
-// Stops expiring leases and supervising blueprints, closes the sockets of the
-// workers, then closes the archive cache and the containerd connection.
+// Stops supervising blueprints, closes the sockets of the workers, then
+// closes the archive cache and the containerd connection.
 //
 // Does not affect images, containers, or blueprints. Workers keep running
 // without supervision and without sockets until [Agent.Restore] starts them
@@ -163,7 +160,6 @@ func (a *Agent) Close() error {
 	if a.closed.Swap(true) {
 		return nil
 	}
-	close(a.done)
 	a.blueprintOps.Lock()
 	defer a.blueprintOps.Unlock()
 	a.endSupervision()

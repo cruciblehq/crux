@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"net/http"
@@ -16,10 +17,12 @@ import (
 // After that, every other route goes to the agent, and build is reported
 // during the handshake.
 type Server struct {
-	mux      *http.ServeMux // Routes requests to their handlers.
-	agent    agent.Agent    // Agent that handles images, containers, blueprints, and packages.
-	identity *Identity      // Agent identity enrolled through the server.
-	build    Build          // Build identity reported during the handshake.
+	mux       *http.ServeMux     // Routes requests to their handlers.
+	agent     agent.Agent        // Agent that handles images, containers, blueprints, and packages.
+	identity  *Identity          // Agent identity enrolled through the server.
+	build     Build              // Build identity reported during the handshake.
+	leases    context.Context    // Ends the requests that hold leases when done ([Server.EndLeases]).
+	endLeases context.CancelFunc // Ends leases.
 }
 
 // Creates a server for the agent protocol backed by a.
@@ -28,11 +31,14 @@ type Server struct {
 // and identity backs enrollment, certification, and the handshake. Both must
 // be non-nil. build is reported during the handshake.
 func New(a agent.Agent, identity *Identity, build Build) *Server {
+	leases, endLeases := context.WithCancel(context.Background())
 	s := &Server{
-		mux:      http.NewServeMux(),
-		agent:    a,
-		identity: identity,
-		build:    build,
+		mux:       http.NewServeMux(),
+		agent:     a,
+		identity:  identity,
+		build:     build,
+		leases:    leases,
+		endLeases: endLeases,
 	}
 
 	s.handle(http.MethodGet, agent.PatternHealth, s.health)
@@ -89,6 +95,15 @@ func (s *Server) handle(method, pattern string, handler http.HandlerFunc) {
 // whose certificates chain to its root and are not revoked.
 func (s *Server) TLSConfig() *tls.Config {
 	return s.identity.tlsConfig()
+}
+
+// Ends every request that holds a lease, which ends the leases.
+//
+// Those requests last as long as their leases, so a graceful shutdown of the
+// HTTP server would wait for them. Call it when the shutdown starts
+// ([http.Server.RegisterOnShutdown]).
+func (s *Server) EndLeases() {
+	s.endLeases()
 }
 
 // Serves an HTTP request: gives it an identifier, turns a panic of its handler

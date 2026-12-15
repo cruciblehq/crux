@@ -54,7 +54,8 @@ func (b *Builder) Build(ctx context.Context, recipe manifest.Recipe, entrypoint 
 		return crex.Wrap(ErrBuild, err)
 	}
 	defer func() {
-		// cruxd removes what the lease holds once it goes unused, so a failure here is handled.
+		// cruxd also removes the lease when the request that holds it ends, so
+		// a failure here is handled.
 		if err := b.agent.RemoveLease(context.WithoutCancel(ctx), lease); err != nil {
 			slog.Debug("lease of the build was not removed", "error", err)
 		}

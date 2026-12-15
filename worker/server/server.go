@@ -45,7 +45,7 @@ type server struct {
 // agent closes ctl or ctx ends. Records go to logger, and each names the worker.
 // Once ctx ends, requests in progress get up to timeout to finish, and Serve
 // returns nil. Closes listener and ctl before it returns.
-func Serve(ctx context.Context, listener net.Listener, ctl *control.Control, logger *slog.Logger, timeout time.Duration) error {
+func Serve(ctx context.Context, listener net.Listener, ctl *control.Conn, logger *slog.Logger, timeout time.Duration) error {
 	defer ctl.Close()
 	a, err := ctl.ReceiveAssignment()
 	if err != nil {

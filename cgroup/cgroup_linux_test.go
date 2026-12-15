@@ -4,11 +4,13 @@ package cgroup
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,7 +53,8 @@ func TestStartInvalid(t *testing.T) {
 	}
 }
 
-func TestStart(t *testing.T) {
+func testCgroup(t *testing.T) string {
+	t.Helper()
 	if os.Geteuid() != 0 {
 		t.Skip("creating a cgroup takes root")
 	}
@@ -67,6 +70,11 @@ func TestStart(t *testing.T) {
 			t.Error(err)
 		}
 	})
+	return cg
+}
+
+func TestStart(t *testing.T) {
+	cg := testCgroup(t)
 	var out bytes.Buffer
 	cmd := exec.Command("cat", "/proc/self/cgroup")
 	cmd.Stdout = &out
@@ -78,5 +86,39 @@ func TestStart(t *testing.T) {
 	}
 	if got, want := strings.TrimSpace(out.String()), fmt.Sprintf("0::%s", cg); got != want {
 		t.Errorf("cgroup = %q, want %q", got, want)
+	}
+}
+
+func TestKill(t *testing.T) {
+	cg := testCgroup(t)
+	below := path.Join(cg, "below")
+	if err := Create(below); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sleep", "600")
+	if err := Start(cmd, below); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Kill(context.Background(), cg); err != nil {
+		t.Fatalf("Kill() = %v, want nil", err)
+	}
+	if busy, err := populated(cg); err != nil || busy {
+		t.Errorf("populated() = %v, %v, want false, nil", busy, err)
+	}
+	if err := cmd.Wait(); err == nil {
+		t.Error("Wait() = nil, want the process killed")
+	}
+}
+
+func TestKillMissing(t *testing.T) {
+	if err := Kill(context.Background(), fmt.Sprintf("/cgroup-test-%s", rand.Text())); err != nil {
+		t.Errorf("Kill() = %v, want nil", err)
+	}
+}
+
+func TestKillInvalid(t *testing.T) {
+	if err := Kill(context.Background(), "worker"); !errors.Is(err, ErrInvalidCgroup) {
+		t.Errorf("Kill() = %v, want %v", err, ErrInvalidCgroup)
 	}
 }

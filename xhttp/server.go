@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"time"
 
@@ -49,19 +50,19 @@ func Write(w http.ResponseWriter, mt xmime.MediaType, f codec.Format, status int
 	return err
 }
 
-// Runs srv until ctx ends, then shuts it down gracefully.
+// Serves srv on ln until ctx ends, then shuts it down gracefully.
 //
 // The server uses TLS when srv.TLSConfig is set, with the certificates it
 // provides. Requests still in progress get up to timeout to finish once ctx
-// ends. Returns the error that stopped the server, or nil after a clean
-// shutdown.
-func Serve(ctx context.Context, srv *http.Server, timeout time.Duration) error {
+// ends. Serve closes ln. Returns the error that stopped the server, or nil
+// after a clean shutdown.
+func Serve(ctx context.Context, srv *http.Server, ln net.Listener, timeout time.Duration) error {
 	errs := make(chan error, 1)
 	go func() {
 		if srv.TLSConfig != nil {
-			errs <- srv.ListenAndServeTLS("", "")
+			errs <- srv.ServeTLS(ln, "", "")
 		} else {
-			errs <- srv.ListenAndServe()
+			errs <- srv.Serve(ln)
 		}
 	}()
 
