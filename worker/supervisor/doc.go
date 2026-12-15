@@ -14,10 +14,10 @@
 // cgroup of the server, as the kernel reports it, so a process that reaches
 // the socket of another worker is refused.
 //
-// Each server runs as a user and group of its own, with no supplementary groups,
-// no capabilities, a network namespace of its own, so it reaches no network,
-// and an IPC namespace of its own, so its IPC objects go with it.
-// The agent assigns these IDs from 65536 up, one to each server, and frees them
+// Each server runs as a user and group of its own, with no supplementary
+// groups, no capabilities, a network namespace of its own, so it reaches no
+// network, and an IPC namespace of its own, so its IPC objects go with it. The
+// agent assigns these IDs from 65536 up, one to each server, and frees them
 // when the socket closes. [CheckIDs] checks that no user, group, or subordinate
 // ID range of the instance reaches them. The server logs to journald through a
 // socket the agent hands it. Before each start of a server and after each exit,
