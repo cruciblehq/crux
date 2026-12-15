@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,11 +14,11 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/file"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/registry/cache"
 	"github.com/cruciblehq/crux/retry"
-	"github.com/cruciblehq/crux/worker/socket"
+	"github.com/cruciblehq/crux/worker/supervisor"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Default containerd socket and namespace on the instance.
@@ -32,6 +33,12 @@ const (
 	connectTimeout       = 10 * time.Second        // Timeout for establishing the initial containerd gRPC connection.
 	healthTimeout        = 5 * time.Second         // Timeout for one containerd health check.
 	overlayfsSnapshotter = "overlayfs"             // Snapshotter used for all container and image operations.
+)
+
+// Subdirectories of the state directory of the agent.
+const (
+	blueprintDirName = "blueprints" // Record of each blueprint.
+	cacheDirName     = "cache"      // Archives of pulled services.
 )
 
 // Compile-time check that Agent implements the agent interface of package agent.
@@ -50,8 +57,9 @@ var _ agent.Agent = (*Agent)(nil)
 type Agent struct {
 	conn           *containerd.Client                  // Containerd connection.
 	namespace      string                              // Containerd namespace for images and the containers created with [Agent.CreateContainer].
+	stateDir       string                              // Directory of the agent's own files, which no worker may reach.
 	blueprintDir   string                              // Directory holding the record of each blueprint.
-	sockets        *socket.Opener                      // Opens the socket of each worker.
+	sockets        *supervisor.Opener                  // Opens the socket of each worker.
 	cacheDir       string                              // Directory of the archive cache.
 	cache          *cache.Cache                        // Archive cache used when pulling services.
 	localResources bool                                // Whether services may be local resources.
@@ -68,24 +76,26 @@ type Agent struct {
 // Connects to the containerd socket at path and returns the agent.
 //
 // The usual path on the instance is [DefaultSocket]. Images and containers
-// live in namespace, and containers use runc v2 as the OCI runtime.
-// blueprintDir holds the record of each blueprint so [Agent.Restore] can
-// create them again, and cacheDir holds the archives of pulled services. Both
-// are created when missing, reachable only by the current user. sockets
-// opens the socket of each worker. The cache is locked until [Agent.Close].
-// localResources says whether services may be local resources; an agent that
-// serves untrusted clients refuses them, so no request can make it read its
-// own files. Gives up connecting after [connectTimeout] and returns
-// [agent.ErrUnavailable] on failure.
-func New(path, namespace, blueprintDir, cacheDir string, sockets *socket.Opener, localResources bool) (*Agent, error) {
+// live in namespace, and containers use runc v2 as the OCI runtime. stateDir
+// is the directory of the agent's own files, which no worker may reach. In it,
+// the agent keeps the record of each blueprint so [Agent.Restore] can create
+// them again, and the archives of pulled services, each in a subdirectory
+// created when missing, reachable only by the current user. sockets opens the
+// socket of each worker. The cache is locked until [Agent.Close]. localResources
+// says whether services may be local resources; an agent that serves untrusted
+// clients refuses them, so no request can make it read its own files. Gives up
+// connecting after [connectTimeout] and returns [agent.ErrUnavailable] on failure.
+func New(path, namespace, stateDir string, sockets *supervisor.Opener, localResources bool) (*Agent, error) {
 	restarts, err := retry.NewExponential(minRestartDelay, 2, maxRestartDelay)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(blueprintDir, file.OwnerDirMode); err != nil {
+	blueprintDir := filepath.Join(stateDir, blueprintDirName)
+	if err := os.MkdirAll(blueprintDir, xos.OwnerDirMode); err != nil {
 		return nil, crex.Wrap(ErrBlueprint, err)
 	}
-	if err := os.MkdirAll(cacheDir, file.OwnerDirMode); err != nil {
+	cacheDir := filepath.Join(stateDir, cacheDirName)
+	if err := os.MkdirAll(cacheDir, xos.OwnerDirMode); err != nil {
 		return nil, crex.Wrap(ErrPull, err)
 	}
 	conn, err := containerd.New(path,
@@ -104,6 +114,7 @@ func New(path, namespace, blueprintDir, cacheDir string, sockets *socket.Opener,
 	c := &Agent{
 		conn:           conn,
 		namespace:      namespace,
+		stateDir:       stateDir,
 		blueprintDir:   blueprintDir,
 		sockets:        sockets,
 		cacheDir:       cacheDir,
@@ -123,14 +134,14 @@ func New(path, namespace, blueprintDir, cacheDir string, sockets *socket.Opener,
 //
 // Gives up after [healthTimeout], since the containerd client otherwise waits
 // for the connection to recover.
-func (c *Agent) Health(ctx context.Context) error {
-	if err := c.checkOpen(); err != nil {
+func (a *Agent) Health(ctx context.Context) error {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
 	defer cancel()
 
-	serving, err := c.conn.IsServing(ctx)
+	serving, err := a.conn.IsServing(ctx)
 	if err != nil {
 		return crex.Wrap(agent.ErrUnavailable, err)
 	}
@@ -148,29 +159,29 @@ func (c *Agent) Health(ctx context.Context) error {
 // again from their images at the next start. After Close, every other method
 // fails with an error wrapping [agent.ErrClosed], and closing again does
 // nothing and returns nil.
-func (c *Agent) Close() error {
-	if c.closed.Swap(true) {
+func (a *Agent) Close() error {
+	if a.closed.Swap(true) {
 		return nil
 	}
-	close(c.done)
-	c.blueprintOps.Lock()
-	defer c.blueprintOps.Unlock()
-	c.endSupervision()
+	close(a.done)
+	a.blueprintOps.Lock()
+	defer a.blueprintOps.Unlock()
+	a.endSupervision()
 	return errors.Join(
-		crex.Wrap(ErrPull, c.cache.Close()),
-		c.conn.Close(),
+		crex.Wrap(ErrPull, a.cache.Close()),
+		a.conn.Close(),
 	)
 }
 
 // Stops supervising every blueprint and closes the sockets of their workers.
-// The caller must hold c.blueprintOps.
-func (c *Agent) endSupervision() {
-	c.mu.Lock()
-	all := make([]*blueprint, 0, len(c.blueprints))
-	for _, b := range c.blueprints {
+// The caller must hold a.blueprintOps.
+func (a *Agent) endSupervision() {
+	a.mu.Lock()
+	all := make([]*blueprint, 0, len(a.blueprints))
+	for _, b := range a.blueprints {
 		all = append(all, b)
 	}
-	c.mu.Unlock()
+	a.mu.Unlock()
 	for _, b := range all {
 		if b.cancel != nil {
 			b.cancel()
@@ -181,8 +192,8 @@ func (c *Agent) endSupervision() {
 }
 
 // Returns [agent.ErrClosed] once [Agent.Close] has been called.
-func (c *Agent) checkOpen() error {
-	if c.closed.Load() {
+func (a *Agent) checkOpen() error {
+	if a.closed.Load() {
 		return agent.ErrClosed
 	}
 	return nil

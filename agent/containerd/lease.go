@@ -33,18 +33,18 @@ type lease struct {
 }
 
 // Creates a lease.
-func (c *Agent) CreateLease(_ context.Context) (agent.LeaseID, error) {
-	if err := c.checkOpen(); err != nil {
+func (a *Agent) CreateLease(_ context.Context) (agent.LeaseID, error) {
+	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
 	id := agent.LeaseID(rand.Text())
-	c.mu.Lock()
-	c.leases[id] = &lease{
+	a.mu.Lock()
+	a.leases[id] = &lease{
 		containers: make(map[agent.ContainerID]struct{}),
 		images:     make(map[agent.ImageID]struct{}),
 		lastUsed:   time.Now(),
 	}
-	c.mu.Unlock()
+	a.mu.Unlock()
 	return id, nil
 }
 
@@ -54,12 +54,12 @@ func (c *Agent) CreateLease(_ context.Context) (agent.LeaseID, error) {
 // holds stays. Every container and image is attempted, and every failure is
 // returned. Fails with an error wrapping [agent.ErrLeaseNotFound] when there
 // is no such lease.
-func (c *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
+func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
-	ctrs, imgs, err := c.detachLease(id)
+	ctrs, imgs, err := a.detachLease(id)
 	if err != nil {
 		return err
 	}
@@ -67,8 +67,8 @@ func (c *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 	for _, ctr := range ctrs {
 		errs = append(errs, discardContainer(ctx, ctr))
 	}
-	is := c.conn.ImageService()
-	nsCtx := namespaces.WithNamespace(ctx, c.namespace)
+	is := a.conn.ImageService()
+	nsCtx := namespaces.WithNamespace(ctx, a.namespace)
 	for _, img := range imgs {
 		if err := is.Delete(nsCtx, string(img)); err != nil && !errdefs.IsNotFound(err) {
 			errs = append(errs, crex.Wrap(ErrContainer, err))
@@ -82,24 +82,24 @@ func (c *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 //
 // Fails with an error wrapping [agent.ErrLeaseNotFound] when there is no such
 // lease.
-func (c *Agent) detachLease(id agent.LeaseID) ([]*container, []agent.ImageID, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	l, ok := c.leases[id]
+func (a *Agent) detachLease(id agent.LeaseID) ([]*container, []agent.ImageID, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	l, ok := a.leases[id]
 	if !ok {
 		return nil, nil, crex.Newf(agent.ErrLeaseNotFound, "lease %q is not on the instance", id)
 	}
-	delete(c.leases, id)
+	delete(a.leases, id)
 	ctrs := make([]*container, 0, len(l.containers))
 	for cid := range l.containers {
-		if ctr, ok := c.containers[cid]; ok {
+		if ctr, ok := a.containers[cid]; ok {
 			ctrs = append(ctrs, ctr)
-			delete(c.containers, cid)
+			delete(a.containers, cid)
 		}
 	}
 	var imgs []agent.ImageID
 	for img := range l.images {
-		if !c.imageHeld(img) {
+		if !a.imageHeld(img) {
 			imgs = append(imgs, img)
 		}
 	}
@@ -114,9 +114,9 @@ func discardContainer(ctx context.Context, ctr *container) error {
 	return ctr.remove(ctx)
 }
 
-// Whether a lease holds the image. The caller holds c.mu.
-func (c *Agent) imageHeld(img agent.ImageID) bool {
-	for _, l := range c.leases {
+// Whether a lease holds the image. The caller holds a.mu.
+func (a *Agent) imageHeld(img agent.ImageID) bool {
+	for _, l := range a.leases {
 		if _, ok := l.images[img]; ok {
 			return true
 		}
@@ -128,25 +128,25 @@ func (c *Agent) imageHeld(img agent.ImageID) bool {
 //
 // Fails with an error wrapping [agent.ErrLeaseNotFound] when there is no such
 // lease.
-func (c *Agent) useLease(id agent.LeaseID) (func(), error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	l, ok := c.leases[id]
+func (a *Agent) useLease(id agent.LeaseID) (func(), error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	l, ok := a.leases[id]
 	if !ok {
 		return nil, crex.Newf(agent.ErrLeaseNotFound, "lease %q is not on the instance", id)
 	}
-	return c.use(l), nil
+	return a.use(l), nil
 }
 
 // Marks every lease that holds the image in use until the returned function
 // is called.
-func (c *Agent) useImage(img agent.ImageID) func() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (a *Agent) useImage(img agent.ImageID) func() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	var releases []func()
-	for _, l := range c.leases {
+	for _, l := range a.leases {
 		if _, ok := l.images[img]; ok {
-			releases = append(releases, c.use(l))
+			releases = append(releases, a.use(l))
 		}
 	}
 	return func() {
@@ -156,29 +156,29 @@ func (c *Agent) useImage(img agent.ImageID) func() {
 	}
 }
 
-// Marks l in use until the returned function is called. The caller holds c.mu.
-func (c *Agent) use(l *lease) func() {
+// Marks l in use until the returned function is called. The caller holds a.mu.
+func (a *Agent) use(l *lease) func() {
 	l.inUse++
 	return func() {
-		c.mu.Lock()
-		defer c.mu.Unlock()
+		a.mu.Lock()
+		defer a.mu.Unlock()
 		l.inUse--
 		l.lastUsed = time.Now()
 	}
 }
 
 // Adds the image to the images lease id holds, if the lease still exists.
-func (c *Agent) holdImage(id agent.LeaseID, img agent.ImageID) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if l, ok := c.leases[id]; ok {
+func (a *Agent) holdImage(id agent.LeaseID, img agent.ImageID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if l, ok := a.leases[id]; ok {
 		l.images[img] = struct{}{}
 	}
 }
 
 // Removes the leases that went unused for [agent.LeaseIdleTimeout], every
 // [leaseExpiryInterval], until done is closed.
-func (c *Agent) expireLeases(done <-chan struct{}) {
+func (a *Agent) expireLeases(done <-chan struct{}) {
 	ticker := time.NewTicker(leaseExpiryInterval)
 	defer ticker.Stop()
 	for {
@@ -187,7 +187,7 @@ func (c *Agent) expireLeases(done <-chan struct{}) {
 			return
 		case <-ticker.C:
 			if err := crex.Catch(func() error {
-				c.removeIdleLeases()
+				a.removeIdleLeases()
 				return nil
 			}); err != nil {
 				logFailure("cannot remove idle leases", recoveryLease, err)
@@ -197,9 +197,9 @@ func (c *Agent) expireLeases(done <-chan struct{}) {
 }
 
 // Removes the leases that are idle now, logging those that cannot be removed.
-func (c *Agent) removeIdleLeases() {
-	for _, id := range c.idleLeases(time.Now()) {
-		if err := c.RemoveLease(context.Background(), id); err != nil {
+func (a *Agent) removeIdleLeases() {
+	for _, id := range a.idleLeases(time.Now()) {
+		if err := a.RemoveLease(context.Background(), id); err != nil {
 			logFailure("cannot remove an idle lease", recoveryLease, err, "lease", id)
 			continue
 		}
@@ -209,11 +209,11 @@ func (c *Agent) removeIdleLeases() {
 
 // Returns the leases not in use whose last use ended at least
 // [agent.LeaseIdleTimeout] before now, in a stable order.
-func (c *Agent) idleLeases(now time.Time) []agent.LeaseID {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (a *Agent) idleLeases(now time.Time) []agent.LeaseID {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	var idle []agent.LeaseID
-	for id, l := range c.leases {
+	for id, l := range a.leases {
 		if l.inUse == 0 && now.Sub(l.lastUsed) >= agent.LeaseIdleTimeout {
 			idle = append(idle, id)
 		}

@@ -3,7 +3,7 @@ package trust
 import (
 	"crypto/x509"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Parses a certificate revocation list and checks that root signed it.

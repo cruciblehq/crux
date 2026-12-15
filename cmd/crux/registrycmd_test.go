@@ -8,7 +8,6 @@ import (
 
 	"github.com/adrg/xdg"
 
-	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/crux/reference"
 )
 
@@ -17,7 +16,7 @@ func useDataDir(t *testing.T) {
 	t.Cleanup(xdg.Reload)
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	xdg.Reload()
-	if err := os.MkdirAll(dirs.Secrets(), 0o700); err != nil {
+	if err := os.MkdirAll(secretsDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -89,7 +88,7 @@ func TestRegistryCredentials_ReadOnRequest(t *testing.T) {
 		{Name: "broken", URL: "https://broken.example.com"},
 	}}
 	// A directory where the credential file should be makes it unreadable.
-	if err := os.Mkdir(filepath.Join(dirs.Secrets(), registrySecretPrefix+"broken"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(secretsDir(), registrySecretPrefix+"broken"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	storeCredential(t, "staging", "staging-secret")

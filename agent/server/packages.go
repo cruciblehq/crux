@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Imports the package archive in the request body.
@@ -12,7 +12,7 @@ import (
 // Answers 201 with the path of the archive in the Location header, built from
 // the digest the agent keeps it under.
 func (s *Server) importPackage(w http.ResponseWriter, r *http.Request) {
-	if err := httpx.CheckContentType(r.Header.Get(httpx.HeaderContentType), agent.MediaTypePackageArchive.String()); err != nil {
+	if err := xhttp.CheckContentType(r.Header.Get(xhttp.HeaderContentType), agent.MediaTypePackageArchive.String()); err != nil {
 		fail(w, err)
 		return
 	}
@@ -21,6 +21,6 @@ func (s *Server) importPackage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	w.Header().Set(httpx.HeaderLocation, agent.PackagePath(digest))
+	w.Header().Set(xhttp.HeaderLocation, agent.PackagePath(digest))
 	w.WriteHeader(http.StatusCreated)
 }

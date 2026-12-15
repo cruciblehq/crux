@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Struct tag key used to declare a field default.

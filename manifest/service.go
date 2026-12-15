@@ -1,18 +1,21 @@
 package manifest
 
 import (
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
 )
 
 // Defines a service resource manifest.
 //
 // Service resources are backend components that provide functionality to other
-// systems by exposing an API. They build on top of a base image defined by
-// the embedded [Recipe], which specifies the source image and build steps.
+// systems by exposing an API. They build their image from [Service.Stages].
 type Service struct {
-	Recipe
+
+	// Build stages of the service's image.
+	//
+	// The last stage is the output stage, whose image the service runs.
+	Stages Recipe `codec:"stages,omitempty"`
 
 	// Declared parameters for this service.
 	//
@@ -55,7 +58,7 @@ type Service struct {
 // in the canonical serialized format.
 func (s *Service) Encode(c *codec.Codec) (any, error) {
 	m := make(map[string]any)
-	stages, err := s.Recipe.encodeStages(c)
+	stages, err := s.Stages.encode(c)
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidService, err)
 	}
@@ -111,7 +114,7 @@ func (s *Service) Validate() error {
 		}
 	}
 
-	if err := s.Recipe.Validate(); err != nil {
+	if err := s.Stages.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidService, err)
 	}
 	return nil

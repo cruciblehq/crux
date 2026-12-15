@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/alecthomas/kong"
@@ -96,5 +97,18 @@ func TestParseOptionsLogFlags(t *testing.T) {
 	}
 	if !opts.Log.Debug || !opts.Log.Verbose || !opts.Log.JSON || opts.Log.Quiet {
 		t.Errorf("Log = %+v, want debug, verbose, and JSON", opts.Log)
+	}
+}
+
+func TestLogFlagsArgs(t *testing.T) {
+	got := logFlags{Verbose: true, JSON: true}.args()
+	if want := []string{"--verbose", "--json"}; !slices.Equal(got, want) {
+		t.Errorf("args() = %q, want %q", got, want)
+	}
+}
+
+func TestLogFlagsArgsNone(t *testing.T) {
+	if got := (logFlags{}).args(); len(got) != 0 {
+		t.Errorf("args() = %q, want none", got)
 	}
 }

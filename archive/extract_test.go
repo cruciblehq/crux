@@ -135,6 +135,42 @@ func TestExtractMaliciousEntryLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestExtractThroughSymlinkInside(t *testing.T) {
+	data := tarBytes(t,
+		entry{
+			&tar.Header{
+				Name:     "real/",
+				Mode:     0755,
+				Typeflag: tar.TypeDir,
+			},
+			"",
+		},
+		entry{
+			&tar.Header{
+				Name:     "link",
+				Typeflag: tar.TypeSymlink,
+				Linkname: "real",
+			},
+			"",
+		},
+		entry{
+			&tar.Header{
+				Name:     "link/file.txt",
+				Mode:     0644,
+				Typeflag: tar.TypeReg,
+			},
+			"hello",
+		},
+	)
+	// Meaningful only below a symlink in the path, as t.TempDir is on macOS.
+	destDir := filepath.Join(t.TempDir(), "extracted")
+
+	if err := Extract(bytes.NewReader(data), destDir, Tar); err != nil {
+		t.Fatalf("Extract() = %v, want nil", err)
+	}
+	assertFileContent(t, filepath.Join(destDir, "real", "file.txt"), "hello")
+}
+
 func TestExtractInto(t *testing.T) {
 	srcDir := t.TempDir()
 	createTestFiles(t, srcDir)

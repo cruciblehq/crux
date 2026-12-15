@@ -11,7 +11,7 @@ import (
 
 	"github.com/cruciblehq/crux/archive"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/iox"
+	"github.com/cruciblehq/crux/xio"
 )
 
 // Opens the content at desc from cs, decompressing gzip layers automatically.
@@ -33,7 +33,7 @@ func openLayerReader(ctx context.Context, cs content.Store, desc ocispec.Descrip
 		ra.Close()
 		return nil, crex.Wrapf(ErrContainer, err, "could not decompress layer")
 	}
-	return iox.NewReadCloser(dr, func() error {
+	return xio.NewReadCloser(dr, func() error {
 		return errors.Join(dr.Close(), ra.Close())
 	}), nil
 }

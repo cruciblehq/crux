@@ -1,0 +1,57 @@
+# Setting the VM type to qemu targets QEMU with KVM acceleration, the standard
+# hypervisor on Linux hosts. Unlike Apple's Virtualization.framework (used in
+# the Darwin template), QEMU relies on the host's /dev/kvm device and does not
+# require a separate hypervisor daemon; Lima manages the QEMU invocation directly.
+vmType: qemu
+
+# The architecture is always one of aarch64 or x86_64; Lima translates these to
+# the corresponding QEMU machine type when selecting the image to boot.
+arch: {{ .Arch }}
+
+# These values are passed directly to the hypervisor without validation against
+# host resources. The Lima documentation recommends conservative overallocation
+# (e.g. 4 CPUs and 4GiB memory) to maintain good performance on a wide range of
+# host machines.
+cpus: {{ .CPUs }}
+memory: {{ .Memory }}
+disk: {{ .Disk }}
+
+# Lima's image management is very basic: it only supports copying a local file
+# into its internal storage directory and does not support downloading from an
+# external source or unpacking archives. The image must be prepared in advance
+# in the path provided here. Lima also does not validate the image content; if
+# the image is incompatible with the host architecture, creating the VM will fail.
+images:
+  - location: {{ .ImagePath }}
+    arch: {{ .Arch }}
+
+# Disable Lima's built-in containerd, so Lima starts no container runtime of
+# its own. Everything that runs in the instance comes from its image.
+containerd:
+  system: false
+  user: false
+
+# Nothing on this computer is shared into the instance.
+mounts: []
+{{- if .UserData }}
+
+# Writes the user data the instance was created with to its path on every
+# boot, readable only by root.
+provision:
+  - mode: data
+    path: {{ .UserDataPath }}
+    owner: "root:root"
+    permissions: 600
+    content: {{ .UserData }}
+{{- end }}
+{{- if .Ports }}
+
+# Forwards each port of the instance to the same port on the loopback interface
+# of this computer.
+portForwards:
+{{- range .Ports }}
+  - guestPort: {{ . }}
+    hostIP: "127.0.0.1"
+    hostPort: {{ . }}
+{{- end }}
+{{- end }}

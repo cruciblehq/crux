@@ -26,25 +26,25 @@ import (
 // where [Agent.ImportPackage] put it, and is refused with an error wrapping
 // [agent.ErrUnsupportedLocalResource] when the agent does not accept local
 // resources. The image must have an entrypoint or a command.
-func (c *Agent) serviceImage(ctx context.Context, b *blueprint, s manifest.Ref, token pullToken) error {
+func (a *Agent) serviceImage(ctx context.Context, b *blueprint, s manifest.Ref, token pullToken) error {
 	ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
 	if err != nil {
 		return crex.Wrapf(ErrBlueprint, err, "service %q", s.ID)
 	}
-	if ref.IsLocal() && !c.localResources {
+	if ref.IsLocal() && !a.localResources {
 		return crex.Newf(agent.ErrUnsupportedLocalResource, "service %q is the local resource %q, which the agent does not accept", s.ID, ref.LocalPath())
 	}
 	ctx = namespaces.WithNamespace(ctx, b.namespace)
-	img, err := c.keptImage(ctx, b, s.ID)
+	img, err := a.keptImage(ctx, b, s.ID)
 	if err != nil {
 		return err
 	}
 	if img == nil {
-		if img, err = c.pullImage(ctx, ref, token); err != nil {
+		if img, err = a.pullImage(ctx, ref, token); err != nil {
 			return err
 		}
 	}
-	if err := c.checkCommand(ctx, img, s.ID); err != nil {
+	if err := a.checkCommand(ctx, img, s.ID); err != nil {
 		return err
 	}
 	b.images[s.ID] = agent.ImageID(img.Name())
@@ -55,12 +55,12 @@ func (c *Agent) serviceImage(ctx context.Context, b *blueprint, s manifest.Ref, 
 //
 // Returns nil when b.images gives no image for the service, or the store no
 // longer has it.
-func (c *Agent) keptImage(ctx context.Context, b *blueprint, id string) (containerd.Image, error) {
+func (a *Agent) keptImage(ctx context.Context, b *blueprint, id string) (containerd.Image, error) {
 	imgID, ok := b.images[id]
 	if !ok {
 		return nil, nil
 	}
-	img, err := c.image(ctx, imgID)
+	img, err := a.image(ctx, imgID)
 	if errors.Is(err, agent.ErrImageNotFound) {
 		return nil, nil
 	}
@@ -68,8 +68,8 @@ func (c *Agent) keptImage(ctx context.Context, b *blueprint, id string) (contain
 }
 
 // Checks that img, the image of service id, has an entrypoint or a command.
-func (c *Agent) checkCommand(ctx context.Context, img containerd.Image, id string) error {
-	_, cfg, err := readImageConfig(ctx, c.conn.ContentStore(), img.Target())
+func (a *Agent) checkCommand(ctx context.Context, img containerd.Image, id string) error {
+	_, cfg, err := readImageConfig(ctx, a.conn.ContentStore(), img.Target())
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func (c *Agent) checkCommand(ctx context.Context, img containerd.Image, id strin
 // only if the registry issued it. An archive whose digest is not the digest
 // of the reference is refused with an error wrapping [agent.ErrInvalidDigest].
 // Returns the imported image, named by the digest of its manifest.
-func (c *Agent) pullImage(ctx context.Context, ref *reference.Reference, token pullToken) (containerd.Image, error) {
+func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token pullToken) (containerd.Image, error) {
 	var client *registry.Client
 	if !ref.IsLocal() {
 		var err error
@@ -95,7 +95,7 @@ func (c *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 			return nil, crex.Wrap(ErrPull, err)
 		}
 	}
-	result, err := registry.Pull(ctx, client, c.cache, ref)
+	result, err := registry.Pull(ctx, client, a.cache, ref)
 	if errors.Is(err, cache.ErrInvalidArchive) {
 		return nil, crex.Wrap(agent.ErrInvalidDigest, err)
 	}
@@ -109,11 +109,11 @@ func (c *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 	if !pulled.Equal(ref.Digest()) {
 		return nil, crex.Newf(agent.ErrInvalidDigest, "archive of %q has digest %q where %q is expected", ref, pulled, ref.Digest())
 	}
-	img, err := c.importImageFile(ctx, filepath.Join(result.Extracted, manifest.ImageFile))
+	img, err := a.importImageFile(ctx, filepath.Join(result.Extracted, manifest.ImageFile))
 	if err != nil {
 		return nil, err
 	}
-	if err := c.cache.DeleteArchive(result.Digest); err != nil {
+	if err := a.cache.DeleteArchive(result.Digest); err != nil {
 		logFailure("cannot remove a package archive from the cache", "cruxd removes the archive with its package when it trims the cache.", err, "digest", result.Digest)
 	}
 	return img, nil
@@ -121,11 +121,11 @@ func (c *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 
 // Imports the OCI image archive at path into the namespace of ctx and returns
 // its first image, named by the digest of its manifest.
-func (c *Agent) importImageFile(ctx context.Context, path string) (containerd.Image, error) {
+func (a *Agent) importImageFile(ctx context.Context, path string) (containerd.Image, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, crex.Wrap(ErrImport, err)
 	}
 	defer f.Close()
-	return c.importArchive(ctx, f)
+	return a.importArchive(ctx, f)
 }

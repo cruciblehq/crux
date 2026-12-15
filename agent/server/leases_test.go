@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 func TestCreateLease(t *testing.T) {
@@ -13,7 +13,7 @@ func TestCreateLease(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusCreated)
 	}
-	if loc := w.Header().Get(httpx.HeaderLocation); loc != agent.LeasePath("l1") {
+	if loc := w.Header().Get(xhttp.HeaderLocation); loc != agent.LeasePath("l1") {
 		t.Errorf("Location = %q, want %q", loc, agent.LeasePath("l1"))
 	}
 	var l agent.Lease

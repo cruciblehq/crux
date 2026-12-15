@@ -11,7 +11,7 @@ import (
 )
 
 func writingHandler(level slog.Leveler) Handler {
-	return NewHandler(level).SetFormatter(NewJSONFormatter())
+	return NewHandler(level).SetFormatter(&JSONFormatter{})
 }
 
 func TestNewHandler(t *testing.T) {
@@ -21,7 +21,7 @@ func TestNewHandler(t *testing.T) {
 		t.Fatal("NewHandler() returned nil")
 	}
 
-	h.SetFormatter(NewJSONFormatter())
+	h.SetFormatter(&JSONFormatter{})
 	if !h.Enabled(context.Background(), slog.LevelInfo) || h.Enabled(context.Background(), slog.LevelDebug) {
 		t.Error("NewHandler(nil) level is not info")
 	}
@@ -71,7 +71,7 @@ func TestHandler_SetStream(t *testing.T) {
 
 func TestHandler_SetFormatter(t *testing.T) {
 	h := NewHandler(nil)
-	formatter := NewPrettyFormatter(false)
+	formatter := &PrettyFormatter{}
 
 	result := h.SetFormatter(formatter)
 
@@ -127,7 +127,7 @@ func TestHandler_FlushDropsBufferedBelowLevel(t *testing.T) {
 
 	level.Set(slog.LevelInfo)
 	var buf bytes.Buffer
-	h.SetStream(&buf).SetFormatter(NewPrettyFormatter(false))
+	h.SetStream(&buf).SetFormatter(&PrettyFormatter{})
 	if _, err := h.Flush(); err != nil {
 		t.Fatalf("Flush() = %v, want nil", err)
 	}
@@ -144,7 +144,7 @@ func TestHandler_FlushKeepsBufferedDebug(t *testing.T) {
 
 	level.Set(slog.LevelDebug)
 	var buf bytes.Buffer
-	h.SetStream(&buf).SetFormatter(NewPrettyFormatter(false))
+	h.SetStream(&buf).SetFormatter(&PrettyFormatter{})
 	if _, err := h.Flush(); err != nil {
 		t.Fatalf("Flush() = %v, want nil", err)
 	}
@@ -158,7 +158,7 @@ func TestHandler_Handle(t *testing.T) {
 	var buf bytes.Buffer
 	h := NewHandler(nil).
 		SetStream(&buf).
-		SetFormatter(NewPrettyFormatter(false))
+		SetFormatter(&PrettyFormatter{})
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "test message", 0)
 	err := h.Handle(context.Background(), record)
@@ -191,7 +191,7 @@ func TestHandler_HandleBuffering(t *testing.T) {
 		t.Error("Handle() wrote to buffer before formatter was set")
 	}
 
-	h.SetFormatter(NewPrettyFormatter(false))
+	h.SetFormatter(&PrettyFormatter{})
 	flushed, err := h.Flush()
 	if err != nil {
 		t.Fatalf("Flush() error = %v", err)
@@ -223,7 +223,7 @@ func TestHandler_FlushMultiple(t *testing.T) {
 		}
 	}
 
-	h.SetFormatter(NewPrettyFormatter(false))
+	h.SetFormatter(&PrettyFormatter{})
 	flushed, err := h.Flush()
 	if err != nil {
 		t.Fatalf("Flush() error = %v", err)
@@ -244,7 +244,7 @@ func TestHandler_FlushEmpty(t *testing.T) {
 	var buf bytes.Buffer
 	h := NewHandler(nil).
 		SetStream(&buf).
-		SetFormatter(NewPrettyFormatter(false))
+		SetFormatter(&PrettyFormatter{})
 
 	flushed, err := h.Flush()
 	if err != nil {
@@ -286,8 +286,7 @@ func TestHandler_FlushNoFormatter(t *testing.T) {
 
 func TestHandler_WithAttrs(t *testing.T) {
 	var buf bytes.Buffer
-	formatter := NewPrettyFormatter(false)
-	formatter.Verbose = true
+	formatter := &PrettyFormatter{Verbose: true}
 
 	h := NewHandler(nil).
 		SetStream(&buf).
@@ -317,8 +316,7 @@ func TestHandler_WithAttrs(t *testing.T) {
 
 func TestHandler_WithGroup(t *testing.T) {
 	var buf bytes.Buffer
-	formatter := NewPrettyFormatter(false)
-	formatter.Verbose = true
+	formatter := &PrettyFormatter{Verbose: true}
 
 	h := NewHandler(nil).
 		SetStream(&buf).
@@ -355,8 +353,7 @@ func TestHandler_WithGroup_Empty(t *testing.T) {
 
 func TestHandler_WithGroup_Nested(t *testing.T) {
 	var buf bytes.Buffer
-	formatter := NewPrettyFormatter(false)
-	formatter.Verbose = true
+	formatter := &PrettyFormatter{Verbose: true}
 
 	h := NewHandler(nil).
 		SetStream(&buf).
@@ -383,7 +380,7 @@ func TestHandler_ConcurrentHandle(t *testing.T) {
 	var buf bytes.Buffer
 	h := NewHandler(nil).
 		SetStream(&buf).
-		SetFormatter(NewPrettyFormatter(false))
+		SetFormatter(&PrettyFormatter{})
 
 	var wg sync.WaitGroup
 	for i := 0; i < 10; i++ {
@@ -415,7 +412,7 @@ func TestHandler_ConcurrentFlush(t *testing.T) {
 		t.Fatalf("Handle() error = %v", err)
 	}
 
-	h.SetFormatter(NewPrettyFormatter(false))
+	h.SetFormatter(&PrettyFormatter{})
 
 	// Multiple concurrent flushes should be safe
 	var wg sync.WaitGroup
@@ -437,7 +434,7 @@ func TestHandler_LevelFiltering(t *testing.T) {
 	var buf bytes.Buffer
 	h := NewHandler(slog.LevelWarn).
 		SetStream(&buf).
-		SetFormatter(NewPrettyFormatter(false))
+		SetFormatter(&PrettyFormatter{})
 
 	record1 := slog.NewRecord(time.Now(), slog.LevelDebug, "debug", 0)
 	if h.Enabled(context.Background(), record1.Level) {

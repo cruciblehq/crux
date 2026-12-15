@@ -10,8 +10,8 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/file"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Storage of blueprint records.
@@ -37,7 +37,7 @@ func writeBlueprintRecord(dir string, rec blueprintRecord) error {
 	if err != nil {
 		return crex.Wrap(ErrBlueprint, err)
 	}
-	if err := file.WriteFile(blueprintRecordPath(dir, rec.ID), data, file.OwnerFileMode); err != nil {
+	if err := xos.WriteFile(blueprintRecordPath(dir, rec.ID), data, xos.OwnerFileMode); err != nil {
 		return crex.Wrap(ErrBlueprint, err)
 	}
 	return nil

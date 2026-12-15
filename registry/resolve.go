@@ -5,8 +5,8 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
 )
 
 // Resolves a reference to a specific release with full metadata.

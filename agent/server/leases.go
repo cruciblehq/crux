@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Creates a lease.
@@ -16,8 +16,8 @@ func (s *Server) createLease(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	w.Header().Set(httpx.HeaderLocation, agent.LeasePath(id))
-	_ = httpx.Write(w, agent.MediaTypeLease, agent.BodyFormat, http.StatusCreated, agent.Lease{ID: id})
+	w.Header().Set(xhttp.HeaderLocation, agent.LeasePath(id))
+	_ = xhttp.Write(w, agent.MediaTypeLease, agent.BodyFormat, http.StatusCreated, agent.Lease{ID: id})
 }
 
 // Removes the lease with its containers and images.

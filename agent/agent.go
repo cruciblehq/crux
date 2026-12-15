@@ -9,14 +9,12 @@ import (
 
 // The interface for an agent on one instance.
 //
-// Methods of this interface take the identity of what they act on. The names
-// for leases, images, and containers are assigned by the agent; the names for
-// blueprints are assigned by the client. A method that acts on a lease, image,
-// container, or blueprint that the instance doesn't know fails with an error.
-// Requests are not idempotent: creating something that already exists fails,
-// starting something that is already running fails, and stopping something
-// that is not running fails. After [Agent.Close], all calls fail with an error.
-// Every image and container a client makes belongs to a lease.
+// Methods of this interface take the identity of what they act uppon. IDs for
+// leases, images, and containers are assigned by the agent; IDs for blueprints
+// are assigned by the client. A method that acts on an entity that the instance
+// doesn't know fails with an error. Requests are not idempotent. After calling
+// [Agent.Close], all calls fail with an error. Every image and container a
+// client makes belongs to a lease.
 type Agent interface {
 
 	// Creates a lease.
@@ -70,8 +68,8 @@ type Agent interface {
 	// Starts the main process of the container.
 	//
 	// The command comes from the Entrypoint and Cmd of the image the container
-	// was created from. Fails with an error tagged [ErrContainerStarted] when
-	// the container is started.
+	// was created from. Fails with [ErrContainerStarted] when the container is
+	// already running.
 	StartContainer(ctx context.Context, id ContainerID) error
 
 	// Stops the main process of the container.
@@ -119,8 +117,7 @@ type Agent interface {
 
 	// Removes the container and its writable snapshot.
 	//
-	// Fails with an error tagged [ErrContainerStarted] when the container is
-	// started.
+	// Fails with [ErrContainerStarted] when the container is started.
 	RemoveContainer(ctx context.Context, id ContainerID) error
 
 	// Creates the blueprint id on the instance from info, without starting it.
@@ -128,10 +125,9 @@ type Agent interface {
 	// The agent gets the image of every service: it pulls a service in a
 	// registry, and finds a local resource among the archives imported with
 	// [Agent.ImportPackage]. It keeps the blueprint, without its token, across
-	// restarts of the agent and the instance. Fails with an error tagged
-	// [ErrBlueprintExists] when the instance has the blueprint, since a
-	// blueprint never changes, and [ErrInvalidDigest] when an archive does
-	// not have the digest its reference names.
+	// restarts of the agent and the instance. Fails with [ErrBlueprintExists]
+	// when the instance has the blueprint, since a blueprint never changes, and
+	// [ErrInvalidDigest] when an archive does not have the digest its reference names.
 	CreateBlueprint(ctx context.Context, id manifest.BlueprintID, info BlueprintInfo) error
 
 	// Starts the blueprint.
@@ -139,14 +135,13 @@ type Agent interface {
 	// Sets up its slices and starts the workers of every replica, each from
 	// its image with a fresh writable layer. A worker that exits is started
 	// again. The blueprint stays started across restarts of the agent and the
-	// instance. Fails with an error tagged [ErrBlueprintStarted] when the
-	// blueprint is started.
+	// instance. Fails with [ErrBlueprintStarted] when the blueprint is started.
 	StartBlueprint(ctx context.Context, id manifest.BlueprintID) error
 
 	// Stops the workers of the blueprint.
 	//
-	// Keeps its images and its record. Fails with an error tagged
-	// [ErrBlueprintNotStarted] when the blueprint is not started.
+	// Keeps its images and its record. Fails with [ErrBlueprintNotStarted]
+	// when the blueprint is not started.
 	StopBlueprint(ctx context.Context, id manifest.BlueprintID) error
 
 	// Returns the state of the blueprint.
@@ -157,18 +152,16 @@ type Agent interface {
 
 	// Removes the slices, images, and record of the blueprint.
 	//
-	// Fails with an error tagged [ErrBlueprintStarted] when the blueprint is
-	// started.
+	// Fails with [ErrBlueprintStarted] when the blueprint is started.
 	RemoveBlueprint(ctx context.Context, id manifest.BlueprintID) error
 
 	// Imports a package archive.
 	//
-	// r is the package archive of a local resource, as a registry would serve
-	// it. The agent keeps it and finds it by its digest when a blueprint names
-	// that local resource and digest, without reading the local file itself.
-	// Returns the digest the agent keeps the archive under, such as "sha256:...".
-	// An agent that does not accept local resources refuses it with an error
-	// tagged [ErrUnsupportedLocalResource].
+	// r is the package archive of a local resource. The agent keeps it and
+	// finds it by its digest when a blueprint names that local resource and
+	// digest, without reading the local file itself. Returns the digest the
+	// agent keeps the archive under. An agent that does not accept local
+	// resources refuses it with [ErrUnsupportedLocalResource].
 	ImportPackage(ctx context.Context, r io.Reader) (string, error)
 
 	// Checks that the agent can serve requests.

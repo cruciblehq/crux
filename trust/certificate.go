@@ -8,7 +8,7 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Allowance for clocks that run behind the issuer's.

@@ -10,8 +10,7 @@ import (
 
 	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/dirs"
-	"github.com/cruciblehq/crux/file"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Saves a report of err.
@@ -34,7 +33,7 @@ func keepReport(command string, err error) {
 	slog.Debug("report saved", "path", path)
 }
 
-// Writes r to a new file in [dirs.Reports] and returns its path.
+// Writes r to a new file in [reportsDir] and returns its path.
 //
 // The file is readable only by the user, like everything crux keeps about
 // them.
@@ -47,13 +46,13 @@ func saveReport(r crex.Report) (string, error) {
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
-	if err := os.MkdirAll(dirs.Reports(), file.OwnerDirMode); err != nil {
+	if err := os.MkdirAll(reportsDir(), xos.OwnerDirMode); err != nil {
 		return "", crex.From(crex.Explain(err)).
 			Description(description).
 			Err()
 	}
-	path := filepath.Join(dirs.Reports(), fmt.Sprintf("%s-%d.json", r.Fingerprint, time.Now().Unix()))
-	if err := file.WriteFile(path, data, file.OwnerFileMode); err != nil {
+	path := filepath.Join(reportsDir(), fmt.Sprintf("%s-%d.json", r.Fingerprint, time.Now().Unix()))
+	if err := xos.WriteFile(path, data, xos.OwnerFileMode); err != nil {
 		return "", crex.From(crex.Explain(err)).
 			Description(description).
 			Err()

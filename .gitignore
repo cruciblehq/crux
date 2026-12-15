@@ -20,8 +20,9 @@ go.work
 go.work.sum
 
 # Build outputs
-/crux/crux
-/cruxd/cruxd
+/cmd/crux/crux
+/cmd/cruxd/cruxd
+/cmd/cruxw/cruxw
 dist/
 
 # TLS material (certificates and keys for mTLS)

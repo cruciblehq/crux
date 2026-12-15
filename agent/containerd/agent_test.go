@@ -3,6 +3,7 @@ package containerd
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -17,9 +18,11 @@ func testAgent(t *testing.T) *Agent {
 	if err != nil {
 		t.Fatal(err)
 	}
+	stateDir := t.TempDir()
 	return &Agent{
 		namespace:    DefaultNamespace,
-		blueprintDir: t.TempDir(),
+		stateDir:     stateDir,
+		blueprintDir: filepath.Join(stateDir, blueprintDirName),
 		restarts:     restarts,
 		leases:       make(map[agent.LeaseID]*lease),
 		containers:   make(map[agent.ContainerID]*container),

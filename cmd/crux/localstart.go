@@ -20,7 +20,7 @@ type LocalStartCmd struct{}
 func (c *LocalStartCmd) Run(ctx context.Context) error {
 	slog.Info("starting local instance...")
 
-	p, err := compute.ProviderFor(compute.Local)
+	p, err := providerFor(compute.Local)
 	if err != nil {
 		return localStartError(err)
 	}
@@ -37,7 +37,7 @@ func (c *LocalStartCmd) Run(ctx context.Context) error {
 			return err
 		}
 	case compute.StateStopped:
-		if err := p.StartInstance(ctx, name); err != nil {
+		if err := startInstance(ctx, p, name, name); err != nil {
 			return localStartError(err)
 		}
 	case compute.StateStarted:

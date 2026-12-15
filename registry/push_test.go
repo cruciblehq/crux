@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 func createReleaseErrorServer(t *testing.T, code ErrorCode) *Client {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc(fmt.Sprintf("PUT %s", PatternRelease), func(w http.ResponseWriter, _ *http.Request) {
-		_ = httpx.Write(w, MediaTypeError, BodyFormat, http.StatusConflict, Error{
+		_ = xhttp.Write(w, MediaTypeError, BodyFormat, http.StatusConflict, Error{
 			Code:    code,
 			Message: "release refused",
 		})

@@ -5,7 +5,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Resource identifier.
@@ -55,15 +55,6 @@ func ParseIdentifier(s, contextType string) (*Identifier, error) {
 		tokens: strings.Fields(s),
 	}
 	return p.parse(contextType)
-}
-
-// Like [ParseIdentifier], but panics on error.
-func MustParseIdentifier(s, contextType string) *Identifier {
-	id, err := ParseIdentifier(s, contextType)
-	if err != nil {
-		panic(err)
-	}
-	return id
 }
 
 // Creates an identifier from its fields.

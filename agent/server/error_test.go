@@ -9,9 +9,9 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/httpx"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/trust"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 func TestWriteError(t *testing.T) {
@@ -77,7 +77,7 @@ func TestClassifyInvalidBlueprintID(t *testing.T) {
 }
 
 func TestClassifyInvalidBody(t *testing.T) {
-	if got := classify(httpx.ErrInvalidBody); got != agent.ErrorCodeBadRequest {
+	if got := classify(xhttp.ErrInvalidBody); got != agent.ErrorCodeBadRequest {
 		t.Errorf("classify = %q, want %q", got, agent.ErrorCodeBadRequest)
 	}
 }
@@ -142,7 +142,7 @@ func TestFailLogsInternalFailure(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 
 	w := httptest.NewRecorder()
-	w.Header().Set(httpx.HeaderRequestID, "r1")
+	w.Header().Set(xhttp.HeaderRequestID, "r1")
 	fail(w, crex.Newf(crex.New("containerd failed"), "dial /run/containerd/containerd.sock"))
 
 	out := logs.String()

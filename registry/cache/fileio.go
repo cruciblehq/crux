@@ -7,9 +7,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/file"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Opens a file, returning [ErrEntryNotFound] if it doesn't exist.
@@ -63,7 +63,7 @@ func writeMeta(metaPath string, entry *Entry) error {
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
-	if err := file.WriteFile(metaPath, data, file.DefaultFileMode); err != nil {
+	if err := xos.WriteFile(metaPath, data, xos.DefaultFileMode); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descWriteEntry).
 			Err()
@@ -76,8 +76,8 @@ func writeMeta(metaPath string, entry *Entry) error {
 //
 // The digest is "sha256:" followed by the hex hash. The caller commits or
 // aborts the file. Nothing is left behind on error.
-func stageArchive(r io.Reader, dir string) (*file.AtomicFile, string, int64, error) {
-	a, err := file.CreateAtomic(dir, file.DefaultFileMode)
+func stageArchive(r io.Reader, dir string) (*xos.AtomicFile, string, int64, error) {
+	a, err := xos.CreateAtomic(dir, xos.DefaultFileMode)
 	if err != nil {
 		return nil, "", 0, crex.From(crex.Explain(err)).
 			Description(descWriteEntry).

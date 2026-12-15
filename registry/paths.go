@@ -1,6 +1,6 @@
 package registry
 
-import "github.com/cruciblehq/crux/utils/httpx"
+import "github.com/cruciblehq/crux/xhttp"
 
 // URL path patterns of the registry API.
 //
@@ -38,35 +38,35 @@ func NamespaceListPath() string {
 
 // Returns the path of namespace ns.
 func NamespacePath(ns string) string {
-	return httpx.ExpandPath(PatternNamespace, ns)
+	return xhttp.ExpandPath(PatternNamespace, ns)
 }
 
 // Returns the path of the resources in namespace ns.
 func ResourceListPath(ns string) string {
-	return httpx.ExpandPath(PatternResourceList, ns)
+	return xhttp.ExpandPath(PatternResourceList, ns)
 }
 
 // Returns the path of resource res in namespace ns.
 func ResourcePath(ns, res string) string {
-	return httpx.ExpandPath(PatternResource, ns, res)
+	return xhttp.ExpandPath(PatternResource, ns, res)
 }
 
 // Returns the path of the releases of resource res.
 func ReleaseListPath(ns, res string) string {
-	return httpx.ExpandPath(PatternReleaseList, ns, res)
+	return xhttp.ExpandPath(PatternReleaseList, ns, res)
 }
 
 // Returns the path of the release of resource res at version ver.
 func ReleasePath(ns, res, ver string) string {
-	return httpx.ExpandPath(PatternRelease, ns, res, ver)
+	return xhttp.ExpandPath(PatternRelease, ns, res, ver)
 }
 
 // Returns the path of the public state of the release at version ver.
 func ReleasePublicPath(ns, res, ver string) string {
-	return httpx.ExpandPath(PatternReleasePublic, ns, res, ver)
+	return xhttp.ExpandPath(PatternReleasePublic, ns, res, ver)
 }
 
 // Returns the path to download the archive of the release at version ver from.
 func ArchivePath(ns, res, ver string) string {
-	return httpx.ExpandPath(PatternArchive, ns, res, ver)
+	return xhttp.ExpandPath(PatternArchive, ns, res, ver)
 }

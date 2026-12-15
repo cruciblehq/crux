@@ -10,15 +10,8 @@ import (
 	"time"
 )
 
-func TestNewJSONFormatter(t *testing.T) {
-	f := NewJSONFormatter()
-	if f == nil {
-		t.Fatal("NewJSONFormatter() returned nil")
-	}
-}
-
 func TestJSONFormatter_Write_Simple(t *testing.T) {
-	f := NewJSONFormatter()
+	f := &JSONFormatter{}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "test message", 0)
@@ -43,7 +36,7 @@ func TestJSONFormatter_Write_Simple(t *testing.T) {
 }
 
 func TestJSONFormatter_Write_Time(t *testing.T) {
-	f := NewJSONFormatter()
+	f := &JSONFormatter{}
 	var buf bytes.Buffer
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
@@ -72,7 +65,7 @@ func TestJSONFormatter_Write_Time(t *testing.T) {
 }
 
 func TestJSONFormatter_Write_NonVerbose(t *testing.T) {
-	f := NewJSONFormatter()
+	f := &JSONFormatter{}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -109,7 +102,7 @@ func TestJSONFormatter_Write_AllLevels(t *testing.T) {
 		{slog.LevelError, "error"},
 	}
 
-	f := NewJSONFormatter()
+	f := &JSONFormatter{}
 
 	for _, tt := range levels {
 		t.Run(tt.level.String(), func(t *testing.T) {
@@ -135,7 +128,7 @@ func TestJSONFormatter_Write_AllLevels(t *testing.T) {
 }
 
 func TestJSONFormatter_Write_NewlineTerminated(t *testing.T) {
-	f := NewJSONFormatter()
+	f := &JSONFormatter{}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "test", 0)
@@ -218,7 +211,7 @@ func TestResolveValue(t *testing.T) {
 }
 
 func TestJSONFormatter_SetVerbose(t *testing.T) {
-	f := NewJSONFormatter()
+	f := &JSONFormatter{}
 
 	if f.Verbose {
 		t.Error("default Verbose = true, want false")
@@ -236,8 +229,7 @@ func TestJSONFormatter_SetVerbose(t *testing.T) {
 }
 
 func TestJSONFormatter_Write_Verbose(t *testing.T) {
-	f := NewJSONFormatter()
-	f.Verbose = true
+	f := &JSONFormatter{Verbose: true}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -270,8 +262,7 @@ func TestJSONFormatter_Write_Verbose(t *testing.T) {
 }
 
 func TestJSONFormatter_Write_VerboseWithGroups(t *testing.T) {
-	f := NewJSONFormatter()
-	f.Verbose = true
+	f := &JSONFormatter{Verbose: true}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -303,8 +294,7 @@ func TestJSONFormatter_Write_VerboseWithGroups(t *testing.T) {
 }
 
 func TestJSONFormatter_Write_VerboseWithNestedGroups(t *testing.T) {
-	f := NewJSONFormatter()
-	f.Verbose = true
+	f := &JSONFormatter{Verbose: true}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -347,7 +337,7 @@ func TestJSONFormatter_Write_VerboseWithNestedGroups(t *testing.T) {
 }
 
 func TestJSONFormatter_Write_InvalidJSON(t *testing.T) {
-	f := NewJSONFormatter()
+	f := &JSONFormatter{}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "test", 0)

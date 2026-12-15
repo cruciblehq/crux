@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 var shop = manifest.BlueprintID{
@@ -39,7 +39,7 @@ func TestCreateBlueprint(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusCreated)
 	}
-	if loc := w.Header().Get(httpx.HeaderLocation); loc != agent.BlueprintPath(shop) {
+	if loc := w.Header().Get(xhttp.HeaderLocation); loc != agent.BlueprintPath(shop) {
 		t.Errorf("Location = %q, want %q", loc, agent.BlueprintPath(shop))
 	}
 	if a.blueprint != shop {

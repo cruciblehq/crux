@@ -3,7 +3,7 @@ package retry
 import (
 	"time"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Strategy that waits the same time before every attempt.

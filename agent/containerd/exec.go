@@ -23,12 +23,12 @@ const execIDSuffix = "exec"
 //
 // Fails with an error wrapping [agent.ErrContainerNotStarted] when the
 // container is not started.
-func (c *Agent) ExecContainer(ctx context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (_ int, err error) {
+func (a *Agent) ExecContainer(ctx context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (_ int, err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return 0, err
 	}
-	ctr, release, err := c.container(id)
+	ctr, release, err := a.container(id)
 	if err != nil {
 		return 0, err
 	}

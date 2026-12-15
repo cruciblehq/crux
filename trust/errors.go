@@ -1,6 +1,6 @@
 package trust
 
-import "github.com/cruciblehq/crux/utils/crex"
+import "github.com/cruciblehq/crux/crex"
 
 var (
 	ErrInvalidInstanceID  = crex.New("invalid instance id")

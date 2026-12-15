@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/spec/registry/cache"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry/cache"
 )
 
 func cachedTestCache(t *testing.T, refs ...string) *cache.Cache {

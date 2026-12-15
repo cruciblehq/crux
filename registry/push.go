@@ -6,9 +6,9 @@ import (
 	"io"
 	"log/slog"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/spec/registry/cache"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry/cache"
 )
 
 // Pushes a resource package to the source's registry.

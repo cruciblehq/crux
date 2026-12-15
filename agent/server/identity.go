@@ -15,8 +15,8 @@ import (
 
 	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/file"
 	"github.com/cruciblehq/crux/trust"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Name of the agent key file in the state directory.
@@ -379,7 +379,7 @@ func (i *Identity) updateRevocations(der []byte) error {
 		return nil
 	}
 	if i.token == nil {
-		if err := file.WriteFile(filepath.Join(i.dir, revocationsFile), crl.Raw, file.OwnerFileMode); err != nil {
+		if err := xos.WriteFile(filepath.Join(i.dir, revocationsFile), crl.Raw, xos.OwnerFileMode); err != nil {
 			return err
 		}
 	}
@@ -392,7 +392,7 @@ func (i *Identity) updateRevocations(der []byte) error {
 // The certificate is written last, because its presence marks the agent as
 // enrolled.
 func (i *Identity) save(cert *x509.Certificate) error {
-	if err := os.MkdirAll(i.dir, file.OwnerDirMode); err != nil {
+	if err := os.MkdirAll(i.dir, xos.OwnerDirMode); err != nil {
 		return err
 	}
 	key, err := trust.EncodeKey(i.key)
@@ -410,7 +410,7 @@ func (i *Identity) save(cert *x509.Certificate) error {
 		{certFile, cert.Raw},
 	}
 	for _, f := range files {
-		if err := file.WriteFile(filepath.Join(i.dir, f.name), f.data, file.OwnerFileMode); err != nil {
+		if err := xos.WriteFile(filepath.Join(i.dir, f.name), f.data, xos.OwnerFileMode); err != nil {
 			return err
 		}
 	}

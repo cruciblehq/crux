@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 func TestComputeDigest(t *testing.T) {

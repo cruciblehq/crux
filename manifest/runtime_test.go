@@ -4,15 +4,13 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/codec"
 )
 
 func TestRuntimeValidate(t *testing.T) {
 	rt := Runtime{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 	}
 	if err := rt.Validate(); err != nil {
@@ -22,10 +20,8 @@ func TestRuntimeValidate(t *testing.T) {
 
 func TestRuntimeValidate_ValidWithSchema(t *testing.T) {
 	rt := Runtime{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 		Schema: &Schema{
 			Params: []Param{
@@ -40,10 +36,8 @@ func TestRuntimeValidate_ValidWithSchema(t *testing.T) {
 
 func TestRuntimeValidate_InvalidSchema(t *testing.T) {
 	rt := Runtime{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 		Schema: &Schema{
 			Params: []Param{
@@ -65,10 +59,8 @@ func TestRuntimeValidate_EmptyRecipe(t *testing.T) {
 
 func TestRuntimeEncode(t *testing.T) {
 	rt := &Runtime{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 		Schema: &Schema{
 			Params: []Param{

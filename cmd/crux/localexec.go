@@ -16,7 +16,7 @@ type LocalExecCmd struct {
 //
 // The process exit code is propagated from the executed command.
 func (c *LocalExecCmd) Run(ctx context.Context) error {
-	p, err := compute.ProviderFor(compute.Local)
+	p, err := providerFor(compute.Local)
 	if err != nil {
 		return localExecError(err)
 	}

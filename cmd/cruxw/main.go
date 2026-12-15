@@ -10,7 +10,7 @@ import (
 
 	"github.com/alecthomas/kong"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/worker/assignment"
+	"github.com/cruciblehq/crux/worker/control"
 	"github.com/cruciblehq/crux/worker/server"
 )
 
@@ -22,13 +22,13 @@ const programName = "cruxw"
 
 // Exit codes of cruxw.
 const (
-	exitSuccess = 0 // cruxw stopped when the agent closed the channel.
+	exitSuccess = 0 // cruxw stopped when the agent closed the control connection or asked it to stop.
 	exitFailure = 1 // cruxw failed.
 	exitUsage   = 2 // The command line is wrong.
 )
 
 // Starts the log, reads the command line, and serves the socket of the worker
-// that the agent assigns, until the agent closes the channel to this process.
+// that the agent assigns, until the agent stops this process.
 func main() {
 	log := crex.NewLogger(programName, debugBuild, quietBuild)
 	slog.SetDefault(log.Logger)
@@ -56,11 +56,11 @@ func exitParse(code int) {
 	os.Exit(code)
 }
 
-// Takes up the socket and the channel the agent hands this process, and
-// serves the socket until the agent closes the channel or a termination
-// signal arrives. A second signal stops cruxw at once.
+// Takes up the socket and the control connection the agent hands this process,
+// and serves the socket until the agent closes the control connection or a
+// termination signal arrives. A second signal stops cruxw at once.
 func run(logger *slog.Logger) error {
-	ch, listener, err := assignment.Inherit()
+	ctl, listener, err := control.Inherit()
 	if err != nil {
 		return crex.From(err).
 			Description("cannot serve the socket of a worker").
@@ -71,5 +71,5 @@ func run(logger *slog.Logger) error {
 	defer stop()
 	context.AfterFunc(ctx, stop)
 
-	return server.Serve(ctx, listener, ch, logger, shutdownTimeout)
+	return server.Serve(ctx, listener, ctl, logger, shutdownTimeout)
 }

@@ -1,8 +1,8 @@
 package manifest
 
 import (
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Reusable base image built from a recipe.
@@ -13,7 +13,11 @@ import (
 // between runtimes and services is that runtimes do not have an entrypoint
 // since they are not expected to run as containers.
 type Runtime struct {
-	Recipe
+
+	// Build stages of the runtime's image.
+	//
+	// The last stage is the output stage, whose image services build on.
+	Stages Recipe `codec:"stages,omitempty"`
 
 	// Declared parameters for this runtime.
 	//
@@ -27,7 +31,7 @@ type Runtime struct {
 // The schema and recipe stages are encoded in the canonical serialized format.
 func (r *Runtime) Encode(c *codec.Codec) (any, error) {
 	m := make(map[string]any)
-	stages, err := r.Recipe.encodeStages(c)
+	stages, err := r.Stages.encode(c)
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidRuntime, err)
 	}
@@ -54,7 +58,7 @@ func (r *Runtime) Validate() error {
 		}
 	}
 
-	if err := r.Recipe.Validate(); err != nil {
+	if err := r.Stages.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidRuntime, err)
 	}
 	return nil

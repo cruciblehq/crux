@@ -3,7 +3,7 @@ package main
 import (
 	"strconv"
 
-	"github.com/cruciblehq/crux/buildinfo"
+	"github.com/cruciblehq/crux/cmd/buildinfo"
 )
 
 // Values set at link time with -ldflags "-X".

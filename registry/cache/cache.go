@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/utils/archive"
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/file"
-	"github.com/cruciblehq/crux/utils/iox"
+	"github.com/cruciblehq/crux/archive"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/xio"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Descriptions of failures of the cache.
@@ -56,21 +56,21 @@ type Cache struct {
 // cache at a time. Blocks until the lock is available. The caller must call
 // Close when done with the cache.
 func Open(root string) (*Cache, error) {
-	if err := os.MkdirAll(root, file.DefaultDirMode); err != nil {
+	if err := os.MkdirAll(root, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description(descOpenCache).
 			Err()
 	}
 
 	lockPath := filepath.Join(root, lockFilename)
-	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, file.DefaultFileMode)
+	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, xos.DefaultFileMode)
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description(descOpenCache).
 			Err()
 	}
 
-	if err := file.Lock(lf); err != nil {
+	if err := xos.Lock(lf); err != nil {
 		lf.Close()
 		return nil, crex.From(crex.Explain(err)).
 			Description(descOpenCache).
@@ -94,7 +94,7 @@ func (c *Cache) Close() error {
 
 	if c.lock != nil {
 		err := errors.Join(
-			file.Unlock(c.lock),
+			xos.Unlock(c.lock),
 			c.lock.Close(),
 		)
 		c.lock = nil
@@ -113,7 +113,7 @@ func (c *Cache) Has(digest string) (bool, error) {
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	exists, err := file.PathExists(filepath.Join(dir, metaFilename))
+	exists, err := xos.PathExists(filepath.Join(dir, metaFilename))
 	if err != nil {
 		return false, crex.From(crex.Explain(err)).
 			Description(descReadEntry).
@@ -153,7 +153,7 @@ func (c *Cache) OpenArchive(digest string) (io.ReadCloser, error) {
 		c.mu.RUnlock()
 		return nil, err
 	}
-	return iox.NewReadCloser(f, func() error {
+	return xio.NewReadCloser(f, func() error {
 		defer c.mu.RUnlock()
 		return f.Close()
 	}), nil
@@ -181,7 +181,7 @@ func (c *Cache) Extract(digest string) (string, error) {
 		return "", err
 	}
 
-	exists, err := file.PathExists(dest)
+	exists, err := xos.PathExists(dest)
 	if err != nil {
 		return "", crex.From(crex.Explain(err)).
 			Description(descReadEntry).
@@ -237,7 +237,7 @@ func (c *Cache) DeleteArchive(digest string) error {
 		}
 		return err
 	}
-	exists, err := file.PathExists(extracted)
+	exists, err := xos.PathExists(extracted)
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descDeleteEntry).
@@ -293,7 +293,7 @@ func (c *Cache) Delete(digest string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	exists, err := file.PathExists(filepath.Join(dir, metaFilename))
+	exists, err := xos.PathExists(filepath.Join(dir, metaFilename))
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descDeleteEntry).
@@ -323,7 +323,7 @@ func (c *Cache) removeEmptyParents(dir, extracted string) {
 		{filepath.Dir(dir), c.archivesRoot()},
 		{filepath.Dir(extracted), c.extractedRoot()},
 	} {
-		if err := file.RemoveEmptyParents(pair[0], pair[1]); err != nil {
+		if err := xos.RemoveEmptyParents(pair[0], pair[1]); err != nil {
 			slog.Debug("empty cache directory was not removed",
 				"dir", pair[0],
 				"error", err,
@@ -405,7 +405,7 @@ func (c *Cache) entryPaths(digest string) (string, string, error) {
 // nothing is kept. The caller holds the write lock.
 func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 	root := c.archivesRoot()
-	if err := os.MkdirAll(root, file.DefaultDirMode); err != nil {
+	if err := os.MkdirAll(root, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description(descWriteEntry).
 			Err()
@@ -450,8 +450,8 @@ func setReference(dir string, entry *Entry, ref string) error {
 
 // Moves staged, the archive with digest and size, into the entry directory
 // dir, and writes the metadata of the new entry, with ref as its reference.
-func addEntry(dir string, staged *file.AtomicFile, digest string, size int64, ref string) (*Entry, error) {
-	if err := os.MkdirAll(dir, file.DefaultDirMode); err != nil {
+func addEntry(dir string, staged *xos.AtomicFile, digest string, size int64, ref string) (*Entry, error) {
+	if err := os.MkdirAll(dir, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description(descWriteEntry).
 			Err()

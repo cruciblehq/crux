@@ -1,6 +1,6 @@
 package manifest
 
-import "github.com/cruciblehq/crux/utils/crex"
+import "github.com/cruciblehq/crux/crex"
 
 // Current state format version.
 const StateVersion = 0

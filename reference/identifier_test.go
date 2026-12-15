@@ -5,6 +5,15 @@ import (
 	"testing"
 )
 
+func mustParseIdentifier(t *testing.T, s, contextType string) *Identifier {
+	t.Helper()
+	id, err := ParseIdentifier(s, contextType)
+	if err != nil {
+		t.Fatalf("unexpected error parsing %q: %v", s, err)
+	}
+	return id
+}
+
 func TestParseIdentifier_LocalFile(t *testing.T) {
 	id, err := ParseIdentifier("file:dist/api.tar.zst", "service")
 	if err != nil {
@@ -79,24 +88,6 @@ func TestParseIdentifier_Error(t *testing.T) {
 	}
 }
 
-func TestMustParseIdentifier(t *testing.T) {
-	id := MustParseIdentifier("namespace/name", "template")
-
-	if id.Name() != "name" {
-		t.Errorf("expected name %q, got %q", "name", id.Name())
-	}
-}
-
-func TestMustParseIdentifier_Panic(t *testing.T) {
-	defer func() {
-		if recover() == nil {
-			t.Error("expected panic")
-		}
-	}()
-
-	MustParseIdentifier("", "template")
-}
-
 func TestIdentifier_WithDefaults(t *testing.T) {
 	id, err := ParseIdentifier("widget", "template")
 	if err != nil {
@@ -144,7 +135,7 @@ func TestIdentifier_WithDefaults_NoOverwrite(t *testing.T) {
 }
 
 func TestIdentifier_Path_NamespaceAndName(t *testing.T) {
-	id := MustParseIdentifier("namespace/name", "template")
+	id := mustParseIdentifier(t, "namespace/name", "template")
 
 	if id.Path() != "namespace/name" {
 		t.Errorf("expected path %q, got %q", "namespace/name", id.Path())
@@ -152,7 +143,7 @@ func TestIdentifier_Path_NamespaceAndName(t *testing.T) {
 }
 
 func TestIdentifier_Path_NameOnly(t *testing.T) {
-	id := MustParseIdentifier("widget", "template")
+	id := mustParseIdentifier(t, "widget", "template")
 
 	if id.Path() != "widget" {
 		t.Errorf("expected path %q, got %q", "widget", id.Path())
@@ -172,7 +163,7 @@ func TestIdentifier_String_WithRegistry(t *testing.T) {
 }
 
 func TestIdentifier_String_WithoutRegistry(t *testing.T) {
-	id := MustParseIdentifier("namespace/name", "template")
+	id := mustParseIdentifier(t, "namespace/name", "template")
 
 	expected := "namespace/name"
 	if id.String() != expected {

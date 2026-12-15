@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 func TestResolveRelease_ReadsEveryPage(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternResource), func(w http.ResponseWriter, _ *http.Request) {
-		_ = httpx.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, Resource{
+		_ = xhttp.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, Resource{
 			Namespace: "acme",
 			Name:      "api",
 			Type:      "service",
@@ -24,7 +24,7 @@ func TestResolveRelease_ReadsEveryPage(t *testing.T) {
 	})
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternReleaseList), func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get(ParamCursor) == "" {
-			_ = httpx.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
+			_ = xhttp.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
 				Releases: []Release{
 					{Version: "1.0.0"},
 				},
@@ -32,14 +32,14 @@ func TestResolveRelease_ReadsEveryPage(t *testing.T) {
 			})
 			return
 		}
-		_ = httpx.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
+		_ = xhttp.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
 			Releases: []Release{
 				{Version: "1.2.0"},
 			},
 		})
 	})
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternRelease), func(w http.ResponseWriter, r *http.Request) {
-		_ = httpx.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, Release{
+		_ = xhttp.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, Release{
 			Namespace: "acme",
 			Resource:  "api",
 			Version:   r.PathValue(ParamVersion),

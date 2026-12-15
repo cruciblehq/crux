@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Separates a URL's scheme from the rest.
@@ -16,8 +16,8 @@ const schemeSeparator = "://"
 
 // Port each registry scheme uses when the URL names none.
 var defaultPorts = map[string]string{
-	httpx.SchemeHTTPS: "443",
-	httpx.SchemeHTTP:  "80",
+	xhttp.SchemeHTTPS: "443",
+	xhttp.SchemeHTTP:  "80",
 }
 
 // Registry URL in its canonical form.
@@ -42,8 +42,8 @@ func ParseRegistry(s string) (Registry, error) {
 	switch {
 	case err != nil || strings.ContainsFunc(s, unicode.IsSpace):
 		return Registry{}, crex.Newf(ErrInvalidRegistry, "registry %q is not a URL", s)
-	case u.Scheme != httpx.SchemeHTTPS && u.Scheme != httpx.SchemeHTTP:
-		return Registry{}, crex.Newf(ErrInvalidRegistry, "registry %q must start with %s%s or %s%s", s, httpx.SchemeHTTPS, schemeSeparator, httpx.SchemeHTTP, schemeSeparator)
+	case u.Scheme != xhttp.SchemeHTTPS && u.Scheme != xhttp.SchemeHTTP:
+		return Registry{}, crex.Newf(ErrInvalidRegistry, "registry %q must start with %s%s or %s%s", s, xhttp.SchemeHTTPS, schemeSeparator, xhttp.SchemeHTTP, schemeSeparator)
 	case u.Hostname() == "":
 		return Registry{}, crex.Newf(ErrInvalidRegistry, "registry %q has no host", s)
 	case u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "":

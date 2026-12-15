@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/codec"
 )
 
 func TestStageValidate(t *testing.T) {

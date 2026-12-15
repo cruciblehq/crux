@@ -3,7 +3,7 @@ package retry
 import (
 	"time"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Spaces out attempts at an operation that keeps failing, such as a process

@@ -14,7 +14,7 @@ type LocalRemoveCmd struct{}
 func (c *LocalRemoveCmd) Run(ctx context.Context) error {
 	slog.Info("removing local instance...")
 
-	p, err := compute.ProviderFor(compute.Local)
+	p, err := providerFor(compute.Local)
 	if err != nil {
 		return localRemoveError(err)
 	}
@@ -29,6 +29,13 @@ func (c *LocalRemoveCmd) Run(ctx context.Context) error {
 	}
 
 	if err := p.RemoveInstance(ctx, name); err != nil {
+		return localRemoveError(err)
+	}
+	auth, err := openAuthority()
+	if err != nil {
+		return localRemoveError(err)
+	}
+	if err := removeInstanceRecord(auth, name); err != nil {
 		return localRemoveError(err)
 	}
 

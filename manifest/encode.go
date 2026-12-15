@@ -3,8 +3,8 @@ package manifest
 import (
 	"maps"
 
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Converts v to a map[string]any.

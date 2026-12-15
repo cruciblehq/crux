@@ -7,9 +7,9 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/httpx"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/trust"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 const (
@@ -19,12 +19,12 @@ const (
 // Writes an [agent.Error] with code and message as the response.
 //
 // The status follows the code (see [agent.ErrorCode.HTTPStatus]). The error
-// carries the identifier [httpx.WithRequestID] gave the request.
+// carries the identifier [xhttp.WithRequestID] gave the request.
 func writeError(w http.ResponseWriter, code agent.ErrorCode, message string) {
-	_ = httpx.Write(w, agent.MediaTypeError, agent.BodyFormat, code.HTTPStatus(), agent.Error{
+	_ = xhttp.Write(w, agent.MediaTypeError, agent.BodyFormat, code.HTTPStatus(), agent.Error{
 		Code:      code,
 		Message:   message,
-		RequestID: w.Header().Get(httpx.HeaderRequestID),
+		RequestID: w.Header().Get(xhttp.HeaderRequestID),
 	})
 }
 
@@ -36,17 +36,17 @@ func writeError(w http.ResponseWriter, code agent.ErrorCode, message string) {
 // runs it. Both records carry the identifier of the request.
 func fail(w http.ResponseWriter, err error) {
 	e := answer(err)
-	id := w.Header().Get(httpx.HeaderRequestID)
+	id := w.Header().Get(xhttp.HeaderRequestID)
 	if e.Code.Refusal() {
 		slog.Info("request refused",
 			"error", err,
-			httpx.RequestIDKey, id,
+			xhttp.RequestIDKey, id,
 		)
 	} else {
 		failure := crex.From(err).
 			Description("cannot handle the request").
 			Err()
-		crex.LogError(slog.Default(), failure, httpx.RequestIDKey, id)
+		crex.LogError(slog.Default(), failure, xhttp.RequestIDKey, id)
 	}
 	writeError(w, e.Code, e.Message)
 }
@@ -127,8 +127,8 @@ func classify(err error) agent.ErrorCode {
 	case errors.Is(err, agent.ErrInvalidBlueprintInfo),
 		errors.Is(err, agent.ErrInvalidExecMessage),
 		errors.Is(err, manifest.ErrInvalidBlueprintID),
-		errors.Is(err, httpx.ErrUnexpectedContentType),
-		errors.Is(err, httpx.ErrInvalidBody),
+		errors.Is(err, xhttp.ErrUnexpectedContentType),
+		errors.Is(err, xhttp.ErrInvalidBody),
 		errors.Is(err, ErrInvalidCertificate),
 		errors.Is(err, trust.ErrInvalidChain),
 		errors.Is(err, trust.ErrRevoked),

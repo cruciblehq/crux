@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Returns the agent's certificate request and token proof.
@@ -26,7 +26,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	_ = httpx.Write(w, agent.MediaTypeEnrollResponse, agent.BodyFormat, http.StatusOK, agent.EnrollResponse{
+	_ = xhttp.Write(w, agent.MediaTypeEnrollResponse, agent.BodyFormat, http.StatusOK, agent.EnrollResponse{
 		Request: request,
 		Proof:   proof,
 	})

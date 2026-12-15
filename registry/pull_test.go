@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/spec/registry/cache"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry/cache"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Serves acme/api with one release, at version 1.0.0, that holds the build with digest.
@@ -18,21 +18,21 @@ func releaseServer(t *testing.T, digest string) *Client {
 	t.Helper()
 	mux := http.NewServeMux()
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternResource), func(w http.ResponseWriter, _ *http.Request) {
-		_ = httpx.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, Resource{
+		_ = xhttp.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, Resource{
 			Namespace: "acme",
 			Name:      "api",
 			Type:      "service",
 		})
 	})
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternReleaseList), func(w http.ResponseWriter, _ *http.Request) {
-		_ = httpx.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
+		_ = xhttp.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
 			Releases: []Release{
 				{Version: "1.0.0"},
 			},
 		})
 	})
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternRelease), func(w http.ResponseWriter, _ *http.Request) {
-		_ = httpx.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, Release{
+		_ = xhttp.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, Release{
 			Namespace: "acme",
 			Resource:  "api",
 			Version:   "1.0.0",

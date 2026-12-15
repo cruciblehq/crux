@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
 )
 
 func TestComputeValidate(t *testing.T) {

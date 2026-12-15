@@ -3,8 +3,8 @@ package reference
 import (
 	"strings"
 
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Fewest slash separated parts of a location with a registry: the scheme, the
@@ -139,7 +139,7 @@ func parseResourceLocation(id *Identifier, tok string) error {
 	case n == 1:
 		id.name = parts[0]
 	default:
-		return crex.Newf(ErrInvalidIdentifier, "location %q has more than a namespace and name, and a registry must start with %s%s or %s%s", tok, httpx.SchemeHTTPS, schemeSeparator, httpx.SchemeHTTP, schemeSeparator)
+		return crex.Newf(ErrInvalidIdentifier, "location %q has more than a namespace and name, and a registry must start with %s%s or %s%s", tok, xhttp.SchemeHTTPS, schemeSeparator, xhttp.SchemeHTTP, schemeSeparator)
 	}
 
 	if n >= 2 {

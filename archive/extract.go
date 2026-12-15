@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/file"
+	"github.com/cruciblehq/crux/xos"
 )
 
 const descExtractArchive = "cannot extract archive"
@@ -20,7 +20,7 @@ const descExtractArchive = "cannot extract archive"
 // The archive is extracted into a temporary directory next to dest, which is
 // renamed to dest only once extraction succeeds, so dest never holds a partial
 // tree. dest must not exist; if it does, the error wraps [os.ErrExist]. Parent
-// directories are created as needed. dest gets mode [file.DefaultDirMode].
+// directories are created as needed. dest gets mode [xos.DefaultDirMode].
 func Extract(r io.Reader, dest string, f Format) error {
 	if err := checkMissing(dest); err != nil {
 		return err
@@ -65,7 +65,7 @@ func tempDirFor(dest string) (string, error) {
 			Reason("the parent directory could not be created").
 			Err()
 	}
-	tmp, err := os.MkdirTemp(parent, fmt.Sprintf("%s*", file.TempPrefix))
+	tmp, err := os.MkdirTemp(parent, fmt.Sprintf("%s*", xos.TempPrefix))
 	if err != nil {
 		return "", crex.From(err).
 			Description(descExtractArchive).
@@ -75,10 +75,10 @@ func tempDirFor(dest string) (string, error) {
 	return tmp, nil
 }
 
-// Gives tmp, an extracted tree, mode [file.DefaultDirMode] and renames it to
+// Gives tmp, an extracted tree, mode [xos.DefaultDirMode] and renames it to
 // dest.
 func moveIntoPlace(tmp, dest string) error {
-	if err := os.Chmod(tmp, file.DefaultDirMode); err != nil {
+	if err := os.Chmod(tmp, xos.DefaultDirMode); err != nil {
 		return crex.From(err).
 			Description(descExtractArchive).
 			Reason("the mode of the directory could not be set").

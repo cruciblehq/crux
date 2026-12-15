@@ -10,9 +10,9 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 var errUnreadable = crex.New("unreadable")
@@ -30,7 +30,7 @@ func authServer(t *testing.T) (reference.Registry, *string) {
 	t.Helper()
 	var auth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		auth = r.Header.Get(httpx.HeaderAuthorization)
+		auth = r.Header.Get(xhttp.HeaderAuthorization)
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	t.Cleanup(srv.Close)
@@ -102,7 +102,7 @@ func TestClient_MakeReleasePublic(t *testing.T) {
 	var method, path, accept string
 	var bodyLen int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		method, path, accept, bodyLen = r.Method, r.URL.Path, r.Header.Get(httpx.HeaderAccept), r.ContentLength
+		method, path, accept, bodyLen = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderAccept), r.ContentLength
 		w.Write([]byte(`{"namespace":"ns","resource":"res","version":"1.0.0","public":true}`))
 	}))
 	t.Cleanup(srv.Close)
@@ -136,7 +136,7 @@ func TestClient_UpdateNamespace(t *testing.T) {
 	var method, path, contentType, body string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
-		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(httpx.HeaderContentType), string(data)
+		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderContentType), string(data)
 		w.Write([]byte(`{"name":"ns","description":"new"}`))
 	}))
 	t.Cleanup(srv.Close)
@@ -170,7 +170,7 @@ func TestClient_UpdateResource(t *testing.T) {
 	var method, path, contentType, body string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
-		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(httpx.HeaderContentType), string(data)
+		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderContentType), string(data)
 		w.Write([]byte(`{"namespace":"ns","name":"res","type":"widget","description":"new"}`))
 	}))
 	t.Cleanup(srv.Close)
@@ -204,7 +204,7 @@ func TestClient_CreateNamespace(t *testing.T) {
 	var method, path, contentType, body string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
-		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(httpx.HeaderContentType), string(data)
+		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderContentType), string(data)
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"name":"ns","description":"first"}`))
 	}))
@@ -239,7 +239,7 @@ func TestClient_CreateResource(t *testing.T) {
 	var method, path, contentType, body string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
-		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(httpx.HeaderContentType), string(data)
+		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderContentType), string(data)
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"namespace":"ns","name":"res","type":"widget"}`))
 	}))
@@ -274,9 +274,9 @@ func TestClient_CreateRelease(t *testing.T) {
 	var method, path, accept, body string
 	var readErr error
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		method, path, accept = r.Method, r.URL.Path, r.Header.Get(httpx.HeaderAccept)
+		method, path, accept = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderAccept)
 		var info ReleaseInfo
-		data, err := httpx.ReadMultipart(r.Header.Get(httpx.HeaderContentType), r.Body, MediaTypeReleaseInfo, BodyFormat, &info, MediaTypeArchive)
+		data, err := xhttp.ReadMultipart(r.Header.Get(xhttp.HeaderContentType), r.Body, MediaTypeReleaseInfo, BodyFormat, &info, MediaTypeArchive)
 		if err != nil {
 			readErr = err
 		} else {
@@ -420,7 +420,7 @@ func TestClient_ListReleases_SendsCursor(t *testing.T) {
 func errorServer(t *testing.T, e Error) *Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = httpx.Write(w, MediaTypeError, BodyFormat, e.Code.HTTPStatus(), e)
+		_ = xhttp.Write(w, MediaTypeError, BodyFormat, e.Code.HTTPStatus(), e)
 	}))
 	t.Cleanup(srv.Close)
 	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)

@@ -3,7 +3,7 @@ package manifest
 import (
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/codec"
 )
 
 func TestManifestValidate_InterfaceResource(t *testing.T) {
@@ -58,10 +58,8 @@ func TestInterfaceReferenceMatches(t *testing.T) {
 
 func TestServiceValidate_InterfaceDeclarations(t *testing.T) {
 	svc := &Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{},
-			},
+		Stages: Recipe{
+			{},
 		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail 3.0.0", "platform/notifications 2.1.0"},
@@ -75,10 +73,8 @@ func TestServiceValidate_InterfaceDeclarations(t *testing.T) {
 
 func TestServiceValidate_AttachesDeclaration(t *testing.T) {
 	svc := &Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{},
-			},
+		Stages: Recipe{
+			{},
 		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/dashboard 1.0.0"},
@@ -109,10 +105,8 @@ func TestResourceValidate_RequiresExplicitNamespace(t *testing.T) {
 
 func TestServiceValidate_RejectsInvalidInterfaceDeclaration(t *testing.T) {
 	svc := &Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{},
-			},
+		Stages: Recipe{
+			{},
 		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail"},
@@ -125,10 +119,8 @@ func TestServiceValidate_RejectsInvalidInterfaceDeclaration(t *testing.T) {
 
 func TestServiceValidate_RejectsRangeInExactImplementation(t *testing.T) {
 	svc := &Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{},
-			},
+		Stages: Recipe{
+			{},
 		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail >=3.0.0 <4.0.0"},
@@ -141,10 +133,8 @@ func TestServiceValidate_RejectsRangeInExactImplementation(t *testing.T) {
 
 func TestServiceValidate_AllowsRangeRequirement(t *testing.T) {
 	svc := &Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{},
-			},
+		Stages: Recipe{
+			{},
 		},
 		Entrypoint: []string{"./app"},
 		Requires:   []string{"platform/mail >=3.0.0 <4.0.0"},
@@ -157,10 +147,8 @@ func TestServiceValidate_AllowsRangeRequirement(t *testing.T) {
 
 func TestServiceEncode_IncludesInterfaceLists(t *testing.T) {
 	svc := &Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{},
-			},
+		Stages: Recipe{
+			{},
 		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail 3.0.0"},

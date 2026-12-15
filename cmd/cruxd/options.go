@@ -16,6 +16,25 @@ type logFlags struct {
 	JSON    bool `name:"json" help:"Write the log as JSON lines."` // Whether to write JSON lines rather than text.
 }
 
+// Returns the flags that are set as command line arguments, for cruxw, which
+// takes the same flags.
+func (f logFlags) args() []string {
+	var args []string
+	if f.Quiet {
+		args = append(args, "--quiet")
+	}
+	if f.Verbose {
+		args = append(args, "--verbose")
+	}
+	if f.Debug {
+		args = append(args, "--debug")
+	}
+	if f.JSON {
+		args = append(args, "--json")
+	}
+	return args
+}
+
 // Settings of cruxd, read from its command line.
 type options struct {
 

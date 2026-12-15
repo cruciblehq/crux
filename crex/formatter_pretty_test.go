@@ -10,19 +10,8 @@ import (
 	"time"
 )
 
-func TestNewPrettyFormatter(t *testing.T) {
-	f := NewPrettyFormatter(true)
-
-	if !f.UseColor {
-		t.Error("UseColor = false, want true")
-	}
-	if f.Verbose {
-		t.Error("Verbose() = true, want false (default)")
-	}
-}
-
 func TestPrettyFormatter_SetVerbose(t *testing.T) {
-	f := NewPrettyFormatter(false)
+	f := &PrettyFormatter{}
 	f.Verbose = true
 
 	if !f.Verbose {
@@ -31,7 +20,7 @@ func TestPrettyFormatter_SetVerbose(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_Simple(t *testing.T) {
-	f := NewPrettyFormatter(false)
+	f := &PrettyFormatter{}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "test message", 0)
@@ -55,7 +44,7 @@ func TestPrettyFormatter_Write_Simple(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_WithColor(t *testing.T) {
-	f := NewPrettyFormatter(true)
+	f := &PrettyFormatter{UseColor: true}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelError, "error occurred", 0)
@@ -76,7 +65,7 @@ func TestPrettyFormatter_Write_WithColor(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_WithGroups(t *testing.T) {
-	f := NewPrettyFormatter(false)
+	f := &PrettyFormatter{}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -97,8 +86,7 @@ func TestPrettyFormatter_Write_WithGroups(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_WithAttributes_NonVerbose(t *testing.T) {
-	f := NewPrettyFormatter(false)
-	f.Verbose = false
+	f := &PrettyFormatter{}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -117,8 +105,7 @@ func TestPrettyFormatter_Write_WithAttributes_NonVerbose(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_WithAttributes_Verbose(t *testing.T) {
-	f := NewPrettyFormatter(false)
-	f.Verbose = true
+	f := &PrettyFormatter{Verbose: true}
 	var buf bytes.Buffer
 
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "message", 0)
@@ -137,7 +124,7 @@ func TestPrettyFormatter_Write_WithAttributes_Verbose(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_CrexError(t *testing.T) {
-	f := NewPrettyFormatter(false)
+	f := &PrettyFormatter{}
 	var buf bytes.Buffer
 
 	crexErr := Fail(nil).
@@ -164,7 +151,7 @@ func TestPrettyFormatter_Write_CrexError(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_CrexError_WithRecovery(t *testing.T) {
-	f := NewPrettyFormatter(false)
+	f := &PrettyFormatter{}
 	var buf bytes.Buffer
 
 	crexErr := Fail(nil).
@@ -218,9 +205,7 @@ func fieldOf(out, key string) (string, bool) {
 }
 
 func verbose() *PrettyFormatter {
-	f := NewPrettyFormatter(false)
-	f.Verbose = true
-	return f
+	return &PrettyFormatter{Verbose: true}
 }
 
 func TestPrettyFormatter_Write_SystemErrorShowsCause(t *testing.T) {
@@ -230,7 +215,7 @@ func TestPrettyFormatter_Write_SystemErrorShowsCause(t *testing.T) {
 		Blame(BlameSystem).
 		Err()
 
-	got := writeError(t, NewPrettyFormatter(false), err)
+	got := writeError(t, &PrettyFormatter{}, err)
 
 	if !strings.Contains(got, "\n  cause: short write") {
 		t.Errorf("output = %q, want the cause on its own line", got)
@@ -244,7 +229,7 @@ func TestPrettyFormatter_Write_UserErrorHidesCause(t *testing.T) {
 		Blame(BlameUser).
 		Err()
 
-	got := writeError(t, NewPrettyFormatter(false), err)
+	got := writeError(t, &PrettyFormatter{}, err)
 
 	if strings.Contains(got, "cause") {
 		t.Errorf("output = %q, want no cause", got)
@@ -257,7 +242,7 @@ func TestPrettyFormatter_Write_UnknownBlameShowsCause(t *testing.T) {
 		Reason("the disk could not be written").
 		Err()
 
-	got := writeError(t, NewPrettyFormatter(false), err)
+	got := writeError(t, &PrettyFormatter{}, err)
 
 	if !strings.Contains(got, "\n  cause: short write") {
 		t.Errorf("output = %q, want the cause on its own line", got)
@@ -265,8 +250,7 @@ func TestPrettyFormatter_Write_UnknownBlameShowsCause(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_CrexError_Verbose(t *testing.T) {
-	f := NewPrettyFormatter(false)
-	f.Verbose = true
+	f := &PrettyFormatter{Verbose: true}
 	var buf bytes.Buffer
 
 	crexErr := Fail(nil).
@@ -363,8 +347,10 @@ func TestPrettyFormatter_Write_LongValueKeepsAlignment(t *testing.T) {
 }
 
 func TestPrettyFormatter_Write_ColorLeavesKeysPlain(t *testing.T) {
-	f := NewPrettyFormatter(true)
-	f.Verbose = true
+	f := &PrettyFormatter{
+		UseColor: true,
+		Verbose:  true,
+	}
 	record := slog.NewRecord(time.Now(), slog.LevelInfo, "server started", 0)
 	record.AddAttrs(slog.String("host", "localhost"))
 
@@ -486,7 +472,7 @@ func TestPrettyFormatter_LogLevels(t *testing.T) {
 		slog.LevelError,
 	}
 
-	f := NewPrettyFormatter(false)
+	f := &PrettyFormatter{}
 
 	for _, level := range levels {
 		t.Run(level.String(), func(t *testing.T) {

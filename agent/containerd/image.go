@@ -27,23 +27,23 @@ import (
 // named by the digest of its manifest and unpacked so all layer snapshots
 // exist. Fails with an error wrapping [agent.ErrLeaseNotFound] when there is
 // no such lease.
-func (c *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reader) (_ agent.ImageID, err error) {
+func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reader) (_ agent.ImageID, err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
-	release, err := c.useLease(lease)
+	release, err := a.useLease(lease)
 	if err != nil {
 		return "", err
 	}
 	defer release()
-	ctx = namespaces.WithNamespace(ctx, c.namespace)
-	img, err := c.importArchive(ctx, r)
+	ctx = namespaces.WithNamespace(ctx, a.namespace)
+	img, err := a.importArchive(ctx, r)
 	if err != nil {
 		return "", err
 	}
 	id := agent.ImageID(img.Name())
-	c.holdImage(lease, id)
+	a.holdImage(lease, id)
 	if err := img.Unpack(ctx, overlayfsSnapshotter); err != nil {
 		return "", crex.Wrap(ErrImport, err)
 	}
@@ -55,21 +55,21 @@ func (c *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reade
 // The archive holds all layer blobs, manifests, and config descriptors, and
 // can be imported again with [Agent.ImportImage]. Fails with an error wrapping
 // [agent.ErrImageNotFound] when the store has no such image.
-func (c *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Writer) (err error) {
+func (a *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Writer) (err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
-	defer c.useImage(image)()
-	ctx = namespaces.WithNamespace(ctx, c.namespace)
-	if _, err := c.image(ctx, image); err != nil {
+	defer a.useImage(image)()
+	ctx = namespaces.WithNamespace(ctx, a.namespace)
+	if _, err := a.image(ctx, image); err != nil {
 		return err
 	}
 
 	// The Docker manifest needs image names that are references, which a
 	// digest is not.
-	err = c.conn.Export(ctx, w,
-		imgarchive.WithImage(c.conn.ImageService(), string(image)),
+	err = a.conn.Export(ctx, w,
+		imgarchive.WithImage(a.conn.ImageService(), string(image)),
 		imgarchive.WithSkipDockerManifest(),
 	)
 	if err != nil {
@@ -84,18 +84,18 @@ func (c *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Write
 // all image layers. Fails with an error wrapping [agent.ErrImageNotFound] when
 // the store has no such image, and [agent.ErrPathNotFound] when no layer holds
 // path. The caller must close the returned [io.ReadCloser].
-func (c *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path string) (_ io.ReadCloser, err error) {
+func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path string) (_ io.ReadCloser, err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return nil, err
 	}
-	defer c.useImage(image)()
-	ctx = namespaces.WithNamespace(ctx, c.namespace)
-	img, err := c.image(ctx, image)
+	defer a.useImage(image)()
+	ctx = namespaces.WithNamespace(ctx, a.namespace)
+	img, err := a.image(ctx, image)
 	if err != nil {
 		return nil, err
 	}
-	cs := c.conn.ContentStore()
+	cs := a.conn.ContentStore()
 	mfst, err := images.Manifest(ctx, cs, img.Target(), nil)
 	if err != nil {
 		return nil, crex.Wrap(ErrContainer, err)
@@ -121,18 +121,18 @@ func (c *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path 
 // The config holds the execution defaults baked into the image, which
 // [agent.ExecOptions] can override. Fails with an error wrapping
 // [agent.ErrImageNotFound] when the store has no such image.
-func (c *Agent) ReadImageConfig(ctx context.Context, image agent.ImageID) (_ agent.ImageConfig, err error) {
+func (a *Agent) ReadImageConfig(ctx context.Context, image agent.ImageID) (_ agent.ImageConfig, err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return agent.ImageConfig{}, err
 	}
-	defer c.useImage(image)()
-	ctx = namespaces.WithNamespace(ctx, c.namespace)
-	img, err := c.image(ctx, image)
+	defer a.useImage(image)()
+	ctx = namespaces.WithNamespace(ctx, a.namespace)
+	img, err := a.image(ctx, image)
 	if err != nil {
 		return agent.ImageConfig{}, err
 	}
-	_, cfg, err := readImageConfig(ctx, c.conn.ContentStore(), img.Target())
+	_, cfg, err := readImageConfig(ctx, a.conn.ContentStore(), img.Target())
 	if err != nil {
 		return agent.ImageConfig{}, err
 	}
@@ -143,8 +143,8 @@ func (c *Agent) ReadImageConfig(ctx context.Context, image agent.ImageID) (_ age
 //
 // Fails with an error wrapping [agent.ErrImageNotFound] when the namespace
 // has no such image.
-func (c *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, error) {
-	img, err := c.conn.GetImage(ctx, string(id))
+func (a *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, error) {
+	img, err := a.conn.GetImage(ctx, string(id))
 	if errdefs.IsNotFound(err) {
 		return nil, crex.Newf(agent.ErrImageNotFound, "image %q is not in the store", id)
 	}
@@ -160,31 +160,31 @@ func (c *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, 
 // When the archive names its image by an index, the manifest for the
 // platform of the instance is used. The names the archive gives its images
 // are removed, so the digest is the only name. The image is not unpacked.
-func (c *Agent) importArchive(ctx context.Context, r io.Reader) (containerd.Image, error) {
-	imgs, err := c.conn.Import(ctx, r, containerd.WithDigestRef(digest.Digest.String))
+func (a *Agent) importArchive(ctx context.Context, r io.Reader) (containerd.Image, error) {
+	imgs, err := a.conn.Import(ctx, r, containerd.WithDigestRef(digest.Digest.String))
 	if err != nil {
 		return nil, crex.Wrap(ErrImport, err)
 	}
 	if len(imgs) == 0 {
 		return nil, crex.Newf(ErrMissingImage, "image archive holds no image")
 	}
-	target, err := manifestDescriptor(ctx, c.conn.ContentStore(), imgs[0].Target)
+	target, err := manifestDescriptor(ctx, a.conn.ContentStore(), imgs[0].Target)
 	if err != nil {
 		return nil, err
 	}
-	rec, err := registerImage(ctx, c.conn, target)
+	rec, err := registerImage(ctx, a.conn, target)
 	if err != nil {
 		return nil, err
 	}
-	if err := c.removeImageNames(ctx, imgs, rec.Name); err != nil {
+	if err := a.removeImageNames(ctx, imgs, rec.Name); err != nil {
 		return nil, err
 	}
-	return containerd.NewImage(c.conn, rec), nil
+	return containerd.NewImage(a.conn, rec), nil
 }
 
 // Removes the names of imgs from the namespace of ctx, except kept.
-func (c *Agent) removeImageNames(ctx context.Context, imgs []images.Image, kept string) error {
-	is := c.conn.ImageService()
+func (a *Agent) removeImageNames(ctx context.Context, imgs []images.Image, kept string) error {
+	is := a.conn.ImageService()
 	for _, img := range imgs {
 		if img.Name == kept {
 			continue

@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
-	"github.com/cruciblehq/crux/utils/httpx"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Description of a failure to read what the registry answered.
@@ -59,8 +59,8 @@ func (c *Client) CreateNamespace(ctx context.Context, namespace string, info Nam
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeNamespaceInfo.With(BodyFormat))
-	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderContentType, MediaTypeNamespaceInfo.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
 
 	var ns Namespace
 	if err := c.do(req, &ns); err != nil {
@@ -75,7 +75,7 @@ func (c *Client) ReadNamespace(ctx context.Context, namespace string) (*Namespac
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
 
 	var ns Namespace
 	if err := c.do(req, &ns); err != nil {
@@ -95,8 +95,8 @@ func (c *Client) UpdateNamespace(ctx context.Context, namespace string, update N
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeNamespaceUpdate.With(BodyFormat))
-	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderContentType, MediaTypeNamespaceUpdate.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeNamespace.With(BodyFormat))
 
 	var ns Namespace
 	if err := c.do(req, &ns); err != nil {
@@ -120,7 +120,7 @@ func (c *Client) ListNamespaces(ctx context.Context, page Page) (*NamespaceList,
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeNamespaceList.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeNamespaceList.With(BodyFormat))
 
 	var list NamespaceList
 	if err := c.do(req, &list); err != nil {
@@ -140,8 +140,8 @@ func (c *Client) CreateResource(ctx context.Context, namespace, resource string,
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeResourceInfo.With(BodyFormat))
-	req.Header.Set(httpx.HeaderAccept, MediaTypeResource.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderContentType, MediaTypeResourceInfo.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeResource.With(BodyFormat))
 
 	var res Resource
 	if err := c.do(req, &res); err != nil {
@@ -156,7 +156,7 @@ func (c *Client) ReadResource(ctx context.Context, namespace, resource string) (
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeResource.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeResource.With(BodyFormat))
 
 	var res Resource
 	if err := c.do(req, &res); err != nil {
@@ -176,8 +176,8 @@ func (c *Client) UpdateResource(ctx context.Context, namespace, resource string,
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, MediaTypeResourceUpdate.With(BodyFormat))
-	req.Header.Set(httpx.HeaderAccept, MediaTypeResource.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderContentType, MediaTypeResourceUpdate.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeResource.With(BodyFormat))
 
 	var res Resource
 	if err := c.do(req, &res); err != nil {
@@ -201,7 +201,7 @@ func (c *Client) ListResources(ctx context.Context, namespace string, page Page)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeResourceList.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeResourceList.With(BodyFormat))
 
 	var list ResourceList
 	if err := c.do(req, &list); err != nil {
@@ -216,7 +216,7 @@ func (c *Client) ReadRelease(ctx context.Context, namespace, resource, version s
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
 	var rel Release
 	if err := c.do(req, &rel); err != nil {
@@ -231,7 +231,7 @@ func (c *Client) MakeReleasePublic(ctx context.Context, namespace, resource, ver
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
 	var rel Release
 	if err := c.do(req, &rel); err != nil {
@@ -255,7 +255,7 @@ func (c *Client) ListReleases(ctx context.Context, namespace, resource string, p
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeReleaseList.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeReleaseList.With(BodyFormat))
 
 	var list ReleaseList
 	if err := c.do(req, &list); err != nil {
@@ -271,7 +271,7 @@ func (c *Client) ListReleases(ctx context.Context, namespace, resource string, p
 func (c *Client) CreateRelease(ctx context.Context, namespace, resource, version string, info ReleaseInfo, archive io.Reader) (*Release, error) {
 	body, pw := io.Pipe()
 	defer body.Close() // Stops the writer if the request ends before reading the body.
-	mw := httpx.NewMultipartWriter(pw, MediaTypeReleaseInfo, BodyFormat)
+	mw := xhttp.NewMultipartWriter(pw, MediaTypeReleaseInfo, BodyFormat)
 	go func() {
 		pw.CloseWithError(mw.Write(info, MediaTypeArchive, archive))
 	}()
@@ -280,8 +280,8 @@ func (c *Client) CreateRelease(ctx context.Context, namespace, resource, version
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderContentType, mw.ContentType())
-	req.Header.Set(httpx.HeaderAccept, MediaTypeRelease.With(BodyFormat))
+	req.Header.Set(xhttp.HeaderContentType, mw.ContentType())
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeRelease.With(BodyFormat))
 
 	var rel Release
 	if err := c.do(req, &rel); err != nil {
@@ -296,7 +296,7 @@ func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, versi
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(httpx.HeaderAccept, MediaTypeArchive.String())
+	req.Header.Set(xhttp.HeaderAccept, MediaTypeArchive.String())
 
 	resp, err := c.send(req)
 	if err != nil {
@@ -323,7 +323,7 @@ func encodeBody(v any) (io.Reader, error) {
 // Creates an HTTP request with the given method, path, query, and body, and
 // attaches the registry's credential if available. query may be nil.
 func (c *Client) newRequest(ctx context.Context, method, path string, query url.Values, body io.Reader) (*http.Request, error) {
-	req, err := httpx.NewRequest(ctx, method, c.registry.String(), path, query, body)
+	req, err := xhttp.NewRequest(ctx, method, c.registry.String(), path, query, body)
 	if err != nil {
 		return nil, err
 	}
@@ -335,7 +335,7 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 		return nil, err
 	}
 	if credential != "" {
-		req.Header.Set(httpx.HeaderAuthorization, fmt.Sprintf("%s %s", httpx.AuthSchemeBearer, credential))
+		req.Header.Set(xhttp.HeaderAuthorization, fmt.Sprintf("%s %s", xhttp.AuthSchemeBearer, credential))
 	}
 	return req, nil
 }
@@ -395,11 +395,11 @@ func (c *Client) do(req *http.Request, result any) error {
 
 // Returns the error carried by a failed response.
 //
-// Reads at most [httpx.MaxErrorPayload] bytes of the body. A body that does not
+// Reads at most [xhttp.MaxErrorPayload] bytes of the body. A body that does not
 // decode as an [Error] is the fault of the registry, and wraps
 // [ErrInvalidError].
 func decodeRegistryError(resp *http.Response) error {
-	data, err := io.ReadAll(io.LimitReader(resp.Body, httpx.MaxErrorPayload))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, xhttp.MaxErrorPayload))
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descReadAnswer).
@@ -435,7 +435,7 @@ func remoteError(e *Error) error {
 		b.Blame(crex.BlameSystem)
 	}
 	if e.RequestID != "" {
-		b.Detail(httpx.RequestIDKey, crex.Safe(e.RequestID))
+		b.Detail(xhttp.RequestIDKey, crex.Safe(e.RequestID))
 	}
 	return b.Err()
 }

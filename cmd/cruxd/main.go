@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -17,9 +16,9 @@ import (
 	"github.com/cruciblehq/crux/agent/containerd"
 	"github.com/cruciblehq/crux/agent/server"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/httpx"
 	"github.com/cruciblehq/crux/trust"
-	"github.com/cruciblehq/crux/worker/socket"
+	"github.com/cruciblehq/crux/worker/supervisor"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Server timeouts.
@@ -28,19 +27,6 @@ const (
 	idleTimeout       = 120 * time.Second // Idle time before a keep-alive connection is closed.
 	shutdownTimeout   = 10 * time.Second  // Grace period for in-flight requests to finish during shutdown.
 )
-
-// Directory holding the agent identity once enrolled.
-const stateDir = "/var/lib/cruxd"
-
-// Subdirectories of [stateDir] the agent keeps its blueprints and archives in.
-const (
-	blueprintDir = "blueprints" // Record of each blueprint.
-	cacheDir     = "cache"      // Archives of pulled services.
-)
-
-// Directory holding the socket of each worker. It lives in memory, since
-// sockets do not outlive cruxd.
-const socketDir = "/run/cruxd/sockets"
 
 // Name of the program, in its usage and its log.
 const programName = "cruxd"
@@ -94,7 +80,7 @@ func serve(logger *slog.Logger, opts options) error {
 		logger.Info("agent is not enrolled, serving enrollment only")
 	}
 
-	agent, err := startAgent(opts)
+	agent, err := startAgent(opts, logger)
 	if err != nil {
 		return err
 	}
@@ -109,9 +95,10 @@ func serve(logger *slog.Logger, opts options) error {
 }
 
 // Starts the agent on containerd with opts, removes the containers an earlier
-// run left, and restores the blueprints of the instance.
-func startAgent(opts options) (*containerd.Agent, error) {
-	sockets, err := socket.NewOpener(socketDir, opts.Cruxw)
+// run left, and restores the blueprints of the instance. The servers of the
+// workers' sockets log like cruxd, and their failures go to logger.
+func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
+	sockets, err := supervisor.NewOpener(socketDir, opts.Cruxw, opts.Log.args(), logger)
 	if err != nil {
 		return nil, crex.From(err).
 			Recovery("Check that %s can be written, then restart cruxd.", socketDir).
@@ -120,8 +107,7 @@ func startAgent(opts options) (*containerd.Agent, error) {
 	agent, err := containerd.New(
 		containerd.DefaultSocket,
 		containerd.DefaultNamespace,
-		filepath.Join(stateDir, blueprintDir),
-		filepath.Join(stateDir, cacheDir),
+		stateDir,
 		sockets,
 		!opts.NoLocalResources,
 	)
@@ -142,7 +128,7 @@ func startAgent(opts options) (*containerd.Agent, error) {
 		agent.Close()
 		return nil, crex.From(err).
 			Description("cannot restore blueprints").
-			Recovery("Check that containerd is running and that the records in %s can be read, then restart cruxd.", filepath.Join(stateDir, blueprintDir)).
+			Recovery("Check that containerd is running and that the blueprint records in %s can be read, then restart cruxd.", stateDir).
 			Err()
 	}
 	return agent, nil
@@ -169,7 +155,7 @@ func run(logger *slog.Logger, srv *http.Server) error {
 	defer stop()
 	context.AfterFunc(ctx, stop)
 
-	if err := httpx.Serve(ctx, srv, shutdownTimeout); err != nil {
+	if err := xhttp.Serve(ctx, srv, shutdownTimeout); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description("cannot serve the agent protocol").
 			Detail("address", srv.Addr).

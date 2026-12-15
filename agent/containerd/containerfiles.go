@@ -16,12 +16,12 @@ import (
 )
 
 // Applies an uncompressed tar archive to the writable snapshot of the container.
-func (c *Agent) ImportContainerFiles(ctx context.Context, id agent.ContainerID, r io.Reader) (err error) {
+func (a *Agent) ImportContainerFiles(ctx context.Context, id agent.ContainerID, r io.Reader) (err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
-	ctr, release, err := c.container(id)
+	ctr, release, err := a.container(id)
 	if err != nil {
 		return err
 	}

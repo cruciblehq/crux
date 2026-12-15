@@ -7,10 +7,8 @@ import (
 
 func TestServiceValidate(t *testing.T) {
 	s := Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 		Entrypoint: []string{"/bin/app"},
 	}
@@ -21,10 +19,8 @@ func TestServiceValidate(t *testing.T) {
 
 func TestServiceValidate_MissingEntrypoint(t *testing.T) {
 	s := Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 	}
 	if err := s.Validate(); !errors.Is(err, ErrInvalidService) {
@@ -34,10 +30,8 @@ func TestServiceValidate_MissingEntrypoint(t *testing.T) {
 
 func TestServiceValidate_InvalidSchema(t *testing.T) {
 	s := Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 		Entrypoint: []string{"/bin/app"},
 		Schema: &Schema{
@@ -62,10 +56,8 @@ func TestServiceValidate_InvalidRecipe(t *testing.T) {
 
 func TestServiceValidate_InvalidRequiresRef(t *testing.T) {
 	s := Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 		Entrypoint: []string{"/bin/app"},
 		Requires:   []string{"::bad::"},

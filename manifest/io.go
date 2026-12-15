@@ -3,8 +3,8 @@ package manifest
 import (
 	"io"
 
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Returns the manifest config as T.

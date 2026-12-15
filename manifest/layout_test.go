@@ -14,9 +14,3 @@ func TestMachineDiskFile(t *testing.T) {
 		t.Errorf("MachineDiskFile(%s) = %q, want %q", MachineArchARM64, got, "aarch64.qcow2")
 	}
 }
-
-func TestMachineAgentFile(t *testing.T) {
-	if got := MachineAgentFile(MachineArchAMD64); got != "cruxd-x86_64" {
-		t.Errorf("MachineAgentFile(%s) = %q, want %q", MachineArchAMD64, got, "cruxd-x86_64")
-	}
-}

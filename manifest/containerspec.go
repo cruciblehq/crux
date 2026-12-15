@@ -1,7 +1,7 @@
 package manifest
 
 import (
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 	"github.com/opencontainers/runtime-spec/specs-go"
 )
 

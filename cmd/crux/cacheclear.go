@@ -5,7 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
@@ -19,7 +18,7 @@ func (c *CacheClearCmd) Run(_ context.Context) error {
 
 	slog.Info("clearing cache...")
 
-	localCache, err := cache.Open(dirs.Registry())
+	localCache, err := cache.Open(registryDir())
 	if err != nil {
 		return crex.From(err).
 			Description(description).

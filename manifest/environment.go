@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // A named set of environment variables.

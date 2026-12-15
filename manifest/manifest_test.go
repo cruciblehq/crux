@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/codec"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
 )
 
 func validManifest() Manifest {
@@ -18,10 +18,8 @@ func validManifest() Manifest {
 			Version: "1.0.0",
 		},
 		Config: &Service{
-			Recipe: Recipe{
-				Stages: []Stage{
-					{From: "img"},
-				},
+			Stages: Recipe{
+				{From: "img"},
 			},
 			Entrypoint: []string{"/bin/app"},
 		},
@@ -70,10 +68,8 @@ func TestManifestValidate_ConfigTypeMismatch(t *testing.T) {
 func TestManifestValidate_ConfigValidationError(t *testing.T) {
 	m := validManifest()
 	m.Config = &Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 	}
 	if err := m.Validate(); !errors.Is(err, ErrInvalidManifest) || crex.Reason(err) != "the service has no entrypoint" {
@@ -88,7 +84,7 @@ func TestManifestRoundTripByType(t *testing.T) {
 		config any
 	}{
 		{"machine", TypeMachine, &Machine{Agent: "4a57508c0e1f2d3b4a5c6d7e8f9a0b1c2d3e4f50"}},
-		{"runtime", TypeRuntime, &Runtime{Recipe: Recipe{Stages: []Stage{{From: "img"}}}}},
+		{"runtime", TypeRuntime, &Runtime{Stages: Recipe{{From: "img"}}}},
 		{"widget", TypeWidget, &Widget{Main: "index.js"}},
 		{"template", TypeTemplate, &Template{}},
 		{"blueprint", TypeBlueprint, &Blueprint{}},

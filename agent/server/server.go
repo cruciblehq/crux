@@ -7,7 +7,7 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // HTTP handler serving the agent protocol.
@@ -94,7 +94,7 @@ func (s *Server) TLSConfig() *tls.Config {
 // Serves an HTTP request: gives it an identifier, turns a panic of its handler
 // into a failure, and routes it ([Server.route]).
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	httpx.WithRequestID(httpx.Recover(http.HandlerFunc(s.route), func(w http.ResponseWriter, _ *http.Request, err error) {
+	xhttp.WithRequestID(xhttp.Recover(http.HandlerFunc(s.route), func(w http.ResponseWriter, _ *http.Request, err error) {
 		fail(w, err)
 	})).ServeHTTP(w, r)
 }

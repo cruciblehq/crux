@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/archive"
+	"github.com/cruciblehq/crux/archive"
 )
 
 func testArchive(t *testing.T, files map[string]string) []byte {

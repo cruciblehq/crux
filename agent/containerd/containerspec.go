@@ -13,7 +13,7 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/process"
+	"github.com/cruciblehq/crux/xexec"
 )
 
 // Defaults and limits of container specs.
@@ -62,7 +62,7 @@ func buildExecProcess(base *specs.Spec, command string, opts *agent.ExecOptions)
 // not parse.
 func applyProcessOptions(proc *specs.Process, opts *agent.ExecOptions) error {
 	if len(opts.Env) > 0 {
-		proc.Env = process.MergeEnv(proc.Env, process.EnvList(opts.Env))
+		proc.Env = xexec.MergeEnv(proc.Env, xexec.EnvList(opts.Env))
 	}
 
 	if opts.Workdir != "" {

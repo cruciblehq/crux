@@ -3,8 +3,8 @@ package agent
 import (
 	"strings"
 
-	"github.com/cruciblehq/crux/httpx"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Version of the wire contract.
@@ -91,74 +91,74 @@ func LeaseListPath() string {
 
 // Returns the path of lease id.
 func LeasePath(id LeaseID) string {
-	return httpx.ExpandPath(PatternLease, string(id))
+	return xhttp.ExpandPath(PatternLease, string(id))
 }
 
 // Returns the path of the images lease id holds.
 func LeaseImageListPath(id LeaseID) string {
-	return httpx.ExpandPath(PatternLeaseImageList, string(id))
+	return xhttp.ExpandPath(PatternLeaseImageList, string(id))
 }
 
 // Returns the path of the containers lease id holds.
 func LeaseContainerListPath(id LeaseID) string {
-	return httpx.ExpandPath(PatternLeaseContainerList, string(id))
+	return xhttp.ExpandPath(PatternLeaseContainerList, string(id))
 }
 
 // Returns the path of image id.
 func ImagePath(id ImageID) string {
-	return httpx.ExpandPath(PatternImage, string(id))
+	return xhttp.ExpandPath(PatternImage, string(id))
 }
 
 // Returns the path of the OCI archive of image id.
 func ImageArchivePath(id ImageID) string {
-	return httpx.ExpandPath(PatternImageArchive, string(id))
+	return xhttp.ExpandPath(PatternImageArchive, string(id))
 }
 
 // Returns the path of the files in image id.
 //
 // The query parameter [QueryPath] selects the directory to read.
 func ImageFilesPath(id ImageID) string {
-	return httpx.ExpandPath(PatternImageFiles, string(id))
+	return xhttp.ExpandPath(PatternImageFiles, string(id))
 }
 
 // Returns the path of the config of image id.
 func ImageConfigPath(id ImageID) string {
-	return httpx.ExpandPath(PatternImageConfig, string(id))
+	return xhttp.ExpandPath(PatternImageConfig, string(id))
 }
 
 // Returns the path of container id.
 func ContainerPath(id ContainerID) string {
-	return httpx.ExpandPath(PatternContainer, string(id))
+	return xhttp.ExpandPath(PatternContainer, string(id))
 }
 
 // Returns the path that starts container id.
 func ContainerStartPath(id ContainerID) string {
-	return httpx.ExpandPath(PatternContainerStart, string(id))
+	return xhttp.ExpandPath(PatternContainerStart, string(id))
 }
 
 // Returns the path that stops container id.
 func ContainerStopPath(id ContainerID) string {
-	return httpx.ExpandPath(PatternContainerStop, string(id))
+	return xhttp.ExpandPath(PatternContainerStop, string(id))
 }
 
 // Returns the path that executes a command in container id.
 func ContainerExecPath(id ContainerID) string {
-	return httpx.ExpandPath(PatternContainerExec, string(id))
+	return xhttp.ExpandPath(PatternContainerExec, string(id))
 }
 
 // Returns the path of the files in container id.
 func ContainerFilesPath(id ContainerID) string {
-	return httpx.ExpandPath(PatternContainerFiles, string(id))
+	return xhttp.ExpandPath(PatternContainerFiles, string(id))
 }
 
 // Returns the path of the config of the image container id will commit.
 func ContainerImageConfigPath(id ContainerID) string {
-	return httpx.ExpandPath(PatternContainerImageConfig, string(id))
+	return xhttp.ExpandPath(PatternContainerImageConfig, string(id))
 }
 
 // Returns the path that commits container id.
 func ContainerCommitPath(id ContainerID) string {
-	return httpx.ExpandPath(PatternContainerCommit, string(id))
+	return xhttp.ExpandPath(PatternContainerCommit, string(id))
 }
 
 // Returns the path of the blueprints on the instance.
@@ -168,17 +168,17 @@ func BlueprintListPath() string {
 
 // Returns the path of blueprint id.
 func BlueprintPath(id manifest.BlueprintID) string {
-	return httpx.ExpandPath(PatternBlueprint, blueprintSegments(id)...)
+	return xhttp.ExpandPath(PatternBlueprint, blueprintSegments(id)...)
 }
 
 // Returns the path that starts blueprint id.
 func BlueprintStartPath(id manifest.BlueprintID) string {
-	return httpx.ExpandPath(PatternBlueprintStart, blueprintSegments(id)...)
+	return xhttp.ExpandPath(PatternBlueprintStart, blueprintSegments(id)...)
 }
 
 // Returns the path that stops blueprint id.
 func BlueprintStopPath(id manifest.BlueprintID) string {
-	return httpx.ExpandPath(PatternBlueprintStop, blueprintSegments(id)...)
+	return xhttp.ExpandPath(PatternBlueprintStop, blueprintSegments(id)...)
 }
 
 // Returns the path of the package archives the agent keeps.
@@ -188,7 +188,7 @@ func PackageListPath() string {
 
 // Returns the path of the package archive with digest.
 func PackagePath(digest string) string {
-	return httpx.ExpandPath(PatternPackage, digest)
+	return xhttp.ExpandPath(PatternPackage, digest)
 }
 
 // Returns the namespace, the name, and the version of blueprint id, the

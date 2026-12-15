@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 func TestStepDecodeKeepsLine(t *testing.T) {
@@ -29,7 +29,7 @@ stages:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.Recipe.Stages[0].Steps[1].Position.Line; got != 11 {
+	if got := svc.Stages[0].Steps[1].Position.Line; got != 11 {
 		t.Errorf("Line = %d, want 11", got)
 	}
 }

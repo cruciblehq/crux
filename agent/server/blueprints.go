@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Answers with the blueprints on the instance.
@@ -16,7 +16,7 @@ func (s *Server) listBlueprints(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	_ = httpx.Write(w, agent.MediaTypeBlueprintList, agent.BodyFormat, http.StatusOK, agent.BlueprintList{Blueprints: ids})
+	_ = xhttp.Write(w, agent.MediaTypeBlueprintList, agent.BodyFormat, http.StatusOK, agent.BlueprintList{Blueprints: ids})
 }
 
 // Creates the blueprint the request path names from the description in the
@@ -30,7 +30,7 @@ func (s *Server) createBlueprint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var info agent.BlueprintInfo
-	if err := httpx.DecodeRequest(r, agent.MediaTypeBlueprintInfo, agent.BodyFormat, &info); err != nil {
+	if err := xhttp.DecodeRequest(r, agent.MediaTypeBlueprintInfo, agent.BodyFormat, &info); err != nil {
 		fail(w, err)
 		return
 	}
@@ -38,7 +38,7 @@ func (s *Server) createBlueprint(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	w.Header().Set(httpx.HeaderLocation, agent.BlueprintPath(id))
+	w.Header().Set(xhttp.HeaderLocation, agent.BlueprintPath(id))
 	w.WriteHeader(http.StatusCreated)
 }
 
@@ -54,7 +54,7 @@ func (s *Server) readBlueprint(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	_ = httpx.Write(w, agent.MediaTypeBlueprint, agent.BodyFormat, http.StatusOK, b)
+	_ = xhttp.Write(w, agent.MediaTypeBlueprint, agent.BodyFormat, http.StatusOK, b)
 }
 
 // Starts the blueprint.

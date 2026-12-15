@@ -8,12 +8,13 @@ import (
 	"os"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/compute"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/file"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/registry"
 	"github.com/cruciblehq/crux/resource"
 	"github.com/cruciblehq/crux/watch"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Represents the 'crux build' command.
@@ -107,7 +108,7 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 	}
 
 	output := resource.BuildDir(rootCmd.Context)
-	if err := os.MkdirAll(output, file.DefaultDirMode); err != nil {
+	if err := os.MkdirAll(output, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Is(resource.ErrFileSystemOperation).
 			Description("cannot prepare build output").
@@ -115,7 +116,10 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 			Err()
 	}
 
-	result, err := resource.Build(ctx, *man, src, rootCmd.Context, c.Environment, output)
+	dial := func(ctx context.Context) (agent.Agent, error) {
+		return connectAgent(ctx, string(compute.Local), compute.DefaultLocalInstanceID(), descBuildResource)
+	}
+	result, err := resource.Build(ctx, *man, src, dial, rootCmd.Context, c.Environment, output)
 	if err != nil {
 		return nil, buildError(err)
 	}

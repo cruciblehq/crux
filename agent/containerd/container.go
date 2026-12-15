@@ -71,24 +71,24 @@ type container struct {
 // so the image stays while the container exists. Fails with an error wrapping
 // [agent.ErrLeaseNotFound] when there is no such lease, and [agent.ErrImageNotFound]
 // when the store has no such image.
-func (c *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (_ agent.ContainerID, err error) {
+func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (_ agent.ContainerID, err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
-	release, err := c.useLease(lease)
+	release, err := a.useLease(lease)
 	if err != nil {
 		return "", err
 	}
 	defer release()
-	ctr, err := c.createContainer(ctx, c.namespace, namespaceCgroup(c.namespace), image, specs.Spec{}, opts, nil)
+	ctr, err := a.createContainer(ctx, a.namespace, namespaceCgroup(a.namespace), image, specs.Spec{}, opts, nil)
 	if err != nil {
 		return "", err
 	}
 	ctr.lease = lease
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	l, ok := c.leases[lease]
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	l, ok := a.leases[lease]
 	if !ok {
 		if err := ctr.remove(context.WithoutCancel(ctx)); err != nil {
 			// Prune removes what is left at the next start.
@@ -98,7 +98,7 @@ func (c *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 	}
 	l.containers[ctr.id] = struct{}{}
 	l.images[image] = struct{}{}
-	c.containers[ctr.id] = ctr
+	a.containers[ctr.id] = ctr
 	return ctr.id, nil
 }
 
@@ -106,12 +106,12 @@ func (c *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 //
 // Fails with an error wrapping [agent.ErrContainerStarted] when the container
 // is started.
-func (c *Agent) StartContainer(ctx context.Context, id agent.ContainerID) (err error) {
+func (a *Agent) StartContainer(ctx context.Context, id agent.ContainerID) (err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
-	ctr, release, err := c.container(id)
+	ctr, release, err := a.container(id)
 	if err != nil {
 		return err
 	}
@@ -123,12 +123,12 @@ func (c *Agent) StartContainer(ctx context.Context, id agent.ContainerID) (err e
 //
 // Fails with an error wrapping [agent.ErrContainerNotStarted] when the
 // container is not started.
-func (c *Agent) StopContainer(ctx context.Context, id agent.ContainerID) (err error) {
+func (a *Agent) StopContainer(ctx context.Context, id agent.ContainerID) (err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
-	ctr, release, err := c.container(id)
+	ctr, release, err := a.container(id)
 	if err != nil {
 		return err
 	}
@@ -140,12 +140,12 @@ func (c *Agent) StopContainer(ctx context.Context, id agent.ContainerID) (err er
 //
 // Fails with an error wrapping [agent.ErrContainerStarted] when the container
 // is started.
-func (c *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err error) {
+func (a *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
-	ctr, release, err := c.container(id)
+	ctr, release, err := a.container(id)
 	if err != nil {
 		return err
 	}
@@ -153,12 +153,12 @@ func (c *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err 
 	if err := ctr.remove(ctx); err != nil {
 		return err
 	}
-	c.mu.Lock()
-	delete(c.containers, id)
-	if l, ok := c.leases[ctr.lease]; ok {
+	a.mu.Lock()
+	delete(a.containers, id)
+	if l, ok := a.leases[ctr.lease]; ok {
 		delete(l.containers, id)
 	}
-	c.mu.Unlock()
+	a.mu.Unlock()
 	return nil
 }
 
@@ -170,16 +170,16 @@ func (c *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err 
 // the agent's namespace belongs to a lease, so the images go too. Must run
 // before any lease is created. Started containers are killed. Blueprints live
 // in other namespaces and are not affected.
-func (c *Agent) Prune(ctx context.Context) (err error) {
+func (a *Agent) Prune(ctx context.Context) (err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
-	ctx = namespaces.WithNamespace(ctx, c.namespace)
-	if err := c.removeContainers(ctx); err != nil {
+	ctx = namespaces.WithNamespace(ctx, a.namespace)
+	if err := a.removeContainers(ctx); err != nil {
 		return err
 	}
-	return c.removeImages(ctx)
+	return a.removeImages(ctx)
 }
 
 // Returns the container created with [Agent.CreateContainer] with identity
@@ -187,15 +187,15 @@ func (c *Agent) Prune(ctx context.Context) (err error) {
 //
 // Fails with an error wrapping [agent.ErrContainerNotFound] when there is no
 // such container.
-func (c *Agent) container(id agent.ContainerID) (*container, func(), error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	ctr, ok := c.containers[id]
+func (a *Agent) container(id agent.ContainerID) (*container, func(), error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ctr, ok := a.containers[id]
 	if !ok {
 		return nil, nil, crex.Newf(agent.ErrContainerNotFound, "container %q is not on the instance", id)
 	}
-	if l, ok := c.leases[ctr.lease]; ok {
-		return ctr, c.use(l), nil
+	if l, ok := a.leases[ctr.lease]; ok {
+		return ctr, a.use(l), nil
 	}
 	return ctr, func() {
 		// The workers of blueprints belong to no lease, so there is nothing to release.
@@ -208,19 +208,19 @@ func (c *Agent) container(id agent.ContainerID) (*container, func(), error) {
 // main process starts from base, or from the default spec of the platform when
 // base is zero, with opts applied and mounts added. See [Agent.CreateContainer]
 // for the rest.
-func (c *Agent) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, base specs.Spec, opts agent.ExecOptions, mounts []specs.Mount) (*container, error) {
+func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, base specs.Spec, opts agent.ExecOptions, mounts []specs.Mount) (*container, error) {
 	ctx = namespaces.WithNamespace(ctx, namespace)
-	img, err := c.unpackedImage(ctx, image)
+	img, err := a.unpackedImage(ctx, image)
 	if err != nil {
 		return nil, err
 	}
-	lease, snapshotID, err := c.leasedSnapshot(ctx, img)
+	lease, snapshotID, err := a.leasedSnapshot(ctx, img)
 	if err != nil {
 		return nil, err
 	}
 	return &container{
 		id:           agent.ContainerID(rand.Text()),
-		conn:         c.conn,
+		conn:         a.conn,
 		namespace:    namespace,
 		cgroupParent: cgroupParent,
 		leaseID:      lease.ID,
@@ -234,8 +234,8 @@ func (c *Agent) createContainer(ctx context.Context, namespace, cgroupParent str
 }
 
 // Returns image from the namespace of ctx, with its layers unpacked.
-func (c *Agent) unpackedImage(ctx context.Context, image agent.ImageID) (containerd.Image, error) {
-	img, err := c.image(ctx, image)
+func (a *Agent) unpackedImage(ctx context.Context, image agent.ImageID) (containerd.Image, error) {
+	img, err := a.image(ctx, image)
 	if err != nil {
 		return nil, err
 	}
@@ -253,14 +253,14 @@ func (c *Agent) unpackedImage(ctx context.Context, image agent.ImageID) (contain
 // lifetime. No container record references the snapshot until the container
 // starts, so without a lease the garbage collector can remove it (and with it
 // its directory on disk), which later breaks layer application.
-func (c *Agent) leasedSnapshot(ctx context.Context, img containerd.Image) (leases.Lease, string, error) {
-	lease, err := c.conn.LeasesService().Create(ctx, leases.WithRandomID())
+func (a *Agent) leasedSnapshot(ctx context.Context, img containerd.Image) (leases.Lease, string, error) {
+	lease, err := a.conn.LeasesService().Create(ctx, leases.WithRandomID())
 	if err != nil {
 		return leases.Lease{}, "", crex.Wrapf(ErrContainer, err, "could not create lease")
 	}
-	snapshotID, err := c.prepareSnapshot(leases.WithLease(ctx, lease.ID), img)
+	snapshotID, err := a.prepareSnapshot(leases.WithLease(ctx, lease.ID), img)
 	if err != nil {
-		_ = c.conn.LeasesService().Delete(ctx, lease)
+		_ = a.conn.LeasesService().Delete(ctx, lease)
 		return leases.Lease{}, "", err
 	}
 	return lease, snapshotID, nil
@@ -271,7 +271,7 @@ func (c *Agent) leasedSnapshot(ctx context.Context, img containerd.Image) (lease
 // Computes the chain ID from img's diff IDs, then calls Prepare on the
 // overlayfs snapshotter with that chain ID as parent. The container keeps the
 // returned key, and [container.remove] removes the snapshot.
-func (c *Agent) prepareSnapshot(ctx context.Context, img containerd.Image) (string, error) {
+func (a *Agent) prepareSnapshot(ctx context.Context, img containerd.Image) (string, error) {
 	diffIDs, err := img.RootFS(ctx)
 	if err != nil {
 		return "", crex.Wrapf(ErrContainer, err, "could not read image rootfs")
@@ -279,7 +279,7 @@ func (c *Agent) prepareSnapshot(ctx context.Context, img containerd.Image) (stri
 	parent := identity.ChainID(diffIDs).String()
 
 	snapshotID := fmt.Sprintf("%s-%s", rand.Text(), snapshotIDSuffix)
-	if _, err := c.conn.SnapshotService(overlayfsSnapshotter).Prepare(ctx, snapshotID, parent); err != nil {
+	if _, err := a.conn.SnapshotService(overlayfsSnapshotter).Prepare(ctx, snapshotID, parent); err != nil {
 		return "", crex.Wrap(ErrContainer, err)
 	}
 	return snapshotID, nil

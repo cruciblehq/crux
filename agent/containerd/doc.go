@@ -10,5 +10,5 @@
 // has a cgroup below its slice, which outlives its containers. Below the
 // worker's cgroup, each container of the worker gets a cgroup named after
 // it, and the server of the worker's socket gets the cgroup that package
-// worker/assignment names.
+// worker/control names.
 package containerd

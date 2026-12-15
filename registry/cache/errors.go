@@ -1,6 +1,6 @@
 package cache
 
-import "github.com/cruciblehq/crux/utils/crex"
+import "github.com/cruciblehq/crux/crex"
 
 var (
 	ErrEntryNotFound  = crex.New("entry not found in cache")

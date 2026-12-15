@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
-	"github.com/cruciblehq/crux/iox"
+	"github.com/cruciblehq/crux/xhttp"
+	"github.com/cruciblehq/crux/xio"
 )
 
 // Imports the OCI image archive in the request body into the agent's image
@@ -14,7 +14,7 @@ import (
 //
 // Answers 201 with the image and its path in the Location header.
 func (s *Server) importImage(w http.ResponseWriter, r *http.Request) {
-	if err := httpx.CheckContentType(r.Header.Get(httpx.HeaderContentType), agent.MediaTypeImageArchive.String()); err != nil {
+	if err := xhttp.CheckContentType(r.Header.Get(xhttp.HeaderContentType), agent.MediaTypeImageArchive.String()); err != nil {
 		fail(w, err)
 		return
 	}
@@ -23,8 +23,8 @@ func (s *Server) importImage(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	w.Header().Set(httpx.HeaderLocation, agent.ImagePath(id))
-	_ = httpx.Write(w, agent.MediaTypeImage, agent.BodyFormat, http.StatusCreated, agent.Image{ID: id})
+	w.Header().Set(xhttp.HeaderLocation, agent.ImagePath(id))
+	_ = xhttp.Write(w, agent.MediaTypeImage, agent.BodyFormat, http.StatusCreated, agent.Image{ID: id})
 }
 
 // Writes the image as an OCI image archive in the response body.
@@ -32,8 +32,8 @@ func (s *Server) importImage(w http.ResponseWriter, r *http.Request) {
 // A failure before the first byte of the archive is answered with an error.
 // A later failure ends the response early, since the status is already sent.
 func (s *Server) exportImage(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set(httpx.HeaderContentType, agent.MediaTypeImageArchive.String())
-	body := iox.NewTrackingWriter(w)
+	w.Header().Set(xhttp.HeaderContentType, agent.MediaTypeImageArchive.String())
+	body := xio.NewTrackingWriter(w)
 	if err := s.agent.ExportImage(r.Context(), imageID(r), body); err != nil && !body.Written() {
 		fail(w, err)
 	}
@@ -48,7 +48,7 @@ func (s *Server) exportImageFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer files.Close()
-	w.Header().Set(httpx.HeaderContentType, agent.MediaTypeFileTree.String())
+	w.Header().Set(xhttp.HeaderContentType, agent.MediaTypeFileTree.String())
 	_, _ = io.Copy(w, files)
 }
 
@@ -59,7 +59,7 @@ func (s *Server) readImageConfig(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	_ = httpx.Write(w, agent.MediaTypeImageConfig, agent.BodyFormat, http.StatusOK, cfg)
+	_ = xhttp.Write(w, agent.MediaTypeImageConfig, agent.BodyFormat, http.StatusOK, cfg)
 }
 
 // Returns the identity of the image the request path names.

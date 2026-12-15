@@ -49,7 +49,17 @@ func TestCheckConfinement_ParentOfState(t *testing.T) {
 		Mounts: []specs.Mount{bindMount("/var")},
 	}
 	if err := testAgent(t).checkConfinement(infoWithSpec(spec)); !errors.Is(err, agent.ErrInvalidBlueprintInfo) {
-		t.Errorf("checkConfinement() = %v, want %v, since /var holds /var/lib/cruxd", err, agent.ErrInvalidBlueprintInfo)
+		t.Errorf("checkConfinement() = %v, want %v, since /var holds /var/lib/containerd", err, agent.ErrInvalidBlueprintInfo)
+	}
+}
+
+func TestCheckConfinement_StateDir(t *testing.T) {
+	a := testAgent(t)
+	spec := specs.Spec{
+		Mounts: []specs.Mount{bindMount(a.stateDir)},
+	}
+	if err := a.checkConfinement(infoWithSpec(spec)); !errors.Is(err, agent.ErrInvalidBlueprintInfo) {
+		t.Errorf("checkConfinement() = %v, want %v", err, agent.ErrInvalidBlueprintInfo)
 	}
 }
 

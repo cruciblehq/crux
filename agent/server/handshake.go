@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Exchanges protocol versions and build identities with the client.
@@ -16,7 +16,7 @@ import (
 // an internal error.
 func (s *Server) handshake(w http.ResponseWriter, r *http.Request) {
 	var req agent.HandshakeRequest
-	if err := httpx.DecodeRequest(r, agent.MediaTypeHandshakeRequest, agent.BodyFormat, &req); err != nil {
+	if err := xhttp.DecodeRequest(r, agent.MediaTypeHandshakeRequest, agent.BodyFormat, &req); err != nil {
 		fail(w, err)
 		return
 	}
@@ -26,7 +26,7 @@ func (s *Server) handshake(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	_ = httpx.Write(w, agent.MediaTypeHandshakeResponse, agent.BodyFormat, http.StatusOK, agent.HandshakeResponse{
+	_ = xhttp.Write(w, agent.MediaTypeHandshakeResponse, agent.BodyFormat, http.StatusOK, agent.HandshakeResponse{
 		Version: agent.Version,
 		Build:   s.build.Version,
 		Commit:  s.build.Commit,

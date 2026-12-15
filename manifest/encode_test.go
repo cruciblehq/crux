@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/codec"
+	"github.com/cruciblehq/crux/codec"
 )
 
 func TestMergeMap(t *testing.T) {
@@ -25,10 +25,8 @@ func TestMergeMap(t *testing.T) {
 
 func TestEncodeToMap(t *testing.T) {
 	svc := &Service{
-		Recipe: Recipe{
-			Stages: []Stage{
-				{From: "img"},
-			},
+		Stages: Recipe{
+			{From: "img"},
 		},
 		Entrypoint: []string{"/bin/app"},
 	}

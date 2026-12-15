@@ -6,8 +6,10 @@ import (
 	"os"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/agent/client"
 	"github.com/cruciblehq/crux/compute"
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/trust/authority"
 )
 
 // Manages the local Crucible environment: the local instance that 'crux
@@ -49,7 +51,7 @@ func localError(err error, description, notStarted string) error {
 		b.Reason("the local instance already exists").
 			Recovery("Run 'crux local start' to use the existing instance, or 'crux local reset' to create it again.").
 			Blame(crex.BlameUser)
-	case errors.Is(err, compute.ErrUnsupportedAgentVersion), errors.Is(err, compute.ErrInstanceNotEnrolled):
+	case errors.Is(err, client.ErrUnsupportedAgentVersion), errors.Is(err, authority.ErrInstanceNotEnrolled), errors.Is(err, agent.ErrNotEnrolled):
 		b.Recovery("Run 'crux local reset' to create the local instance again.")
 	case errors.Is(err, agent.ErrEndpointNotFound):
 		b.Recovery("Run 'crux local reset' to update the local instance.")
@@ -58,11 +60,12 @@ func localError(err error, description, notStarted string) error {
 }
 
 // Downloads the default machine image if needed and creates the local
-// instance from it, which also starts it.
+// instance from it, which also starts it, then waits until crux has enrolled
+// its agent.
 //
 // fail turns provider errors into the user error of the calling command.
 func createLocal(ctx context.Context, p compute.Provider, fail func(error) error) error {
-	imagePath, err := compute.EnsureMachineImage(ctx, defaultRegistry)
+	imagePath, err := ensureMachineImage(ctx, defaultRegistry)
 	if err != nil {
 		return fail(err)
 	}
@@ -79,7 +82,7 @@ func createLocal(ctx context.Context, p compute.Provider, fail func(error) error
 	if err != nil {
 		return fail(err)
 	}
-	if _, err := p.CreateInstance(ctx, imageID, compute.InstanceInfo{}); err != nil {
+	if err := createInstance(ctx, p, imageID, compute.DefaultLocalInstanceID()); err != nil {
 		return fail(err)
 	}
 	return nil

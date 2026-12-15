@@ -5,7 +5,6 @@ go 1.25.1
 require (
 	github.com/adrg/xdg v0.5.3
 	github.com/alecthomas/kong v1.14.0
-	github.com/evanw/esbuild v0.27.2
 	github.com/google/go-containerregistry v0.20.3
 	github.com/opencontainers/go-digest v1.0.0
 	github.com/opencontainers/image-spec v1.1.1

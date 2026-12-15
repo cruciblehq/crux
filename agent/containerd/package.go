@@ -16,17 +16,17 @@ import (
 // error wrapping [agent.ErrUnsupportedLocalResource] when the agent does not
 // accept local resources. Returns the digest of the archive in the cache. The
 // package cache is trimmed afterwards ([Agent.trimCache]).
-func (c *Agent) ImportPackage(_ context.Context, r io.Reader) (string, error) {
-	if err := c.checkOpen(); err != nil {
+func (a *Agent) ImportPackage(_ context.Context, r io.Reader) (string, error) {
+	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
-	if !c.localResources {
+	if !a.localResources {
 		return "", crex.Newf(agent.ErrUnsupportedLocalResource, "the agent does not accept package archives of local resources")
 	}
-	entry, err := c.cache.Put("", r)
+	entry, err := a.cache.Put("", r)
 	if err != nil {
 		return "", crex.Wrap(ErrImport, err)
 	}
-	c.trimCache()
+	a.trimCache()
 	return entry.Digest, nil
 }

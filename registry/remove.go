@@ -3,9 +3,9 @@ package registry
 import (
 	"context"
 
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/spec/registry/cache"
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry/cache"
 )
 
 // Removes the release ref names from the registry, and its entries from the

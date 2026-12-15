@@ -8,7 +8,7 @@ import (
 
 	"github.com/alecthomas/kong"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Flags that set how crux logs, as [crex.LogOptions] holds them.
@@ -83,7 +83,7 @@ func finish(command string, err error) int {
 		return exitInterrupted
 	}
 	crex.LogError(slog.Default(), err)
-	if id, ok := crex.DetailOf(err, httpx.RequestIDKey); ok {
+	if id, ok := crex.DetailOf(err, xhttp.RequestIDKey); ok {
 		slog.Debug("the server logged this failure", "request", id)
 	}
 	if crex.IsReportable(err) {

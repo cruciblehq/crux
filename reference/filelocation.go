@@ -6,7 +6,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Scheme of a location that names a local package archive.

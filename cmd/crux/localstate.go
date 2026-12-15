@@ -12,7 +12,7 @@ type LocalStateCmd struct{}
 
 // Shows the current state of the local instance.
 func (c *LocalStateCmd) Run(ctx context.Context) error {
-	p, err := compute.ProviderFor(compute.Local)
+	p, err := providerFor(compute.Local)
 	if err != nil {
 		return localStateError(err)
 	}

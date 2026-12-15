@@ -1,8 +1,8 @@
 package registry
 
 import (
-	"github.com/cruciblehq/crux/spec/reference"
-	"github.com/cruciblehq/crux/spec/registry/cache"
+	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/registry/cache"
 )
 
 // Returns the entries of c stored for a resource that ref describes.

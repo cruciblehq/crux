@@ -19,11 +19,6 @@ type JSONFormatter struct {
 	Verbose bool // Whether to include all attributes in the output.
 }
 
-// Creates a new JSON formatter.
-func NewJSONFormatter() *JSONFormatter {
-	return &JSONFormatter{}
-}
-
 // Writes a log record as a JSON line.
 func (f *JSONFormatter) Write(w io.Writer, rctx *RecordContext) error {
 	entry := map[string]any{

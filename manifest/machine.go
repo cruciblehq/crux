@@ -3,7 +3,7 @@ package manifest
 import (
 	"regexp"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // A full git revision: 40 lowercase hexadecimal digits.
@@ -12,10 +12,10 @@ var revisionPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // Holds configuration specific to machine resources.
 //
 // A machine resource holds, for each architecture in [MachineArchs], a disk
-// image ([MachineDiskFile]) and the agent binary ([MachineAgentFile]) that
-// instances booted from it run.
+// image ([MachineDiskFile]). Each image has cruxd and cruxw installed, built
+// from the revision Agent names, and starts cruxd when it boots.
 type Machine struct {
-	Agent string `codec:"agent"` // Full git revision of cruxd that every agent binary is built from.
+	Agent string `codec:"agent"` // Full git revision that the cruxd and cruxw of every image are built from.
 }
 
 // Validates the machine configuration.

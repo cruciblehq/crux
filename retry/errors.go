@@ -1,6 +1,6 @@
 package retry
 
-import "github.com/cruciblehq/crux/utils/crex"
+import "github.com/cruciblehq/crux/crex"
 
 var (
 	ErrTimeout         = crex.New("operation did not succeed in time")

@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Creates a container from the image the request names, held by the lease
@@ -13,7 +13,7 @@ import (
 // Answers 201 with the container and its path in the Location header.
 func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 	var info agent.ContainerInfo
-	if err := httpx.DecodeRequest(r, agent.MediaTypeContainerInfo, agent.BodyFormat, &info); err != nil {
+	if err := xhttp.DecodeRequest(r, agent.MediaTypeContainerInfo, agent.BodyFormat, &info); err != nil {
 		fail(w, err)
 		return
 	}
@@ -22,8 +22,8 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	w.Header().Set(httpx.HeaderLocation, agent.ContainerPath(id))
-	_ = httpx.Write(w, agent.MediaTypeContainer, agent.BodyFormat, http.StatusCreated, agent.Container{ID: id})
+	w.Header().Set(xhttp.HeaderLocation, agent.ContainerPath(id))
+	_ = xhttp.Write(w, agent.MediaTypeContainer, agent.BodyFormat, http.StatusCreated, agent.Container{ID: id})
 }
 
 // Starts the main process of the container.
@@ -47,7 +47,7 @@ func (s *Server) stopContainer(w http.ResponseWriter, r *http.Request) {
 // Applies the tar of files in the request body to the writable snapshot of
 // the container.
 func (s *Server) importContainerFiles(w http.ResponseWriter, r *http.Request) {
-	if err := httpx.CheckContentType(r.Header.Get(httpx.HeaderContentType), agent.MediaTypeFileTree.String()); err != nil {
+	if err := xhttp.CheckContentType(r.Header.Get(xhttp.HeaderContentType), agent.MediaTypeFileTree.String()); err != nil {
 		fail(w, err)
 		return
 	}
@@ -65,13 +65,13 @@ func (s *Server) readContainerImageConfig(w http.ResponseWriter, r *http.Request
 		fail(w, err)
 		return
 	}
-	_ = httpx.Write(w, agent.MediaTypeImageConfig, agent.BodyFormat, http.StatusOK, cfg)
+	_ = xhttp.Write(w, agent.MediaTypeImageConfig, agent.BodyFormat, http.StatusOK, cfg)
 }
 
 // Sets the config of the image the container will commit.
 func (s *Server) updateContainerImageConfig(w http.ResponseWriter, r *http.Request) {
 	var cfg agent.ImageConfig
-	if err := httpx.DecodeRequest(r, agent.MediaTypeImageConfig, agent.BodyFormat, &cfg); err != nil {
+	if err := xhttp.DecodeRequest(r, agent.MediaTypeImageConfig, agent.BodyFormat, &cfg); err != nil {
 		fail(w, err)
 		return
 	}
@@ -87,7 +87,7 @@ func (s *Server) updateContainerImageConfig(w http.ResponseWriter, r *http.Reque
 // Answers 201 with the image and its path in the Location header.
 func (s *Server) commitContainer(w http.ResponseWriter, r *http.Request) {
 	var req agent.CommitRequest
-	if err := httpx.DecodeRequest(r, agent.MediaTypeCommitRequest, agent.BodyFormat, &req); err != nil {
+	if err := xhttp.DecodeRequest(r, agent.MediaTypeCommitRequest, agent.BodyFormat, &req); err != nil {
 		fail(w, err)
 		return
 	}
@@ -96,8 +96,8 @@ func (s *Server) commitContainer(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	w.Header().Set(httpx.HeaderLocation, agent.ImagePath(id))
-	_ = httpx.Write(w, agent.MediaTypeImage, agent.BodyFormat, http.StatusCreated, agent.Image{ID: id})
+	w.Header().Set(xhttp.HeaderLocation, agent.ImagePath(id))
+	_ = xhttp.Write(w, agent.MediaTypeImage, agent.BodyFormat, http.StatusCreated, agent.Image{ID: id})
 }
 
 // Removes the container and its writable snapshot.

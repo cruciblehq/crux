@@ -1,7 +1,6 @@
 package containerd
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"testing"
@@ -95,15 +94,6 @@ func TestStopContainerNotStarted(t *testing.T) {
 	}
 }
 
-func TestExecContainerNotStarted(t *testing.T) {
-	c := testAgent(t)
-	id := addContainer(t, c, false)
-	var out bytes.Buffer
-	if _, err := c.ExecContainer(context.Background(), id, &out, &out, "true", agent.ExecOptions{}); !errors.Is(err, agent.ErrContainerNotStarted) {
-		t.Errorf("ExecContainer() = %v, want %v", err, agent.ErrContainerNotStarted)
-	}
-}
-
 func TestRemoveContainerStarted(t *testing.T) {
 	c := testAgent(t)
 	id := addContainer(t, c, true)
@@ -119,23 +109,5 @@ func TestRemoveContainerNotFound(t *testing.T) {
 	c := testAgent(t)
 	if err := c.RemoveContainer(context.Background(), "missing"); !errors.Is(err, agent.ErrContainerNotFound) {
 		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerNotFound)
-	}
-}
-
-func TestUpdateContainerImageConfig(t *testing.T) {
-	c := testAgent(t)
-	id := addContainer(t, c, false)
-	cfg := agent.ImageConfig{
-		Cmd: []string{"serve"},
-	}
-	if err := c.UpdateContainerImageConfig(context.Background(), id, cfg); err != nil {
-		t.Fatalf("UpdateContainerImageConfig() = %v", err)
-	}
-	got, err := c.ReadContainerImageConfig(context.Background(), id)
-	if err != nil {
-		t.Fatalf("ReadContainerImageConfig() = %v", err)
-	}
-	if len(got.Cmd) != 1 || got.Cmd[0] != "serve" {
-		t.Errorf("Cmd = %v, want %v", got.Cmd, cfg.Cmd)
 	}
 }

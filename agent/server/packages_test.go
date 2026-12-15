@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 func TestImportPackage(t *testing.T) {
@@ -15,7 +15,7 @@ func TestImportPackage(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusCreated)
 	}
-	if loc := w.Header().Get(httpx.HeaderLocation); loc != agent.PackagePath(fakePackageDigest) {
+	if loc := w.Header().Get(xhttp.HeaderLocation); loc != agent.PackagePath(fakePackageDigest) {
 		t.Errorf("Location = %q, want %q", loc, agent.PackagePath(fakePackageDigest))
 	}
 	if a.body != "package" {

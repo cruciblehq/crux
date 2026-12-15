@@ -10,9 +10,9 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/codec"
-	"github.com/cruciblehq/crux/httpx"
 	"github.com/cruciblehq/crux/manifest"
-	"github.com/cruciblehq/crux/mediatype"
+	"github.com/cruciblehq/crux/xhttp"
+	"github.com/cruciblehq/crux/xmime"
 )
 
 const fakePackageDigest = "sha256:abc"
@@ -235,14 +235,14 @@ func newServer(t *testing.T, a *fakeAgent) *Server {
 func serve(h http.Handler, method, path, contentType string, body []byte) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, path, bytes.NewReader(body))
 	if contentType != "" {
-		r.Header.Set(httpx.HeaderContentType, contentType)
+		r.Header.Set(xhttp.HeaderContentType, contentType)
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w
 }
 
-func serveMessage(t *testing.T, h http.Handler, method, path string, mt mediatype.MediaType, v any) *httptest.ResponseRecorder {
+func serveMessage(t *testing.T, h http.Handler, method, path string, mt xmime.MediaType, v any) *httptest.ResponseRecorder {
 	t.Helper()
 	body, err := codec.Encode(v, agent.BodyFormat)
 	if err != nil {
@@ -251,9 +251,9 @@ func serveMessage(t *testing.T, h http.Handler, method, path string, mt mediatyp
 	return serve(h, method, path, mt.With(agent.BodyFormat), body)
 }
 
-func decode(t *testing.T, w *httptest.ResponseRecorder, mt mediatype.MediaType, v any) {
+func decode(t *testing.T, w *httptest.ResponseRecorder, mt xmime.MediaType, v any) {
 	t.Helper()
-	if ct, want := w.Header().Get(httpx.HeaderContentType), mt.With(agent.BodyFormat); ct != want {
+	if ct, want := w.Header().Get(xhttp.HeaderContentType), mt.With(agent.BodyFormat); ct != want {
 		t.Fatalf("Content-Type = %q, want %q", ct, want)
 	}
 	if err := codec.Decode(w.Body.Bytes(), v, agent.BodyFormat); err != nil {
@@ -277,8 +277,8 @@ func checkError(t *testing.T, w *httptest.ResponseRecorder, code agent.ErrorCode
 func TestServeHTTPGivesRequestID(t *testing.T) {
 	w := serve(newServer(t, &fakeAgent{}), http.MethodPost, agent.EnrollPath(), "", nil)
 	e := checkError(t, w, agent.ErrorCodeAgentEnrolled)
-	if e.RequestID == "" || e.RequestID != w.Header().Get(httpx.HeaderRequestID) {
-		t.Errorf("RequestID = %q, want the identifier in header %s", e.RequestID, httpx.HeaderRequestID)
+	if e.RequestID == "" || e.RequestID != w.Header().Get(xhttp.HeaderRequestID) {
+		t.Errorf("RequestID = %q, want the identifier in header %s", e.RequestID, xhttp.HeaderRequestID)
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
@@ -24,7 +23,7 @@ type CacheRemoveCmd struct {
 
 // Executes the cache remove command.
 func (c *CacheRemoveCmd) Run(_ context.Context) error {
-	localCache, err := cache.Open(dirs.Registry())
+	localCache, err := cache.Open(registryDir())
 	if err != nil {
 		return crex.From(err).
 			Description(descRemoveCacheEntries).

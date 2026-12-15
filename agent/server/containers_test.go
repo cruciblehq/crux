@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 func TestCreateContainer(t *testing.T) {
@@ -20,7 +20,7 @@ func TestCreateContainer(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusCreated)
 	}
-	if loc := w.Header().Get(httpx.HeaderLocation); loc != agent.ContainerPath("c1") {
+	if loc := w.Header().Get(xhttp.HeaderLocation); loc != agent.ContainerPath("c1") {
 		t.Errorf("Location = %q, want %q", loc, agent.ContainerPath("c1"))
 	}
 	var c agent.Container
@@ -145,7 +145,7 @@ func TestCommitContainer(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusCreated)
 	}
-	if loc := w.Header().Get(httpx.HeaderLocation); loc != agent.ImagePath("sha256:bbb") {
+	if loc := w.Header().Get(xhttp.HeaderLocation); loc != agent.ImagePath("sha256:bbb") {
 		t.Errorf("Location = %q, want %q", loc, agent.ImagePath("sha256:bbb"))
 	}
 	var img agent.Image

@@ -15,10 +15,9 @@ import (
 
 	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/dirs"
-	"github.com/cruciblehq/crux/file"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
+	"github.com/cruciblehq/crux/xos"
 	"golang.org/x/term"
 )
 
@@ -83,10 +82,10 @@ func (c *registryConfig) save() error {
 	if err != nil {
 		return registryConfigError(err)
 	}
-	if err := os.MkdirAll(dirs.Config(), file.DefaultDirMode); err != nil {
+	if err := os.MkdirAll(configDir(), xos.DefaultDirMode); err != nil {
 		return registryConfigError(err)
 	}
-	if err := file.WriteFile(registryConfigPath(), data, file.DefaultFileMode); err != nil {
+	if err := xos.WriteFile(registryConfigPath(), data, xos.DefaultFileMode); err != nil {
 		return registryConfigError(err)
 	}
 	return nil
@@ -145,12 +144,12 @@ func (c *registryConfig) defaultName() string {
 
 // Returns the path of the registry settings file.
 func registryConfigPath() string {
-	return filepath.Join(dirs.Config(), registriesFile)
+	return filepath.Join(configDir(), registriesFile)
 }
 
 // Returns the path of the file holding the credential of the registry called name.
 func registryCredentialPath(name string) string {
-	return filepath.Join(dirs.Secrets(), registrySecretPrefix+name)
+	return filepath.Join(secretsDir(), registrySecretPrefix+name)
 }
 
 // Returns the credential stored for the registry called name, or an empty string.
@@ -171,14 +170,14 @@ func registryCredential(name string) (string, error) {
 // Stores credential as the credential of the registry called name, readable
 // only by the user.
 func storeRegistryCredential(name, credential string) error {
-	err := os.MkdirAll(dirs.Secrets(), file.OwnerDirMode)
+	err := os.MkdirAll(secretsDir(), xos.OwnerDirMode)
 	if err == nil {
-		err = file.WriteFile(registryCredentialPath(name), []byte(credential), file.OwnerFileMode)
+		err = xos.WriteFile(registryCredentialPath(name), []byte(credential), xos.OwnerFileMode)
 	}
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description("cannot store credential").
-			Reason("the credential could not be written to %s", dirs.Secrets()).
+			Reason("the credential could not be written to %s", secretsDir()).
 			Err()
 	}
 	return nil
@@ -209,7 +208,7 @@ func openRegistrySource(name string) (registry.Source, error) {
 	if err != nil {
 		return registry.Source{}, err
 	}
-	src, err := registry.NewSource(reg, defaultNamespace, dirs.Registry(), credentials)
+	src, err := registry.NewSource(reg, defaultNamespace, registryDir(), credentials)
 	if err != nil {
 		return registry.Source{}, err
 	}

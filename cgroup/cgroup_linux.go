@@ -10,7 +10,7 @@ import (
 	"syscall"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/file"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Descriptions of errors from [Remove] and [Start].
@@ -28,7 +28,7 @@ func Create(cgroup string) error {
 			Description("cannot create cgroup").
 			Err()
 	}
-	if err := os.MkdirAll(filepath.Join(Root, cgroup), file.DefaultDirMode); err != nil {
+	if err := os.MkdirAll(filepath.Join(Root, cgroup), xos.DefaultDirMode); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description("cannot create cgroup").
 			Detail("cgroup", cgroup).

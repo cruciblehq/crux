@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Calls fn until it returns nil, waiting between attempts as strategy says.

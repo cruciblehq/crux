@@ -19,7 +19,7 @@ type LocalRestartCmd struct{}
 func (c *LocalRestartCmd) Run(ctx context.Context) error {
 	slog.Info("restarting local instance...")
 
-	p, err := compute.ProviderFor(compute.Local)
+	p, err := providerFor(compute.Local)
 	if err != nil {
 		return localRestartError(err)
 	}
@@ -38,7 +38,7 @@ func (c *LocalRestartCmd) Run(ctx context.Context) error {
 		}
 	}
 
-	if err := p.StartInstance(ctx, name); err != nil {
+	if err := startInstance(ctx, p, name, name); err != nil {
 		return localRestartError(err)
 	}
 

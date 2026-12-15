@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/reference"
 )
 
 func TestResourceInfo_Validate_Valid(t *testing.T) {

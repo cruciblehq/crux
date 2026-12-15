@@ -3,7 +3,7 @@ package registry
 import (
 	"context"
 
-	"github.com/cruciblehq/crux/spec/reference"
+	"github.com/cruciblehq/crux/reference"
 )
 
 // Supplies the credential to send to a registry.

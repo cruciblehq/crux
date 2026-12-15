@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/cruciblehq/crux/file"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry/cache"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Limits of the package cache.
@@ -33,8 +33,8 @@ const (
 // it was stored or extracted within [cacheMinAge], which covers a package
 // imported for a blueprint about to be created. Failures are logged and not
 // returned, since the cache only saves downloads.
-func (c *Agent) trimCache() {
-	usage, err := file.DiskUsage(c.cacheDir)
+func (a *Agent) trimCache() {
+	usage, err := xos.DiskUsage(a.cacheDir)
 	if err != nil {
 		logFailure(descTrimCache, recoveryCache, err)
 		return
@@ -42,16 +42,16 @@ func (c *Agent) trimCache() {
 	if usage < cacheHighWatermark {
 		return
 	}
-	entries, err := c.cache.List()
+	entries, err := a.cache.List()
 	if err != nil {
 		logFailure(descTrimCache, recoveryCache, err)
 		return
 	}
-	for _, e := range c.unusedEntries(entries, time.Now()) {
+	for _, e := range a.unusedEntries(entries, time.Now()) {
 		if usage < cacheLowWatermark {
 			return
 		}
-		if err := c.cache.Delete(e.Digest); err != nil {
+		if err := a.cache.Delete(e.Digest); err != nil {
 			logFailure("cannot remove a package from the cache", recoveryCache, err, "digest", e.Digest)
 			continue
 		}
@@ -59,7 +59,7 @@ func (c *Agent) trimCache() {
 			"digest", e.Digest,
 			"reference", e.Reference,
 		)
-		if usage, err = file.DiskUsage(c.cacheDir); err != nil {
+		if usage, err = xos.DiskUsage(a.cacheDir); err != nil {
 			logFailure(descTrimCache, recoveryCache, err)
 			return
 		}
@@ -68,8 +68,8 @@ func (c *Agent) trimCache() {
 
 // Returns the entries no blueprint names and none used within [cacheMinAge]
 // before now, least recently used first.
-func (c *Agent) unusedEntries(entries []*cache.Entry, now time.Time) []*cache.Entry {
-	named := c.namedDigests()
+func (a *Agent) unusedEntries(entries []*cache.Entry, now time.Time) []*cache.Entry {
+	named := a.namedDigests()
 	cutoff := now.Add(-cacheMinAge).Unix()
 	var unused []*cache.Entry
 	for _, e := range entries {
@@ -77,19 +77,19 @@ func (c *Agent) unusedEntries(entries []*cache.Entry, now time.Time) []*cache.En
 			unused = append(unused, e)
 		}
 	}
-	slices.SortFunc(unused, func(a, b *cache.Entry) int {
-		return cmp.Compare(a.UsedAt, b.UsedAt)
+	slices.SortFunc(unused, func(x, y *cache.Entry) int {
+		return cmp.Compare(x.UsedAt, y.UsedAt)
 	})
 	return unused
 }
 
 // Returns the digests of the packages that the services of the blueprints on
 // the instance name.
-func (c *Agent) namedDigests() map[string]bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (a *Agent) namedDigests() map[string]bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	named := make(map[string]bool)
-	for _, b := range c.blueprints {
+	for _, b := range a.blueprints {
 		for _, s := range b.info.Services {
 			ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
 			if err != nil || ref.Digest() == nil {

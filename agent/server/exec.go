@@ -4,7 +4,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Executes a command in the container and streams its output.
@@ -15,12 +15,12 @@ import (
 // framed by [agent.ExecWriter] and flushed as they are produced.
 func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
 	var req agent.ExecRequest
-	if err := httpx.DecodeRequest(r, agent.MediaTypeExecRequest, agent.BodyFormat, &req); err != nil {
+	if err := xhttp.DecodeRequest(r, agent.MediaTypeExecRequest, agent.BodyFormat, &req); err != nil {
 		fail(w, err)
 		return
 	}
 
-	w.Header().Set(httpx.HeaderContentType, agent.MediaTypeExecResponse.String())
+	w.Header().Set(xhttp.HeaderContentType, agent.MediaTypeExecResponse.String())
 	w.WriteHeader(http.StatusOK)
 
 	out := agent.NewExecWriter(w)

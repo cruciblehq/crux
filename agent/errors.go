@@ -21,5 +21,6 @@ var (
 	ErrInvalidDigest            = crex.New("invalid digest")
 	ErrEndpointNotFound         = crex.New("endpoint not found")
 	ErrUnavailable              = crex.New("agent is unavailable")
+	ErrNotEnrolled              = crex.New("agent is not enrolled")
 	ErrClosed                   = crex.New("agent is closed")
 )

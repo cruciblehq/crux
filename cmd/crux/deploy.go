@@ -253,11 +253,11 @@ func checkProvider(name string) error {
 //
 // description describes a failure to connect ([localError]).
 func connectAgent(ctx context.Context, provider, instance, description string) (agent.Agent, error) {
-	p, err := compute.ProviderFor(compute.ProviderName(provider))
+	p, err := providerFor(compute.ProviderName(provider))
 	if err != nil {
 		return nil, err
 	}
-	a, err := p.ConnectInstance(ctx, instance)
+	a, err := dialAgent(ctx, p, instance, instance)
 	if err != nil {
 		return nil, localError(err, description, "Run 'crux local start' to start the local environment first.")
 	}

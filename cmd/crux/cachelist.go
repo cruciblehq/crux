@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/dirs"
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
@@ -19,7 +18,7 @@ type CacheListCmd struct{}
 func (c *CacheListCmd) Run(_ context.Context) error {
 	const description = "cannot list cache entries"
 
-	localCache, err := cache.Open(dirs.Registry())
+	localCache, err := cache.Open(registryDir())
 	if err != nil {
 		return crex.From(err).
 			Description(description).

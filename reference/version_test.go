@@ -3,7 +3,7 @@ package reference
 import (
 	"testing"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 func mustParseVersion(t *testing.T, s string) *Version {

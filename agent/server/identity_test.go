@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/codec"
-	"github.com/cruciblehq/crux/file"
 	"github.com/cruciblehq/crux/trust"
+	"github.com/cruciblehq/crux/xos"
 )
 
 type testCA struct {
@@ -261,8 +261,8 @@ func TestEnrollment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != file.OwnerFileMode {
-		t.Errorf("key mode = %v, want %v", info.Mode().Perm(), file.OwnerFileMode)
+	if info.Mode().Perm() != xos.OwnerFileMode {
+		t.Errorf("key mode = %v, want %v", info.Mode().Perm(), xos.OwnerFileMode)
 	}
 	if _, err := id.proof(tls.ConnectionState{}); !errors.Is(err, ErrAlreadyEnrolled) {
 		t.Errorf("proof() = %v, want %v", err, ErrAlreadyEnrolled)

@@ -44,14 +44,6 @@ type PrettyFormatter struct {
 	Verbose  bool // Whether to show every fact of the record below its message.
 }
 
-// Creates a new pretty formatter.
-//
-// If useColor is true, log levels are colored using ANSI escape codes.
-// Verbose mode is disabled by default.
-func NewPrettyFormatter(useColor bool) *PrettyFormatter {
-	return &PrettyFormatter{UseColor: useColor}
-}
-
 // Writes a log record: its message on one line, then its fields one per line.
 func (f *PrettyFormatter) Write(w io.Writer, rctx *RecordContext) error {
 	var sb strings.Builder

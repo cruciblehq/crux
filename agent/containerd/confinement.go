@@ -12,9 +12,9 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Directories on the instance that hold the state of containerd and cruxd. A
-// worker that reaches one controls the instance.
-var stateDirs = []string{"/run/containerd", "/var/lib/containerd", "/run/cruxd", "/var/lib/cruxd"}
+// Directories on the instance that hold the state of containerd. A worker that
+// reaches one controls the instance.
+var containerdDirs = []string{"/run/containerd", "/var/lib/containerd"}
 
 // Capabilities that let a process leave its container: mounting and namespace
 // changes, loading kernel modules, raw device access, tracing other processes,
@@ -27,11 +27,11 @@ var escapeCapabilities = []string{"CAP_SYS_ADMIN", "CAP_SYS_MODULE", "CAP_SYS_RA
 // A spec fails when a bind mount reaches a directory that holds the state of
 // the instance, or when it grants a capability that lets a process leave its
 // container. Fails with an error wrapping [agent.ErrInvalidBlueprintInfo].
-func (c *Agent) checkConfinement(info agent.BlueprintInfo) error {
+func (a *Agent) checkConfinement(info agent.BlueprintInfo) error {
 	for _, sliceID := range slices.Sorted(maps.Keys(info.Slices)) {
 		for _, rp := range info.Slices[sliceID].Replicas {
 			for _, w := range rp.Workers {
-				if err := c.checkWorkerSpec(w.Spec.OCI); err != nil {
+				if err := a.checkWorkerSpec(w.Spec.OCI); err != nil {
 					return atWorker(err, rp, w)
 				}
 			}
@@ -41,8 +41,8 @@ func (c *Agent) checkConfinement(info agent.BlueprintInfo) error {
 }
 
 // Checks the mounts and the capabilities of the container spec of a worker.
-func (c *Agent) checkWorkerSpec(spec specs.Spec) error {
-	if err := checkMounts(spec.Mounts, c.protectedDirs()); err != nil {
+func (a *Agent) checkWorkerSpec(spec specs.Spec) error {
+	if err := checkMounts(spec.Mounts, a.protectedDirs()); err != nil {
 		return err
 	}
 	if spec.Process == nil {
@@ -52,12 +52,12 @@ func (c *Agent) checkWorkerSpec(spec specs.Spec) error {
 }
 
 // Returns the directories a worker must not reach: the state directories of
-// the instance, and the directories c keeps blueprints, its cache, and the
-// sockets of workers in.
-func (c *Agent) protectedDirs() []string {
-	dirs := append(slices.Clone(stateDirs), c.blueprintDir, c.cacheDir)
-	if c.sockets != nil {
-		dirs = append(dirs, c.sockets.Dir())
+// containerd, the state directory of a, and the directory of the sockets of
+// workers.
+func (a *Agent) protectedDirs() []string {
+	dirs := append(slices.Clone(containerdDirs), a.stateDir)
+	if a.sockets != nil {
+		dirs = append(dirs, a.sockets.Dir())
 	}
 	return dirs
 }

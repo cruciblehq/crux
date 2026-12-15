@@ -3,7 +3,7 @@ package reference
 import (
 	"regexp"
 
-	"github.com/cruciblehq/crux/utils/crex"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Longest namespace or resource name.

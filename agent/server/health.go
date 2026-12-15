@@ -6,7 +6,7 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Answers 204 when the agent can serve requests.
@@ -18,7 +18,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		failure := crex.From(err).
 			Description("health check failed").
 			Err()
-		crex.LogError(slog.Default(), failure, httpx.RequestIDKey, w.Header().Get(httpx.HeaderRequestID))
+		crex.LogError(slog.Default(), failure, xhttp.RequestIDKey, w.Header().Get(xhttp.HeaderRequestID))
 		writeError(w, agent.ErrorCodeUnavailable, "the agent cannot reach containerd")
 		return
 	}

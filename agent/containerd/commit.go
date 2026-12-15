@@ -30,12 +30,12 @@ const (
 )
 
 // Returns the config of the image [Agent.CommitContainer] will create.
-func (c *Agent) ReadContainerImageConfig(ctx context.Context, id agent.ContainerID) (_ agent.ImageConfig, err error) {
+func (a *Agent) ReadContainerImageConfig(ctx context.Context, id agent.ContainerID) (_ agent.ImageConfig, err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return agent.ImageConfig{}, err
 	}
-	ctr, release, err := c.container(id)
+	ctr, release, err := a.container(id)
 	if err != nil {
 		return agent.ImageConfig{}, err
 	}
@@ -44,11 +44,11 @@ func (c *Agent) ReadContainerImageConfig(ctx context.Context, id agent.Container
 }
 
 // Sets the config of the image [Agent.CommitContainer] will create.
-func (c *Agent) UpdateContainerImageConfig(_ context.Context, id agent.ContainerID, cfg agent.ImageConfig) error {
-	if err := c.checkOpen(); err != nil {
+func (a *Agent) UpdateContainerImageConfig(_ context.Context, id agent.ContainerID, cfg agent.ImageConfig) error {
+	if err := a.checkOpen(); err != nil {
 		return err
 	}
-	ctr, release, err := c.container(id)
+	ctr, release, err := a.container(id)
 	if err != nil {
 		return err
 	}
@@ -59,12 +59,12 @@ func (c *Agent) UpdateContainerImageConfig(_ context.Context, id agent.Container
 
 // Creates an image from the current state of the container, held by the
 // lease of the container.
-func (c *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (_ agent.ImageID, err error) {
+func (a *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (_ agent.ImageID, err error) {
 	defer tagUnavailable(&err)
-	if err := c.checkOpen(); err != nil {
+	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
-	ctr, release, err := c.container(id)
+	ctr, release, err := a.container(id)
 	if err != nil {
 		return "", err
 	}
@@ -73,7 +73,7 @@ func (c *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, creat
 	if err != nil {
 		return "", err
 	}
-	c.holdImage(ctr.lease, img)
+	a.holdImage(ctr.lease, img)
 	return img, nil
 }
 

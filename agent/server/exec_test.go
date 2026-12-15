@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/httpx"
+	"github.com/cruciblehq/crux/xhttp"
 )
 
 func TestExecContainer(t *testing.T) {
@@ -15,7 +15,7 @@ func TestExecContainer(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 	}
-	if ct := w.Header().Get(httpx.HeaderContentType); ct != agent.MediaTypeExecResponse.String() {
+	if ct := w.Header().Get(xhttp.HeaderContentType); ct != agent.MediaTypeExecResponse.String() {
 		t.Errorf("Content-Type = %q, want %q", ct, agent.MediaTypeExecResponse)
 	}
 	if a.command != "make" {

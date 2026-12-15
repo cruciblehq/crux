@@ -1,0 +1,170 @@
+package authority
+
+import (
+	"context"
+	"crypto/x509"
+	"errors"
+	"time"
+
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/agent/client"
+	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/retry"
+	"github.com/cruciblehq/crux/trust"
+)
+
+// Instance readiness timing.
+const (
+	instanceReadyTimeout = 15 * time.Minute // Longest wait for an instance to enroll and report healthy.
+	instancePollInterval = 2 * time.Second  // Wait between readiness attempts.
+	instanceTryTimeout   = 5 * time.Second  // Longest wait for one readiness attempt.
+)
+
+// Creates the record of the instance name and returns its enrollment data.
+//
+// The record keeps the instance identifier and token so the authority can
+// enroll the instance once it boots. The enrollment data is the JSON of a
+// [trust.Enrollment], which cruxd reads at boot. Fails with [ErrRecordExists]
+// when the instance has a record.
+func (a *Authority) CreateInstance(name string) ([]byte, error) {
+	rec, err := createRecord(a.instancesDir, name)
+	if err != nil {
+		return nil, err
+	}
+	return codec.Encode(trust.Enrollment{
+		Instance:    rec.ID,
+		Root:        a.root.Raw,
+		Revocations: a.crl.Raw,
+		Token:       rec.Token,
+	}, codec.JSON)
+}
+
+// Removes the record of the instance name.
+//
+// Fails with [ErrRecordNotFound] when the instance has no record.
+func (a *Authority) RemoveInstance(name string) error {
+	return removeRecord(a.instancesDir, name)
+}
+
+// Enrolls the instance name, whose agent listens at addr.
+//
+// The agent proves it holds the token from the instance's record, the root
+// signs the agent's certificate and the agent installs it, and the token is
+// then dropped from the record.
+func (a *Authority) EnrollInstance(ctx context.Context, name, addr string) error {
+	rec, err := readRecord(a.instancesDir, name)
+	if err != nil {
+		return err
+	}
+	cert, err := a.Client()
+	if err != nil {
+		return err
+	}
+	// TLS cannot verify an agent that has not enrolled, so the token proof does.
+	c := client.DialEnrollment(addr, trust.EnrollConfig(cert))
+	defer c.Close()
+
+	csr, err := requestEnrollment(ctx, c, rec.Token)
+	if err != nil {
+		return err
+	}
+	der, err := a.SignAgent(csr, rec.ID)
+	if err != nil {
+		return err
+	}
+	if err := c.Certify(ctx, der); err != nil {
+		return err
+	}
+
+	rec.Token = nil
+	return updateRecord(a.instancesDir, name, rec)
+}
+
+// Connects to the agent of the enrolled instance name at addr over mutual
+// TLS.
+//
+// Only the agent certificate the root signed for this instance is accepted,
+// and the revocation list is sent in the handshake. Fails with
+// [ErrInstanceNotEnrolled] when the instance has not enrolled.
+func (a *Authority) ConnectInstance(ctx context.Context, name, addr string) (agent.Agent, error) {
+	rec, err := readRecord(a.instancesDir, name)
+	if err != nil {
+		return nil, err
+	}
+	if !rec.enrolled() {
+		return nil, crex.Newf(ErrInstanceNotEnrolled, "instance %q has not enrolled", name)
+	}
+	cert, err := a.Client()
+	if err != nil {
+		return nil, err
+	}
+	cfg := trust.ClientConfig(cert, a.root, a.crl, rec.ID)
+	return client.Dial(ctx, addr, cfg, a.crl.Raw)
+}
+
+// Blocks until the instance name, whose agent listens at addr, is enrolled
+// and its agent reports healthy.
+//
+// Enrolls the instance when it has not enrolled yet. Retries every
+// [instancePollInterval], because the instance may still be booting. Returns
+// an error when ctx ends or [instanceReadyTimeout] passes.
+func (a *Authority) AwaitInstance(ctx context.Context, name, addr string) error {
+	interval, err := retry.NewConstant(instancePollInterval)
+	if err != nil {
+		return err
+	}
+	err = retry.Poll(ctx, instanceReadyTimeout, interval, func(ctx context.Context) error {
+		return a.instanceReady(ctx, name, addr)
+	})
+	if errors.Is(err, retry.ErrTimeout) {
+		return crex.From(err).
+			Description("cannot reach the instance").
+			Reason("cruxd did not become healthy within %s", crex.Safe(instanceReadyTimeout)).
+			Recovery("Recreate the instance, then try again.").
+			Err()
+	}
+	return err
+}
+
+// Enrolls the instance if it has not enrolled yet, then checks its health.
+func (a *Authority) instanceReady(ctx context.Context, name, addr string) error {
+	ctx, cancel := context.WithTimeout(ctx, instanceTryTimeout)
+	defer cancel()
+
+	rec, err := readRecord(a.instancesDir, name)
+	if err != nil {
+		return err
+	}
+	if !rec.enrolled() {
+		if err := a.EnrollInstance(ctx, name, addr); err != nil {
+			return err
+		}
+	}
+	return a.instanceHealthy(ctx, name, addr)
+}
+
+// Connects to the agent of the enrolled instance and checks its health.
+func (a *Authority) instanceHealthy(ctx context.Context, name, addr string) error {
+	ctx, cancel := context.WithTimeout(ctx, instanceTryTimeout)
+	defer cancel()
+
+	ag, err := a.ConnectInstance(ctx, name, addr)
+	if err != nil {
+		return err
+	}
+	defer ag.Close()
+	return ag.Health(ctx)
+}
+
+// Asks the agent for its certificate request and checks it.
+//
+// The agent must prove it holds token on the TLS session of c, and the
+// request must carry the key the agent used in TLS.
+func requestEnrollment(ctx context.Context, c *client.Client, token []byte) (*x509.CertificateRequest, error) {
+	er, state, err := c.Enroll(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return trust.VerifyEnrollment(state, er.Request, er.Proof, token)
+}
