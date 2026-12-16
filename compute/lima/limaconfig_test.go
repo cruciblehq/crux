@@ -101,7 +101,20 @@ func TestConfigTemplate_NoUserDataNoPorts(t *testing.T) {
 	if err := limaConfigTemplate.Execute(&buf, buildLimaConfig("/tmp/test.qcow2", nil, nil)); err != nil {
 		t.Fatalf("template execution: %v", err)
 	}
-	if output := buf.String(); strings.Contains(output, "provision:") || strings.Contains(output, "portForwards:") {
-		t.Errorf("config has provisioning or port forwards without user data or ports:\n%s", output)
+	if output := buf.String(); strings.Contains(output, "mode: data") || strings.Contains(output, "portForwards:") {
+		t.Errorf("config has user data or port forwards without user data or ports:\n%s", output)
+	}
+}
+
+func TestConfigTemplate_EmptiesSubordinateIDs(t *testing.T) {
+	var buf bytes.Buffer
+	if err := limaConfigTemplate.Execute(&buf, buildLimaConfig("/tmp/test.qcow2", nil, nil)); err != nil {
+		t.Fatalf("template execution: %v", err)
+	}
+	output := buf.String()
+	for _, s := range []string{"mode: system", ": >/etc/subuid", ": >/etc/subgid"} {
+		if !strings.Contains(output, s) {
+			t.Errorf("config missing %q\nfull output:\n%s", s, output)
+		}
 	}
 }

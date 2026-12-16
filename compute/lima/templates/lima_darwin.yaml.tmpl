@@ -31,11 +31,21 @@ containerd:
 
 # Nothing on this computer is shared into the instance.
 mounts: []
+
+# Lima gives its user subordinate user and group IDs on every boot, for
+# rootless containers. They reach the IDs cruxd assigns to the servers of
+# workers, so they are removed on every boot, before cruxd starts.
+provision:
+  - mode: system
+    script: |
+      #!/bin/sh
+      set -eu
+      : >/etc/subuid
+      : >/etc/subgid
 {{- if .UserData }}
 
-# Writes the user data the instance was created with to its path on every
-# boot, readable only by root.
-provision:
+  # Writes the user data the instance was created with to its path on every
+  # boot, readable only by root.
   - mode: data
     path: {{ .UserDataPath }}
     owner: "root:root"
