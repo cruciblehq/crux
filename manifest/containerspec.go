@@ -2,22 +2,16 @@ package manifest
 
 import (
 	"github.com/cruciblehq/crux/crex"
-	"github.com/opencontainers/runtime-spec/specs-go"
 )
 
 // Spec of a worker's container.
 //
-// Covers what the OCI runtime applies when it creates the container: the OCI
-// runtime spec, the network rules of the container, and related settings.
+// Holds only what Crucible models. The agent builds the OCI runtime spec of
+// the container itself, so a blueprint cannot ask the runtime for anything
+// the agent does not grant.
 type ContainerSpec struct {
 
-	// Full OCI runtime spec passed to the OCI runtime at container creation.
-	//
-	// Contains namespaces, capabilities, seccomp filter, cgroup device rules,
-	// mounts, environment, and every other setting the OCI runtime applies.
-	OCI specs.Spec `codec:"oci"`
-
-	// Network rules of the container.
+	// The container's network rules.
 	//
 	// These entries are derived from the deployment topology and describe the
 	// allowed inbound and outbound traffic for the service. The rules are

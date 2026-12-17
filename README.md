@@ -17,7 +17,7 @@ Crucible reimagines how software is built by separating app development into
 two layers:
 
 * Developers contribute the **operational logic** that makes systems function.
-These contributions - called _resources_ - define services and how frontends
+These contributions — called _resources_ — define services and how frontends
 interact with them. This is the engine that powers Crucible's ecosystem.
 
 * Product professionals handle the **composition stage**. They choose which
