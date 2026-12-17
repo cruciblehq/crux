@@ -21,7 +21,6 @@ func testAgent(t *testing.T) *Agent {
 	stateDir := t.TempDir()
 	return &Agent{
 		namespace:    DefaultNamespace,
-		stateDir:     stateDir,
 		blueprintDir: filepath.Join(stateDir, blueprintDirName),
 		restarts:     restarts,
 		leases:       make(map[agent.LeaseID]*lease),

@@ -18,31 +18,39 @@ import (
 // Description of errors from [NewOpener].
 const descCreateOpener = "cannot prepare the sockets of the workers"
 
-// Opens the socket of each worker on the instance.
+// Datagram socket journald takes native entries on.
+const journalSocket = "/run/systemd/journal/socket"
+
+// Opens each worker's socket on the instance.
 //
-// The socket of each worker lives in a directory of its own under dir, and the
+// Each worker's socket lives in a directory of its own under dir, and the
 // worker's server, the program cruxw, serves it. Each server gets a user and
-// group ID of its own from the pool, and a socket connected to journald at
-// journal for its log. Sockets do not outlive the agent, so whatever an earlier
-// run left in dir is removed when the opener is created.
+// group ID of its own from the pool, and a socket connected to journald for
+// its log. Sockets do not outlive the agent, so whatever an earlier run left
+// in dir is removed when the opener is created.
 type Opener struct {
-	dir      string         // Directory that holds the directory of each socket.
+	dir      string         // Directory that holds each socket's directory.
 	program  string         // Path of the program that serves each socket.
 	args     []string       // Arguments the program is started with, after its path.
-	journal  string         // Path of the datagram socket of journald.
+	journal  string         // Path of journald's datagram socket.
 	ids      *idPool        // User and group IDs of the servers.
 	restarts retry.Strategy // Delay before each restart of a server that exits.
-	logger   *slog.Logger   // Receives the failures of the servers.
+	logger   *slog.Logger   // Receives the servers' failures.
 }
 
-// Creates the opener, with the sockets of the workers under dir, each served
-// by the program at program, started with args, and writing its log to the
-// journald socket at journal.
+// Creates the opener, with the workers' sockets under dir, each served by the
+// program at program, started with args, and writing its log to journald.
 //
-// dir is created again, empty, and reachable only by the current user. A
-// server that exits on its own is started again, and its exit goes to logger.
+// dir is reset: created again, empty, and reachable only by the current user.
+// A server that exits on its own is started again, and its exit goes to logger.
 // A nil logger discards it.
-func NewOpener(dir, program string, args []string, journal string, logger *slog.Logger) (*Opener, error) {
+func NewOpener(dir, program string, args []string, logger *slog.Logger) (*Opener, error) {
+	return newJournaledOpener(dir, program, args, journalSocket, logger)
+}
+
+// Creates the opener as [NewOpener] does, with the servers writing their log
+// to the journald socket at journal.
+func newJournaledOpener(dir, program string, args []string, journal string, logger *slog.Logger) (*Opener, error) {
 	restarts, err := retry.NewExponential(minRestartDelay, 2, maxRestartDelay)
 	if err != nil {
 		return nil, crex.From(err).
@@ -53,17 +61,8 @@ func NewOpener(dir, program string, args []string, journal string, logger *slog.
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	if err := os.RemoveAll(dir); err != nil {
-		return nil, crex.From(crex.Explain(err)).
-			Description(descCreateOpener).
-			Reason("the directory %s could not be emptied", dir).
-			Err()
-	}
-	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
-		return nil, crex.From(crex.Explain(err)).
-			Description(descCreateOpener).
-			Reason("the directory %s could not be created", dir).
-			Err()
+	if err := resetDir(dir); err != nil {
+		return nil, err
 	}
 	return &Opener{
 		dir:      dir,
@@ -76,13 +75,31 @@ func NewOpener(dir, program string, args []string, journal string, logger *slog.
 	}, nil
 }
 
-// Returns the directory that holds the directory of each socket.
+// Removes dir with everything in it, and creates it again, empty and reachable
+// only by the current user.
+func resetDir(dir string) error {
+	if err := os.RemoveAll(dir); err != nil {
+		return crex.From(crex.Explain(err)).
+			Description(descCreateOpener).
+			Reason("the directory %s could not be removed", dir).
+			Err()
+	}
+	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
+		return crex.From(crex.Explain(err)).
+			Description(descCreateOpener).
+			Reason("the directory %s could not be created", dir).
+			Err()
+	}
+	return nil
+}
+
+// Returns the directory that holds each socket's directory.
 func (o *Opener) Dir() string {
 	return o.dir
 }
 
-// Returns a new socket connected to journald, for the log of a server. The
-// caller closes it.
+// Returns a new socket connected to journald, for a server's log. The caller
+// closes it.
 func (o *Opener) dialJournal() (*os.File, error) {
 	conn, err := net.DialUnix("unixgram", nil, &net.UnixAddr{
 		Name: o.journal,
@@ -107,10 +124,10 @@ func (o *Opener) dialJournal() (*os.File, error) {
 // Opens a socket for worker w of replica in blueprint id, and starts the
 // server that serves it.
 //
-// cgroupPath is the cgroup of the worker, as a path from the root of the
-// cgroup hierarchy, and holds a cgroup for each container of the worker. The
-// server runs in a cgroup of its own below it ([control.ServerCgroup]), and
-// answers only processes in the other cgroups below it.
+// cgroupPath is the worker's cgroup, as a path from the root of the cgroup
+// hierarchy, and holds a cgroup for each container of the worker. The server
+// runs in a cgroup of its own below it ([control.ServerCgroup]), and answers
+// only processes in the other cgroups below it.
 func (o *Opener) Open(id manifest.BlueprintID, replica manifest.Replica, w manifest.Worker, cgroupPath string) (*Socket, error) {
 	a := control.Assignment{
 		Identity: worker.Identity{

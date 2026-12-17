@@ -28,7 +28,7 @@ const (
 	shutdownTimeout   = 10 * time.Second  // Grace period for in-flight requests to finish during shutdown.
 )
 
-// Name of the program, in its usage and its log.
+// The program's name, in its usage and its log.
 const programName = "cruxd"
 
 // Description of errors from starting the agent.
@@ -81,7 +81,7 @@ func serve(logger *slog.Logger, opts options) error {
 	}
 	defer ln.Close()
 
-	id, err := server.LoadIdentity(stateDir, opts.Enrollment)
+	id, err := server.LoadIdentity(identityDir(), opts.Enrollment)
 	if err != nil {
 		return identityError(err)
 	}
@@ -105,24 +105,19 @@ func serve(logger *slog.Logger, opts options) error {
 	return run(logger, srv, ln)
 }
 
-// Starts the agent on containerd with opts and the sockets of the workers
-// ([openSockets]), then recovers the state of the instance ([recoverAgent]).
+// Starts the agent on containerd with opts and the workers' sockets
+// ([openSockets]), then recovers the instance's state ([recoverAgent]).
 func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
 	sockets, err := openSockets(opts, logger)
 	if err != nil {
 		return nil, err
 	}
-	agent, err := containerd.New(
-		containerd.DefaultSocket,
-		containerd.DefaultNamespace,
-		stateDir,
-		sockets,
-		!opts.NoLocalResources,
-	)
+	cfg := agentConfig(opts)
+	agent, err := containerd.New(cfg, sockets)
 	if err != nil {
 		return nil, crex.From(err).
 			Description(descStartAgent).
-			Recovery("Make sure that containerd serves %s and that %s can be written, then restart cruxd.", containerd.DefaultSocket, stateDir).
+			Recovery("Make sure that containerd serves %s and that %s and %s can be written, then restart cruxd.", cfg.ContainerdSocket, cfg.StateDir, cfg.RuntimeDir).
 			Err()
 	}
 	if err := recoverAgent(agent); err != nil {
@@ -132,26 +127,38 @@ func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
 	return agent, nil
 }
 
+// Returns the config of the agent on containerd, with the directories of
+// cruxd and opts.
+func agentConfig(opts options) containerd.Config {
+	return containerd.Config{
+		ContainerdSocket: containerd.DefaultContainerdSocket,
+		Namespace:        containerd.DefaultNamespace,
+		StateDir:         agentStateDir(),
+		RuntimeDir:       agentRuntimeDir(),
+		LocalResources:   !opts.NoLocalResources,
+	}
+}
+
 // Checks that the user and group IDs of the servers of the workers' sockets are
-// free, and returns the opener of those sockets. The servers log to journald,
-// with the flags of cruxd, and their failures go to logger.
+// free, and returns those sockets' opener. The servers log to journald, with
+// cruxd's flags, and their failures go to logger.
 func openSockets(opts options, logger *slog.Logger) (*supervisor.Opener, error) {
-	if err := supervisor.CheckIDs(etcDir); err != nil {
+	if err := supervisor.CheckIDs(); err != nil {
 		return nil, crex.From(err).
 			Description(descStartAgent).
 			Err()
 	}
-	sockets, err := supervisor.NewOpener(socketDir, opts.Cruxw, opts.Log.args(), journalSocket, logger)
+	sockets, err := supervisor.NewOpener(socketDir(), opts.Cruxw, opts.Log.args(), logger)
 	if err != nil {
 		return nil, crex.From(err).
-			Recovery("Make sure that %s can be written, then restart cruxd.", socketDir).
+			Recovery("Make sure that %s can be written, then restart cruxd.", socketDir()).
 			Err()
 	}
 	return sockets, nil
 }
 
 // Removes the containers an earlier run of agent left, and restores the
-// blueprints of the instance.
+// instance's blueprints.
 func recoverAgent(agent *containerd.Agent) error {
 	if err := agent.Prune(context.Background()); err != nil {
 		return crex.From(err).
@@ -162,7 +169,7 @@ func recoverAgent(agent *containerd.Agent) error {
 	if err := agent.Restore(context.Background()); err != nil {
 		return crex.From(err).
 			Description("cannot restore blueprints").
-			Recovery("Make sure that containerd is running and that the blueprint records in %s can be read, then restart cruxd.", stateDir).
+			Recovery("Make sure that containerd is running and that the blueprint records in %s can be read, then restart cruxd.", agentStateDir()).
 			Err()
 	}
 	return nil
@@ -204,8 +211,7 @@ func run(logger *slog.Logger, srv *http.Server, ln net.Listener) error {
 //
 // Missing enrollment data is the fault of whoever starts cruxd, who must pass
 // it. Enrollment data that is not valid, and a saved identity that cannot be
-// read, come from the provisioning of the instance, which is the environment
-// of cruxd.
+// read, come from the instance's provisioning, which is cruxd's environment.
 func identityError(err error) error {
 	b := crex.From(err).Description("cannot load the agent identity")
 	switch {
@@ -216,10 +222,10 @@ func identityError(err error) error {
 		b.Recovery("Provision the instance again with new enrollment data.").
 			Blame(crex.BlameSystem)
 	case errors.Is(err, server.ErrInvalidIdentity):
-		b.Recovery("Check the files in %s. If they are damaged, create the instance again.", stateDir).
+		b.Recovery("Check the files in %s. If they are damaged, create the instance again.", identityDir()).
 			Blame(crex.BlameSystem)
 	default:
-		b.Recovery("Check that %s can be read and written, then restart cruxd.", stateDir)
+		b.Recovery("Check that %s can be read and written, then restart cruxd.", identityDir())
 	}
 	return b.Err()
 }

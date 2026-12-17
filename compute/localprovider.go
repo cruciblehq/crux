@@ -15,7 +15,14 @@ import (
 // Name of the local instance managed by crux.
 const localInstanceName = "crux"
 
-// Returns the identifier of the local instance.
+// Subdirectories of the local provider's directories.
+const (
+	limaDirName     = "lima" // Lima installation, below the data directory.
+	limaHomeDirName = "vm"   // Lima home holding the Lima VM, below the data directory.
+	tempDirName     = "tmp"  // Machine images written from a stream, below the cache directory.
+)
+
+// Returns the local instance's identifier.
 func DefaultLocalInstanceID() string {
 	return localInstanceName
 }
@@ -24,27 +31,28 @@ func DefaultLocalInstanceID() string {
 //
 // The instance identifier is always [localInstanceName].
 type localProvider struct {
-	vm      *lima.VM // The Lima VM of the instance.
+	vm      *lima.VM // The instance's Lima VM.
 	tempDir string   // Directory of imported machine images written from a stream.
 }
 
-// Returns the provider of the local instance.
+// Returns the local instance's provider, which keeps its files in dataDir and
+// those it can create again in cacheDir.
 //
-// Lima is installed in limaDir and keeps the VM in limaHome. Machine images
-// that do not come from a file are written to tempDir until they are removed.
-// All three must be absolute paths, and are created when needed. Fails with
-// [ErrInvalidDirectory] when one is not.
-func NewLocalProvider(limaDir, limaHome, tempDir string) (Provider, error) {
-	vm, err := lima.New(limaDir, limaHome)
+// Lima is installed in dataDir and keeps the VM there. Machine images that do
+// not come from a file are written to cacheDir until they are removed. Both
+// must be absolute paths, and their subdirectories are created when needed.
+// Fails with [ErrInvalidDirectory] when one is not.
+func NewLocalProvider(dataDir, cacheDir string) (Provider, error) {
+	if !filepath.IsAbs(cacheDir) {
+		return nil, crex.Newf(ErrInvalidDirectory, "the cache directory %q is not an absolute path", cacheDir)
+	}
+	vm, err := lima.New(filepath.Join(dataDir, limaDirName), filepath.Join(dataDir, limaHomeDirName))
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidDirectory, err)
 	}
-	if !filepath.IsAbs(tempDir) {
-		return nil, crex.Newf(ErrInvalidDirectory, "the temporary directory %q is not an absolute path", tempDir)
-	}
 	return &localProvider{
 		vm:      vm,
-		tempDir: tempDir,
+		tempDir: filepath.Join(cacheDir, tempDirName),
 	}, nil
 }
 
@@ -123,7 +131,7 @@ func (p *localProvider) RemoveInstance(ctx context.Context, id string) error {
 // Starts the instance and blocks until it runs.
 //
 // Returns [ErrInstanceNotFound] if the instance does not exist and
-// [ErrInstanceStarted] if the Lima VM is already started.
+// [ErrInstanceRunning] if the Lima VM is already running.
 func (p *localProvider) StartInstance(ctx context.Context, id string) error {
 	return limaError(p.vm.StartInstance(ctx))
 }
@@ -131,12 +139,12 @@ func (p *localProvider) StartInstance(ctx context.Context, id string) error {
 // Stops the instance without removing its persistent state.
 //
 // Returns [ErrInstanceNotFound] if the instance does not exist and
-// [ErrInstanceNotStarted] if the Lima VM is already stopped.
+// [ErrInstanceNotRunning] if the Lima VM is already stopped.
 func (p *localProvider) StopInstance(ctx context.Context, id string) error {
 	return limaError(p.vm.StopInstance(ctx))
 }
 
-// Returns the current state of the instance.
+// Returns the instance's current state.
 func (p *localProvider) ReadInstanceState(ctx context.Context, id string) (InstanceState, error) {
 	state, err := p.vm.ReadInstanceState(ctx)
 	if err != nil {
@@ -155,8 +163,7 @@ func (p *localProvider) ExecInstance(ctx context.Context, id string, stdout, std
 	return p.vm.ExecInstance(ctx, stdout, stderr, command, args...)
 }
 
-// Returns the host on this computer where the ports of the instance are
-// forwarded.
+// Returns the host on this computer where the instance's ports are forwarded.
 //
 // Returns [ErrInstanceNotFound] if the instance does not exist.
 func (p *localProvider) InstanceAddress(ctx context.Context, id string) (string, error) {
@@ -181,13 +188,13 @@ func limaError(err error) error {
 		return crex.From(err).
 			Is(ErrInstanceExists).
 			Err()
-	case errors.Is(err, lima.ErrInstanceStarted):
+	case errors.Is(err, lima.ErrInstanceRunning):
 		return crex.From(err).
-			Is(ErrInstanceStarted).
+			Is(ErrInstanceRunning).
 			Err()
-	case errors.Is(err, lima.ErrInstanceNotStarted):
+	case errors.Is(err, lima.ErrInstanceNotRunning):
 		return crex.From(err).
-			Is(ErrInstanceNotStarted).
+			Is(ErrInstanceNotRunning).
 			Err()
 	case errors.Is(err, lima.ErrMachineImageNotFound):
 		return crex.From(err).
@@ -205,8 +212,8 @@ func limaError(err error) error {
 // Converts a [lima.InstanceState] value to a [InstanceState].
 func limaStateToState(s lima.InstanceState) InstanceState {
 	switch s {
-	case lima.StateStarted:
-		return StateStarted
+	case lima.StateRunning:
+		return StateRunning
 	case lima.StateStopped:
 		return StateStopped
 	default:
@@ -214,7 +221,7 @@ func limaStateToState(s lima.InstanceState) InstanceState {
 	}
 }
 
-// Creates a temporary file in the temporary directory of p.
+// Creates a temporary file in p's temporary directory.
 func (p *localProvider) createTemp(pattern string) (*os.File, error) {
 	if err := os.MkdirAll(p.tempDir, xos.OwnerDirMode); err != nil {
 		return nil, err

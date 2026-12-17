@@ -14,19 +14,18 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-func openTest(t *testing.T) (*Authority, string, string) {
+func openTest(t *testing.T) (*Authority, string) {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "trust")
-	keyDir := filepath.Join(t.TempDir(), "keys")
-	a, err := Open(dir, keyDir, filepath.Join(t.TempDir(), "instances"))
+	a, err := Open(dir)
 	if err != nil {
 		t.Fatalf("Open() = %v, want nil", err)
 	}
-	return a, dir, keyDir
+	return a, dir
 }
 
 func TestOpenCreates(t *testing.T) {
-	a, dir, _ := openTest(t)
+	a, dir := openTest(t)
 
 	if !a.root.IsCA {
 		t.Error("root IsCA = false, want true")
@@ -52,9 +51,9 @@ func TestOpenCreates(t *testing.T) {
 }
 
 func TestOpenReloads(t *testing.T) {
-	a, dir, keys := openTest(t)
+	a, dir := openTest(t)
 
-	b, err := Open(dir, keys, a.instancesDir)
+	b, err := Open(dir)
 	if err != nil {
 		t.Fatalf("Open() = %v, want nil", err)
 	}
@@ -67,12 +66,12 @@ func TestOpenReloads(t *testing.T) {
 }
 
 func TestOpenRenewsMissingIssuer(t *testing.T) {
-	a, dir, keys := openTest(t)
+	a, dir := openTest(t)
 	if err := os.Remove(filepath.Join(dir, issuerFile)); err != nil {
 		t.Fatal(err)
 	}
 
-	b, err := Open(dir, keys, a.instancesDir)
+	b, err := Open(dir)
 	if err != nil {
 		t.Fatalf("Open() = %v, want nil", err)
 	}
@@ -85,29 +84,32 @@ func TestOpenRenewsMissingIssuer(t *testing.T) {
 }
 
 func TestOpenMissingRootKey(t *testing.T) {
-	a, dir, _ := openTest(t)
+	_, dir := openTest(t)
 	if err := os.Remove(filepath.Join(dir, issuerFile)); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(filepath.Join(dir, keyDirName, rootKeyName)); err != nil {
+		t.Fatal(err)
+	}
 
-	if _, err := Open(dir, t.TempDir(), a.instancesDir); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := Open(dir); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("Open() = %v, want %v", err, fs.ErrNotExist)
 	}
 }
 
 func TestOpenCorruptRevocations(t *testing.T) {
-	a, dir, keys := openTest(t)
+	_, dir := openTest(t)
 	if err := os.WriteFile(filepath.Join(dir, revocationsFile), []byte("garbage"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := Open(dir, keys, a.instancesDir); !errors.Is(err, trust.ErrInvalidRevocations) {
+	if _, err := Open(dir); !errors.Is(err, trust.ErrInvalidRevocations) {
 		t.Errorf("Open() = %v, want %v", err, trust.ErrInvalidRevocations)
 	}
 }
 
 func TestClient(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 
 	cert, err := a.Client()
 	if err != nil {
@@ -134,7 +136,7 @@ func TestClient(t *testing.T) {
 }
 
 func TestSignAgent(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
 	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
 	if err != nil {

@@ -24,8 +24,11 @@ const firstID = 65536
 // Description of errors from [CheckIDs].
 const descCheckIDs = "cannot take the user and group IDs of the agent"
 
-// User and group IDs the agent assigns to the servers of the sockets, from
-// [firstID] up, one to each server, which is both its user and its group.
+// Directory of the files that give the instance's users and groups.
+const etcDir = "/etc"
+
+// User and group IDs the agent assigns to the sockets' servers, from [firstID]
+// up, one to each server, which is both its user and its group.
 //
 // Released IDs are assigned again before new ones, so the IDs in use stay
 // below [firstID] plus the most servers that ran at once. The kernel's limit
@@ -62,13 +65,18 @@ func (p *idPool) release(id uint32) {
 	p.free = append(p.free, id)
 }
 
-// Checks that no user, group, or subordinate ID range in the files of etc
-// reaches the IDs the agent assigns, from 65536 up.
+// Checks that no user, group, or subordinate ID range of the instance reaches
+// the IDs the agent assigns, from 65536 up.
 //
-// Reads passwd, group, subuid, and subgid. A missing file holds no IDs. Fails
-// with [ErrIDExists] naming the first entry that reaches them, since a
-// process with that ID could act as the server of another worker.
-func CheckIDs(etc string) error {
+// Reads passwd, group, subuid, and subgid in /etc. A missing file holds no
+// IDs. Fails with [ErrIDExists] naming the first entry that reaches them,
+// since a process with that ID could act as the server of another worker.
+func CheckIDs() error {
+	return checkIDs(etcDir)
+}
+
+// Checks the files of etc as [CheckIDs] does.
+func checkIDs(etc string) error {
 	checks := []struct {
 		file   string
 		fields []int // Fields that hold an ID, counting from 0.

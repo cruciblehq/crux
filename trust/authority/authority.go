@@ -21,6 +21,12 @@ const (
 	issuerKeyName = "ca-issuer.key" // Issuer private key.
 )
 
+// Subdirectories of the authority's directory.
+const (
+	keyDirName       = "keys"      // Root and issuer keys.
+	instancesDirName = "instances" // Instance records.
+)
+
 // Common names of the certificates crux issues.
 const (
 	rootName   = "crux root"   // Root certificate.
@@ -42,10 +48,10 @@ const (
 // through the revocation list.
 var agentNotAfter = time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
 
-// Certificate authority backed by a directory of public files and a directory
-// of private keys, and keeper of the records of the instances it enrolls.
+// Certificate authority backed by a directory, which holds its certificates,
+// its private keys, and the records of the instances it enrolls.
 type Authority struct {
-	dir          string               // Directory of the public files.
+	dir          string               // Directory of the certificates and the revocation list.
 	keyDir       string               // Directory holding the root and issuer keys.
 	instancesDir string               // Directory of the instance records.
 	root         *x509.Certificate    // Root certificate.
@@ -54,20 +60,21 @@ type Authority struct {
 	crl          *x509.RevocationList // Current revocation list.
 }
 
-// Opens the authority in dir with its private keys in keyDir and its
-// instance records in instancesDir, creating it on first use.
+// Opens the authority in dir, creating it on first use.
 //
-// The first call creates the root, an empty revocation list, and an issuer.
-// Later calls renew the issuer when it is missing, when its key cannot be
-// loaded, or when a client certificate signed now could outlive it.
-func Open(dir, keyDir, instancesDir string) (*Authority, error) {
+// dir and each of its subdirectories, one for the private keys and one for
+// the instance records, are reachable only by the current user. The first
+// call creates the root, an empty revocation list, and an issuer. Later calls
+// renew the issuer when it is missing, when its key cannot be loaded, or when
+// a client certificate signed now could outlive it.
+func Open(dir string) (*Authority, error) {
 	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
 		return nil, err
 	}
 	a := &Authority{
 		dir:          dir,
-		keyDir:       keyDir,
-		instancesDir: instancesDir,
+		keyDir:       filepath.Join(dir, keyDirName),
+		instancesDir: filepath.Join(dir, instancesDirName),
 	}
 
 	root, err := readCertificate(filepath.Join(dir, rootFile))
@@ -93,7 +100,7 @@ func Open(dir, keyDir, instancesDir string) (*Authority, error) {
 
 // Reads and parses the DER certificate at path.
 //
-// A missing file returns an error that wraps [fs.ErrNotExist].
+// A missing file fails with [fs.ErrNotExist].
 func readCertificate(path string) (*x509.Certificate, error) {
 	der, err := os.ReadFile(path)
 	if err != nil {
@@ -117,7 +124,7 @@ func (a *Authority) loadRevocations() (*x509.RevocationList, error) {
 
 // Reads the private key named name from the key directory.
 //
-// A missing file returns an error that wraps [fs.ErrNotExist].
+// A missing file fails with [fs.ErrNotExist].
 func (a *Authority) loadKey(name string) (ed25519.PrivateKey, error) {
 	der, err := os.ReadFile(filepath.Join(a.keyDir, name))
 	if err != nil {

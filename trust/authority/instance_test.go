@@ -136,7 +136,7 @@ func (m *fakeInstance) certify(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestCreateInstance(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 
 	data, err := a.CreateInstance("crux")
 	if err != nil {
@@ -159,7 +159,7 @@ func TestCreateInstance(t *testing.T) {
 }
 
 func TestCreateInstanceExists(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	if _, err := a.CreateInstance("crux"); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestCreateInstanceExists(t *testing.T) {
 }
 
 func TestRemoveInstance(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	if _, err := a.CreateInstance("crux"); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestRemoveInstance(t *testing.T) {
 }
 
 func TestAwaitAndConnectInstance(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	data, err := a.CreateInstance("crux")
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +216,7 @@ func TestAwaitAndConnectInstance(t *testing.T) {
 }
 
 func TestEnrollInstanceWrongToken(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	data, err := a.CreateInstance("crux")
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +229,7 @@ func TestEnrollInstanceWrongToken(t *testing.T) {
 }
 
 func TestConnectInstanceNotEnrolled(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	if _, err := a.CreateInstance("crux"); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestConnectInstanceNotEnrolled(t *testing.T) {
 }
 
 func TestAwaitInstanceCancelled(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -250,7 +250,7 @@ func TestAwaitInstanceCancelled(t *testing.T) {
 }
 
 func TestAwaitInstanceBeforeListening(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	data, err := a.CreateInstance("crux")
 	if err != nil {
 		t.Fatal(err)
@@ -282,7 +282,7 @@ func TestAwaitInstanceBeforeListening(t *testing.T) {
 }
 
 func TestUnreachableRefused(t *testing.T) {
-	a, _, _ := openTest(t)
+	a, _ := openTest(t)
 	if _, err := a.CreateInstance("crux"); err != nil {
 		t.Fatal(err)
 	}

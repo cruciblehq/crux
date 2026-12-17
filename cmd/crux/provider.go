@@ -13,7 +13,7 @@ import (
 func providerFor(name compute.ProviderName) (compute.Provider, error) {
 	switch name {
 	case compute.Local:
-		return compute.NewLocalProvider(limaDir(), limaHomeDir(), tempDir())
+		return compute.NewLocalProvider(localDataDir(), localCacheDir())
 	default:
 		return nil, crex.Newf(compute.ErrUnsupportedProvider, "no compute provider is named %q", name)
 	}

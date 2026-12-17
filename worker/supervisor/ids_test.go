@@ -45,14 +45,14 @@ func TestCheckIDs(t *testing.T) {
 		"group":  "root:x:0:\nnogroup:x:65534:\n",
 		"subuid": "",
 	})
-	if err := CheckIDs(etc); err != nil {
-		t.Errorf("CheckIDs() = %v, want nil", err)
+	if err := checkIDs(etc); err != nil {
+		t.Errorf("checkIDs() = %v, want nil", err)
 	}
 }
 
 func TestCheckIDsMissingFiles(t *testing.T) {
-	if err := CheckIDs(t.TempDir()); err != nil {
-		t.Errorf("CheckIDs() = %v, want nil", err)
+	if err := checkIDs(t.TempDir()); err != nil {
+		t.Errorf("checkIDs() = %v, want nil", err)
 	}
 }
 
@@ -60,8 +60,8 @@ func TestCheckIDsUser(t *testing.T) {
 	etc := writeEtc(t, map[string]string{
 		"passwd": "app:x:70000:1000::/:/bin/sh\n",
 	})
-	if err := CheckIDs(etc); !errors.Is(err, ErrIDExists) {
-		t.Errorf("CheckIDs() = %v, want %v", err, ErrIDExists)
+	if err := checkIDs(etc); !errors.Is(err, ErrIDExists) {
+		t.Errorf("checkIDs() = %v, want %v", err, ErrIDExists)
 	}
 }
 
@@ -69,8 +69,8 @@ func TestCheckIDsPrimaryGroup(t *testing.T) {
 	etc := writeEtc(t, map[string]string{
 		"passwd": "app:x:1000:70000::/:/bin/sh\n",
 	})
-	if err := CheckIDs(etc); !errors.Is(err, ErrIDExists) {
-		t.Errorf("CheckIDs() = %v, want %v", err, ErrIDExists)
+	if err := checkIDs(etc); !errors.Is(err, ErrIDExists) {
+		t.Errorf("checkIDs() = %v, want %v", err, ErrIDExists)
 	}
 }
 
@@ -78,8 +78,8 @@ func TestCheckIDsGroup(t *testing.T) {
 	etc := writeEtc(t, map[string]string{
 		"group": "app:x:65536:\n",
 	})
-	if err := CheckIDs(etc); !errors.Is(err, ErrIDExists) {
-		t.Errorf("CheckIDs() = %v, want %v", err, ErrIDExists)
+	if err := checkIDs(etc); !errors.Is(err, ErrIDExists) {
+		t.Errorf("checkIDs() = %v, want %v", err, ErrIDExists)
 	}
 }
 
@@ -87,8 +87,8 @@ func TestCheckIDsSubordinateRange(t *testing.T) {
 	etc := writeEtc(t, map[string]string{
 		"subuid": "ubuntu:100000:65536\n",
 	})
-	if err := CheckIDs(etc); !errors.Is(err, ErrIDExists) {
-		t.Errorf("CheckIDs() = %v, want %v", err, ErrIDExists)
+	if err := checkIDs(etc); !errors.Is(err, ErrIDExists) {
+		t.Errorf("checkIDs() = %v, want %v", err, ErrIDExists)
 	}
 }
 
@@ -96,8 +96,8 @@ func TestCheckIDsSubordinateRangeReachingFirstID(t *testing.T) {
 	etc := writeEtc(t, map[string]string{
 		"subgid": "app:60000:5537\n",
 	})
-	if err := CheckIDs(etc); !errors.Is(err, ErrIDExists) {
-		t.Errorf("CheckIDs() = %v, want %v, since the range ends at 65536", err, ErrIDExists)
+	if err := checkIDs(etc); !errors.Is(err, ErrIDExists) {
+		t.Errorf("checkIDs() = %v, want %v, since the range ends at 65536", err, ErrIDExists)
 	}
 }
 
@@ -105,8 +105,8 @@ func TestCheckIDsSubordinateRangeBelowFirstID(t *testing.T) {
 	etc := writeEtc(t, map[string]string{
 		"subgid": "app:60000:5536\n",
 	})
-	if err := CheckIDs(etc); err != nil {
-		t.Errorf("CheckIDs() = %v, want nil", err)
+	if err := checkIDs(etc); err != nil {
+		t.Errorf("checkIDs() = %v, want nil", err)
 	}
 }
 
@@ -115,7 +115,7 @@ func TestCheckIDsSkipsMalformedEntries(t *testing.T) {
 		"passwd": "broken\napp:x:many:1000::/:/bin/sh\n",
 		"subuid": "app:100000\n",
 	})
-	if err := CheckIDs(etc); err != nil {
-		t.Errorf("CheckIDs() = %v, want nil", err)
+	if err := checkIDs(etc); err != nil {
+		t.Errorf("checkIDs() = %v, want nil", err)
 	}
 }

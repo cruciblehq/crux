@@ -14,7 +14,7 @@ import (
 // Creates the instance name with p from the imported image img, and blocks
 // until the authority has enrolled it and cruxd on it reports healthy.
 //
-// The instance boots with the enrollment data of a new record as its user data,
+// The instance boots with a new record's enrollment data as its user data,
 // and with cruxd's port reachable. A record left by an earlier instance is
 // replaced, and the new record is removed when the instance cannot be created.
 func createInstance(ctx context.Context, p compute.Provider, img, name string) error {
@@ -94,5 +94,5 @@ func removeInstanceRecord(auth *authority.Authority, name string) error {
 // Opens crux's certificate authority, with its private keys in the secrets
 // directory and its instance records in the instances directory.
 func openAuthority() (*authority.Authority, error) {
-	return authority.Open(trustDir(), secretsDir(), instancesDir())
+	return authority.Open(trustDir())
 }

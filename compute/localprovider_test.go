@@ -16,23 +16,21 @@ import (
 func testLocalProvider(t *testing.T) *localProvider {
 	t.Helper()
 	root := t.TempDir()
-	p, err := NewLocalProvider(filepath.Join(root, "lima"), filepath.Join(root, "vm"), filepath.Join(root, "tmp"))
+	p, err := NewLocalProvider(filepath.Join(root, "data"), filepath.Join(root, "cache"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return p.(*localProvider)
 }
 
-func TestNewLocalProviderRelativeTempDir(t *testing.T) {
-	root := t.TempDir()
-	if _, err := NewLocalProvider(filepath.Join(root, "lima"), filepath.Join(root, "vm"), "tmp"); !errors.Is(err, ErrInvalidDirectory) {
+func TestNewLocalProviderRelativeCacheDir(t *testing.T) {
+	if _, err := NewLocalProvider(filepath.Join(t.TempDir(), "data"), "cache"); !errors.Is(err, ErrInvalidDirectory) {
 		t.Errorf("NewLocalProvider() = %v, want %v", err, ErrInvalidDirectory)
 	}
 }
 
-func TestNewLocalProviderRelativeLimaDir(t *testing.T) {
-	root := t.TempDir()
-	if _, err := NewLocalProvider("lima", filepath.Join(root, "vm"), filepath.Join(root, "tmp")); !errors.Is(err, ErrInvalidDirectory) {
+func TestNewLocalProviderRelativeDataDir(t *testing.T) {
+	if _, err := NewLocalProvider("data", filepath.Join(t.TempDir(), "cache")); !errors.Is(err, ErrInvalidDirectory) {
 		t.Errorf("NewLocalProvider() = %v, want %v", err, ErrInvalidDirectory)
 	}
 }
@@ -44,7 +42,7 @@ func TestDefaultLocalInstanceID(t *testing.T) {
 }
 
 func TestLimaStateToState(t *testing.T) {
-	if got, want := limaStateToState(lima.StateStarted), StateStarted; got != want {
+	if got, want := limaStateToState(lima.StateRunning), StateRunning; got != want {
 		t.Fatalf("limaStateToState() = %v, want %v", got, want)
 	}
 	if got, want := limaStateToState(lima.StateStopped), StateStopped; got != want {

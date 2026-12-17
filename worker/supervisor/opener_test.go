@@ -70,7 +70,7 @@ func newOpenerWithJournal(t *testing.T, program string) (*Opener, <-chan []byte)
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
 	journal, entries := testJournal(t)
-	o, err := NewOpener(base, program, nil, journal, slog.New(slog.NewTextHandler(testLog{t}, nil)))
+	o, err := newJournaledOpener(base, program, nil, journal, slog.New(slog.NewTextHandler(testLog{t}, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestNewOpenerEmptiesDir(t *testing.T) {
 	if err := os.WriteFile(dir+"/left", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o, err := NewOpener(dir, "/usr/local/bin/cruxw", nil, "/run/systemd/journal/socket", nil)
+	o, err := NewOpener(dir, "/usr/local/bin/cruxw", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestDialJournal(t *testing.T) {
 }
 
 func TestDialJournalMissing(t *testing.T) {
-	o, err := NewOpener(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"), nil)
+	o, err := newJournaledOpener(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
