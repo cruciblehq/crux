@@ -25,10 +25,10 @@ const (
 	msgInternal         = "the agent failed while handling the request"
 )
 
-// Key of the cgroup of the peer of a connection in the context of its requests.
+// Key of the cgroup of a connection's peer in the context of its requests.
 type peerKey struct{}
 
-// The cgroup of the peer of a connection, as the kernel reports it.
+// The cgroup of a connection's peer, as the kernel reports it.
 type peerCgroup struct {
 	path string // Cgroup v2 path of the process that opened the connection.
 	err  error  // Why the cgroup could not be read; nil when path is set.
@@ -98,7 +98,7 @@ func (s *server) shutdown(ctx context.Context, served <-chan error, timeout time
 	return nil
 }
 
-// Returns the server of the worker of a, with records going to logger.
+// Returns the server of a's worker, with records going to logger.
 func newServer(a control.Assignment, logger *slog.Logger) *server {
 	s := &server{
 		assigned: a,
@@ -106,12 +106,12 @@ func newServer(a control.Assignment, logger *slog.Logger) *server {
 	}
 	s.http = &http.Server{
 		Handler:     s.handler(),
-		ConnContext: withPeer,
+		ConnContext: withPeerCgroup,
 	}
 	return s
 }
 
-// Returns the handler of the server: requests from the worker are routed, and
+// Returns the server's handler: requests from the worker are routed, and
 // every other request is refused.
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
@@ -133,8 +133,8 @@ func (s *server) handler() http.Handler {
 	})
 }
 
-// Whether the process that opened the connection of r is in a container of
-// the worker, as the kernel reports its cgroup ([control.Assignment.Admits]).
+// Whether the process that opened r's connection is in a container of the
+// worker, as the kernel reports its cgroup ([control.Assignment.Admits]).
 //
 // A refused request is logged at warning level, since only a process outside
 // the worker can cause it.
@@ -151,7 +151,7 @@ func (s *server) identified(r *http.Request) bool {
 	return false
 }
 
-// Answers with the identity of the worker.
+// Answers with the worker's identity.
 func (s *server) readIdentity(w http.ResponseWriter, _ *http.Request) {
 	_ = xhttp.Write(w, worker.MediaTypeIdentity, worker.BodyFormat, http.StatusOK, s.assigned.Identity)
 }
@@ -173,7 +173,7 @@ func writeError(w http.ResponseWriter, code worker.ErrorCode, message string) {
 //
 // The kernel records the process when the connection is opened, so it is
 // read once for each connection.
-func withPeer(ctx context.Context, c net.Conn) context.Context {
+func withPeerCgroup(ctx context.Context, c net.Conn) context.Context {
 	conn, ok := c.(*net.UnixConn)
 	if !ok {
 		return context.WithValue(ctx, peerKey{}, peerCgroup{

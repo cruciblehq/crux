@@ -32,11 +32,11 @@ func (a *Agent) blueprintNamespace(id manifest.BlueprintID) (string, error) {
 	return ns, nil
 }
 
-// Clears the blueprint namespaces left from an earlier run.
+// Prunes the blueprint namespaces left from an earlier run.
 //
 // Namespaces in kept lose their containers, leases, and writable snapshots and
 // keep their images. Every other blueprint namespace is removed.
-func (a *Agent) clearBlueprintNamespaces(ctx context.Context, kept map[string]bool) error {
+func (a *Agent) pruneBlueprintNamespaces(ctx context.Context, kept map[string]bool) error {
 	all, err := a.conn.NamespaceService().List(ctx)
 	if err != nil {
 		return crex.Wrap(ErrBlueprint, err)
@@ -95,8 +95,8 @@ func (a *Agent) removeImages(ctx context.Context) error {
 	return nil
 }
 
-// Removes every container, writable snapshot, and lease in the namespace of
-// ctx, killing started tasks.
+// Removes every container, writable snapshot, and lease in ctx's namespace,
+// killing running tasks.
 func (a *Agent) removeContainers(ctx context.Context) error {
 	if err := a.removeContainerRecords(ctx); err != nil {
 		return err
@@ -107,7 +107,7 @@ func (a *Agent) removeContainers(ctx context.Context) error {
 	return a.removeWritableSnapshots(ctx)
 }
 
-// Kills the task of every container in the namespace of ctx and removes the
+// Kills the task of every container in ctx's namespace and removes the
 // container record.
 func (a *Agent) removeContainerRecords(ctx context.Context) error {
 	ctrs, err := a.conn.Containers(ctx)

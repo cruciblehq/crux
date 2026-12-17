@@ -66,8 +66,7 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("%s: %s", description, reason)
 }
 
-// Exposes the identities and the cause of the error for errors.Is and
-// errors.As.
+// Exposes the error's identities and cause for errors.Is and errors.As.
 //
 // Secondary errors are left out, since they did not cause the failure.
 func (e *Error) Unwrap() []error {
@@ -145,8 +144,8 @@ func detailAttrs(errs []*Error) []any {
 	return out
 }
 
-// Writes each error of the chain of e on its own line, outermost first, then
-// the error from outside code that ends the chain, if any.
+// Writes each error of e's chain on its own line, outermost first, then the
+// error from outside code that ends the chain, if any.
 func writeChain(w io.Writer, e *Error) {
 	errs, root := chain(e)
 	for i, c := range errs {
@@ -170,7 +169,7 @@ func (e *Error) summary() string {
 	if name == "" && len(e.identities) > 0 {
 		name = e.identities[0].Error()
 	}
-	text := withPath(name, e.position)
+	text := appendBreadcrumb(name, e.position)
 	if !e.reason.empty() {
 		text = fmt.Sprintf("%s: %s", text, e.reason.String())
 	}

@@ -2,8 +2,8 @@ package crex
 
 import "errors"
 
-// Returns the crex errors of the chain of err, outermost first, and the error
-// from outside code that ends the chain, if any.
+// Returns the crex errors of err's chain, outermost first, and the error from
+// outside code that ends the chain, if any.
 //
 // An error from outside code that wraps crex errors, such as one made by
 // errors.Join, is looked through to the errors it wraps.
@@ -24,8 +24,7 @@ func chain(err error) ([]*Error, error) {
 	}
 }
 
-// Returns what failed, as said by the outermost error of the chain that says
-// it.
+// Returns what failed, as said by the outermost error of the chain that says it.
 //
 // An error says what failed with its description, or else with its identity.
 // Returns the empty string when none says.
@@ -57,7 +56,7 @@ func Reason(err error) string {
 	if reason == "" && root != nil {
 		reason = root.Error()
 	}
-	return withPath(reason, positions(errs))
+	return appendBreadcrumb(reason, positions(errs))
 }
 
 // Returns the reason of the deepest of errs that gives one, or the empty string.
@@ -150,7 +149,7 @@ func PublicReason(err error) (string, bool) {
 			continue
 		}
 		if reason := deepestReason(errs[i:]); reason != "" {
-			return withPath(reason, positions(errs[i:])), true
+			return appendBreadcrumb(reason, positions(errs[i:])), true
 		}
 		return "", false
 	}

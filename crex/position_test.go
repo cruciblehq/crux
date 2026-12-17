@@ -21,20 +21,20 @@ func TestPathTextRedacted(t *testing.T) {
 	}
 }
 
-func TestWithPath(t *testing.T) {
-	if got, want := withPath("bad", testPath()), `bad (at stage 2 > step "build")`; got != want {
-		t.Errorf("withPath() = %q, want %q", got, want)
+func TestAppendBreadcrumb(t *testing.T) {
+	if got, want := appendBreadcrumb("bad", testPath()), `bad (at stage 2 > step "build")`; got != want {
+		t.Errorf("appendBreadcrumb() = %q, want %q", got, want)
 	}
 }
 
-func TestWithPathWithoutText(t *testing.T) {
-	if got, want := withPath("", testPath()), `(at stage 2 > step "build")`; got != want {
-		t.Errorf("withPath() = %q, want %q", got, want)
+func TestAppendBreadcrumbWithoutText(t *testing.T) {
+	if got, want := appendBreadcrumb("", testPath()), `(at stage 2 > step "build")`; got != want {
+		t.Errorf("appendBreadcrumb() = %q, want %q", got, want)
 	}
 }
 
-func TestWithPathWithoutPath(t *testing.T) {
-	if got, want := withPath("bad", nil), "bad"; got != want {
-		t.Errorf("withPath() = %q, want %q", got, want)
+func TestAppendBreadcrumbWithoutPath(t *testing.T) {
+	if got, want := appendBreadcrumb("bad", nil), "bad"; got != want {
+		t.Errorf("appendBreadcrumb() = %q, want %q", got, want)
 	}
 }

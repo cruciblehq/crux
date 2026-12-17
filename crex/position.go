@@ -14,8 +14,8 @@ type segment struct {
 
 // Returns path as a breadcrumb like `stage 2 > step "build"`.
 //
-// With redacted set, names are replaced by a marker, since they may be data
-// of the user.
+// With redacted set, names are replaced by a marker, since they may be the
+// user's data.
 func pathText(path []segment, redacted bool) string {
 	var b strings.Builder
 	for i, seg := range path {
@@ -36,8 +36,8 @@ func pathText(path []segment, redacted bool) string {
 	return b.String()
 }
 
-// Returns text followed by the breadcrumb of path, as in `text (at stage 2)`.
-func withPath(text string, path []segment) string {
+// Returns text followed by path's breadcrumb, as in `text (at stage 2)`.
+func appendBreadcrumb(text string, path []segment) string {
 	if len(path) == 0 {
 		return text
 	}

@@ -36,7 +36,7 @@ const (
 // proof. It only needs to stay valid until enrollment happens.
 const enrollCertLifetime = 365 * 24 * time.Hour
 
-// Identity of the agent, backed by a state directory.
+// The agent's identity, backed by a state directory.
 //
 // The agent starts unenrolled. It reads the enrollment data crux placed on the
 // instance, generates its own Ed25519 key, and serves TLS with a certificate
@@ -82,7 +82,7 @@ func LoadIdentity(dir, enrollment string) (*Identity, error) {
 	if enrollment == "" {
 		return nil, crex.Newf(ErrMissingEnrollment, "no enrollment path is set")
 	}
-	return prepare(dir, enrollment)
+	return identityToEnroll(dir, enrollment)
 }
 
 // Deletes the enrollment data at path, if any.
@@ -187,7 +187,7 @@ func loadRevocations(dir string, root *x509.Certificate) (*x509.RevocationList, 
 
 // Reads the enrollment data, generates a new key, and signs a certificate
 // for it with that key.
-func prepare(dir, enrollment string) (*Identity, error) {
+func identityToEnroll(dir, enrollment string) (*Identity, error) {
 	e, err := readEnrollment(enrollment)
 	if err != nil {
 		return nil, err
