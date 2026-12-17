@@ -15,7 +15,7 @@ func localRestartError(err error) error {
 // Represents the 'crux local restart' command.
 type LocalRestartCmd struct{}
 
-// Stops the local instance if it is started, then starts it, keeping its data.
+// Stops the local instance if it is running, then starts it, keeping its data.
 func (c *LocalRestartCmd) Run(ctx context.Context) error {
 	slog.Info("restarting local instance...")
 
@@ -32,7 +32,7 @@ func (c *LocalRestartCmd) Run(ctx context.Context) error {
 	switch state {
 	case compute.StateNotCreated:
 		return localRestartError(compute.ErrInstanceNotFound)
-	case compute.StateStarted:
+	case compute.StateRunning:
 		if err := p.StopInstance(ctx, name); err != nil {
 			return localRestartError(err)
 		}

@@ -64,9 +64,9 @@ func TestStartContainer(t *testing.T) {
 	}
 }
 
-func TestStartContainerStarted(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerStarted}), http.MethodPost, agent.ContainerStartPath("c1"), "", nil)
-	checkError(t, w, agent.ErrorCodeContainerStarted)
+func TestStartContainerRunning(t *testing.T) {
+	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerRunning}), http.MethodPost, agent.ContainerStartPath("c1"), "", nil)
+	checkError(t, w, agent.ErrorCodeContainerRunning)
 }
 
 func TestStartContainerNotFound(t *testing.T) {
@@ -89,9 +89,9 @@ func TestStopContainer(t *testing.T) {
 	}
 }
 
-func TestStopContainerNotStarted(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerNotStarted}), http.MethodPost, agent.ContainerStopPath("c1"), "", nil)
-	checkError(t, w, agent.ErrorCodeContainerNotStarted)
+func TestStopContainerNotRunning(t *testing.T) {
+	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerNotRunning}), http.MethodPost, agent.ContainerStopPath("c1"), "", nil)
+	checkError(t, w, agent.ErrorCodeContainerNotRunning)
 }
 
 func TestImportContainerFiles(t *testing.T) {
@@ -173,9 +173,9 @@ func TestRemoveContainer(t *testing.T) {
 	}
 }
 
-func TestRemoveContainerStarted(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerStarted}), http.MethodDelete, agent.ContainerPath("c1"), "", nil)
-	checkError(t, w, agent.ErrorCodeContainerStarted)
+func TestRemoveContainerRunning(t *testing.T) {
+	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerRunning}), http.MethodDelete, agent.ContainerPath("c1"), "", nil)
+	checkError(t, w, agent.ErrorCodeContainerRunning)
 }
 
 func TestRemoveContainerNotFound(t *testing.T) {

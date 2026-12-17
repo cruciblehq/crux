@@ -31,7 +31,7 @@ func (c *LocalResetCmd) Run(ctx context.Context) error {
 	if err != nil {
 		return localResetError(err)
 	}
-	if state == compute.StateStarted {
+	if state == compute.StateRunning {
 		if err := p.StopInstance(ctx, name); err != nil {
 			return localResetError(err)
 		}

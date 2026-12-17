@@ -19,12 +19,12 @@ const (
 	ErrorCodeImageNotFound            ErrorCode = "image_not_found"            // The agent's store has no such image.
 	ErrorCodePathNotFound             ErrorCode = "path_not_found"             // No layer of the image holds the path.
 	ErrorCodeContainerNotFound        ErrorCode = "container_not_found"        // The instance has no such container.
-	ErrorCodeContainerStarted         ErrorCode = "container_started"          // The container is started.
-	ErrorCodeContainerNotStarted      ErrorCode = "container_not_started"      // The container is not started.
+	ErrorCodeContainerRunning         ErrorCode = "container_running"          // The container is running.
+	ErrorCodeContainerNotRunning      ErrorCode = "container_not_running"      // The container is not running.
 	ErrorCodeBlueprintNotFound        ErrorCode = "blueprint_not_found"        // The instance has no such blueprint.
 	ErrorCodeBlueprintExists          ErrorCode = "blueprint_exists"           // The instance has the blueprint already.
-	ErrorCodeBlueprintStarted         ErrorCode = "blueprint_started"          // The blueprint is started.
-	ErrorCodeBlueprintNotStarted      ErrorCode = "blueprint_not_started"      // The blueprint is not started.
+	ErrorCodeBlueprintRunning         ErrorCode = "blueprint_running"          // The blueprint is running.
+	ErrorCodeBlueprintNotRunning      ErrorCode = "blueprint_not_running"      // The blueprint is not running.
 	ErrorCodeUnsupportedLocalResource ErrorCode = "unsupported_local_resource" // The agent does not accept local resources.
 	ErrorCodeInvalidDigest            ErrorCode = "invalid_digest"             // An archive does not have the digest its reference names.
 	ErrorCodeAgentNotEnrolled         ErrorCode = "agent_not_enrolled"         // The agent serves only enrollment until it is enrolled.
@@ -41,12 +41,12 @@ var errorCodeStatus = map[ErrorCode]int{
 	ErrorCodeImageNotFound:            http.StatusNotFound,
 	ErrorCodePathNotFound:             http.StatusNotFound,
 	ErrorCodeContainerNotFound:        http.StatusNotFound,
-	ErrorCodeContainerStarted:         http.StatusConflict,
-	ErrorCodeContainerNotStarted:      http.StatusConflict,
+	ErrorCodeContainerRunning:         http.StatusConflict,
+	ErrorCodeContainerNotRunning:      http.StatusConflict,
 	ErrorCodeBlueprintNotFound:        http.StatusNotFound,
 	ErrorCodeBlueprintExists:          http.StatusConflict,
-	ErrorCodeBlueprintStarted:         http.StatusConflict,
-	ErrorCodeBlueprintNotStarted:      http.StatusConflict,
+	ErrorCodeBlueprintRunning:         http.StatusConflict,
+	ErrorCodeBlueprintNotRunning:      http.StatusConflict,
 	ErrorCodeUnsupportedLocalResource: http.StatusForbidden,
 	ErrorCodeInvalidDigest:            http.StatusConflict,
 	ErrorCodeAgentNotEnrolled:         http.StatusForbidden,
@@ -58,7 +58,7 @@ var errorCodeStatus = map[ErrorCode]int{
 
 // Checks that the error code is a known value.
 //
-// Returns an error wrapping [ErrInvalidErrorCode] when it is not.
+// Fails with [ErrInvalidErrorCode] when it is not.
 func validateErrorCode(code ErrorCode) error {
 	if _, ok := errorCodeStatus[code]; !ok {
 		return crex.Newf(ErrInvalidErrorCode, "error code %q is not a known agent error code", code)

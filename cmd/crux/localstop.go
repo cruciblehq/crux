@@ -28,7 +28,7 @@ func (c *LocalStopCmd) Run(ctx context.Context) error {
 	case compute.StateNotCreated:
 		return localStopError(compute.ErrInstanceNotFound)
 	case compute.StateStopped:
-		return localStopError(compute.ErrInstanceNotStarted)
+		return localStopError(compute.ErrInstanceNotRunning)
 	}
 
 	if err := p.StopInstance(ctx, name); err != nil {

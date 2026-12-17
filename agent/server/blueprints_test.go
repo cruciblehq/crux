@@ -78,8 +78,8 @@ func TestReadBlueprint(t *testing.T) {
 	if b.ID != shop {
 		t.Errorf("ID = %v, want %v", b.ID, shop)
 	}
-	if !b.Started {
-		t.Errorf("Started = false, want true")
+	if !b.Running {
+		t.Errorf("Running = false, want true")
 	}
 }
 
@@ -103,9 +103,9 @@ func TestStartBlueprint(t *testing.T) {
 	}
 }
 
-func TestStartBlueprintStarted(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrBlueprintStarted}), http.MethodPost, agent.BlueprintStartPath(shop), "", nil)
-	checkError(t, w, agent.ErrorCodeBlueprintStarted)
+func TestStartBlueprintRunning(t *testing.T) {
+	w := serve(newServer(t, &fakeAgent{err: agent.ErrBlueprintRunning}), http.MethodPost, agent.BlueprintStartPath(shop), "", nil)
+	checkError(t, w, agent.ErrorCodeBlueprintRunning)
 }
 
 func TestStopBlueprint(t *testing.T) {
@@ -123,9 +123,9 @@ func TestStopBlueprint(t *testing.T) {
 	}
 }
 
-func TestStopBlueprintNotStarted(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrBlueprintNotStarted}), http.MethodPost, agent.BlueprintStopPath(shop), "", nil)
-	checkError(t, w, agent.ErrorCodeBlueprintNotStarted)
+func TestStopBlueprintNotRunning(t *testing.T) {
+	w := serve(newServer(t, &fakeAgent{err: agent.ErrBlueprintNotRunning}), http.MethodPost, agent.BlueprintStopPath(shop), "", nil)
+	checkError(t, w, agent.ErrorCodeBlueprintNotRunning)
 }
 
 func TestRemoveBlueprint(t *testing.T) {
@@ -143,9 +143,9 @@ func TestRemoveBlueprint(t *testing.T) {
 	}
 }
 
-func TestRemoveBlueprintStarted(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrBlueprintStarted}), http.MethodDelete, agent.BlueprintPath(shop), "", nil)
-	checkError(t, w, agent.ErrorCodeBlueprintStarted)
+func TestRemoveBlueprintRunning(t *testing.T) {
+	w := serve(newServer(t, &fakeAgent{err: agent.ErrBlueprintRunning}), http.MethodDelete, agent.BlueprintPath(shop), "", nil)
+	checkError(t, w, agent.ErrorCodeBlueprintRunning)
 }
 
 func TestRemoveBlueprintNotFound(t *testing.T) {

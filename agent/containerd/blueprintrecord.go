@@ -22,13 +22,13 @@ const (
 
 // What the agent keeps of a blueprint across restarts.
 type blueprintRecord struct {
-	ID      manifest.BlueprintID     `codec:"id"`      // Identity of the blueprint.
+	ID      manifest.BlueprintID     `codec:"id"`      // The blueprint's identity.
 	Info    agent.BlueprintInfo      `codec:"info"`    // Description the blueprint was created from, without its token.
-	Images  map[string]agent.ImageID `codec:"images"`  // Image of each service in the blueprint's store, by service ID.
-	Started bool                     `codec:"started"` // Whether the blueprint is started.
+	Images  map[string]agent.ImageID `codec:"images"`  // Each service's image in the blueprint's store, by service ID.
+	Running bool                     `codec:"running"` // Whether the blueprint is running.
 }
 
-// Writes rec into dir as the record of its blueprint.
+// Writes rec into dir as its blueprint's record.
 //
 // Only the current user can read the record, since environments can hold
 // secrets.

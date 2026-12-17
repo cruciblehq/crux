@@ -19,10 +19,10 @@ import (
 // Suffix appended to random IDs when naming exec processes.
 const execIDSuffix = "exec"
 
-// Executes a command in the started container and returns its exit code.
+// Executes a command in the running container and returns its exit code.
 //
-// Fails with an error wrapping [agent.ErrContainerNotStarted] when the
-// container is not started.
+// Fails with [agent.ErrContainerNotRunning] when the
+// container is not running.
 func (a *Agent) ExecContainer(ctx context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (_ int, err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -39,17 +39,17 @@ func (a *Agent) ExecContainer(ctx context.Context, id agent.ContainerID, stdout,
 // Executes a command in the container and returns its exit code.
 //
 // Executes the command as a new process beside the main process, which must
-// be started. The command is invoked as "shell -c command" with opts.Shell
+// be running. The command is invoked as "shell -c command" with opts.Shell
 // (or the default shell). Changes to the files accumulate in the writable
 // snapshot. A nonzero exit code is a normal result. The error is reserved
 // for a command that could not be executed or waited on, and wraps
-// [agent.ErrContainerNotStarted] when the container is not started.
+// [agent.ErrContainerNotRunning] when the container is not running.
 func (c *container) exec(ctx context.Context, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.task == nil {
-		return 0, crex.Newf(agent.ErrContainerNotStarted, "container %q is not started", c.id)
+		return 0, crex.Newf(agent.ErrContainerNotRunning, "container %q is not running", c.id)
 	}
 
 	ctx = namespaces.WithNamespace(ctx, c.namespace)
@@ -57,7 +57,7 @@ func (c *container) exec(ctx context.Context, stdout, stderr io.Writer, command 
 	return c.execProcess(ctx, stdout, stderr, command, &opts)
 }
 
-// Executes command as a new process in the started task and returns its exit code.
+// Executes command as a new process in the running task and returns its exit code.
 //
 // Output streams live to stdout and stderr. A nil writer discards its stream.
 // The process is removed even when ctx ends.
@@ -88,7 +88,7 @@ func (c *container) execProcess(ctx context.Context, stdout, stderr io.Writer, c
 	return code, execErr
 }
 
-// Creates command as a new process in the started task, with its streams from
+// Creates command as a new process in the running task, with its streams from
 // creator, and starts it.
 //
 // Returns the process and the channel its exit status arrives on.

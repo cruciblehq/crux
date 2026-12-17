@@ -85,7 +85,7 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 	return nil
 }
 
-// Deploys the blueprint id with info on the instance of a.
+// Deploys the blueprint id with info on a's instance.
 //
 // Every version of the blueprint already on the instance is stopped and
 // removed first, then the packages of local resources are imported, and
@@ -189,8 +189,8 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 	return p, nil
 }
 
-// Returns the reference of the package 'crux build' made for the service of
-// the project, as a local resource.
+// Returns the reference of the package 'crux build' made for the project's
+// service, as a local resource.
 func packageReference() (*reference.Reference, error) {
 	pkg := resource.PackagePath(rootCmd.Context)
 	if _, err := os.Stat(pkg); errors.Is(err, fs.ErrNotExist) {
@@ -284,13 +284,13 @@ func removeBlueprints(ctx context.Context, a agent.Agent, name string) (int, err
 	return removed, nil
 }
 
-// Stops blueprint id on the instance when it is started, and removes it.
+// Stops blueprint id on the instance when it is running, and removes it.
 func removeBlueprint(ctx context.Context, a agent.Agent, id manifest.BlueprintID) error {
 	state, err := a.ReadBlueprint(ctx, id)
 	if err != nil {
 		return err
 	}
-	if state.Started {
+	if state.Running {
 		slog.Info("stopping blueprint...", "blueprint", id)
 		if err := a.StopBlueprint(ctx, id); err != nil {
 			return err
@@ -351,7 +351,7 @@ func admitServices(src registry.Source, services []manifest.Ref) error {
 	return nil
 }
 
-// Returns the last component of the path of a resource name (e.g., "my-api"
+// Returns the last component of a resource name's path (e.g., "my-api"
 // from "myns/my-api").
 func resourceID(name string) string {
 	if i := strings.LastIndex(name, "/"); i >= 0 {

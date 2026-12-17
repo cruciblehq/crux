@@ -50,9 +50,9 @@ func (a *Agent) CreateLease(ctx context.Context) (agent.LeaseID, error) {
 
 // Removes the lease with its containers and images.
 //
-// Started containers are stopped first. An image that another lease also
+// Running containers are stopped first. An image that another lease also
 // holds stays. Every container and image is attempted, and every failure is
-// returned. Fails with an error wrapping [agent.ErrLeaseNotFound] when there
+// returned. Fails with [agent.ErrLeaseNotFound] when there
 // is no such lease.
 func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 	defer tagUnavailable(&err)
@@ -79,7 +79,7 @@ func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 // Forgets the lease id with its containers, and returns them with the images
 // of the lease that no other lease holds.
 //
-// Fails with an error wrapping [agent.ErrLeaseNotFound] when there is no such
+// Fails with [agent.ErrLeaseNotFound] when there is no such
 // lease.
 func (a *Agent) detachLease(id agent.LeaseID) ([]*container, []agent.ImageID, error) {
 	a.mu.Lock()
@@ -105,9 +105,9 @@ func (a *Agent) detachLease(id agent.LeaseID) ([]*container, []agent.ImageID, er
 	return ctrs, imgs, nil
 }
 
-// Stops ctr when it is started, then removes it.
+// Stops ctr when it is running, then removes it.
 func discardContainer(ctx context.Context, ctr *container) error {
-	if err := ctr.stop(ctx); err != nil && !errors.Is(err, agent.ErrContainerNotStarted) {
+	if err := ctr.stop(ctx); err != nil && !errors.Is(err, agent.ErrContainerNotRunning) {
 		return err
 	}
 	return ctr.remove(ctx)
@@ -125,7 +125,7 @@ func (a *Agent) imageHeld(img agent.ImageID) bool {
 
 // Marks the lease id in use until the returned function is called.
 //
-// Fails with an error wrapping [agent.ErrLeaseNotFound] when there is no such
+// Fails with [agent.ErrLeaseNotFound] when there is no such
 // lease, or when it ended.
 func (a *Agent) useLease(id agent.LeaseID) (func(), error) {
 	a.mu.Lock()

@@ -9,6 +9,6 @@ var (
 	ErrMachineImageNotFound = crex.New("machine image not found")
 	ErrInstanceNotFound     = crex.New("instance not found")
 	ErrInstanceExists       = crex.New("instance exists")
-	ErrInstanceStarted      = crex.New("instance started")
-	ErrInstanceNotStarted   = crex.New("instance not started")
+	ErrInstanceRunning      = crex.New("instance running")
+	ErrInstanceNotRunning   = crex.New("instance not running")
 )

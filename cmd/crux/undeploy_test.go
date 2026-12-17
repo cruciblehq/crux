@@ -25,7 +25,7 @@ func TestUndeployFrom(t *testing.T) {
 	if !slices.Equal(a.calls, want) {
 		t.Errorf("calls = %v, want %v", a.calls, want)
 	}
-	if _, ok := a.started[blog]; !ok {
+	if _, ok := a.running[blog]; !ok {
 		t.Error("acme/blog was removed, want it kept")
 	}
 }

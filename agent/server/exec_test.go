@@ -46,8 +46,8 @@ func TestExecContainer(t *testing.T) {
 	}
 }
 
-func TestExecContainerNotStarted(t *testing.T) {
-	w := serveMessage(t, newServer(t, &fakeAgent{err: agent.ErrContainerNotStarted}), http.MethodPost, agent.ContainerExecPath("c1"), agent.MediaTypeExecRequest, agent.ExecRequest{Command: "make"})
+func TestExecContainerNotRunning(t *testing.T) {
+	w := serveMessage(t, newServer(t, &fakeAgent{err: agent.ErrContainerNotRunning}), http.MethodPost, agent.ContainerExecPath("c1"), agent.MediaTypeExecRequest, agent.ExecRequest{Command: "make"})
 
 	msg, err := agent.NewExecReader(w.Body).Next()
 	if err != nil {
@@ -56,8 +56,8 @@ func TestExecContainerNotStarted(t *testing.T) {
 	if msg.Type != agent.ExecError {
 		t.Fatalf("Type = %q, want %q", msg.Type, agent.ExecError)
 	}
-	if msg.Error.Code != agent.ErrorCodeContainerNotStarted {
-		t.Errorf("code = %q, want %q", msg.Error.Code, agent.ErrorCodeContainerNotStarted)
+	if msg.Error.Code != agent.ErrorCodeContainerNotRunning {
+		t.Errorf("code = %q, want %q", msg.Error.Code, agent.ErrorCodeContainerNotRunning)
 	}
 }
 

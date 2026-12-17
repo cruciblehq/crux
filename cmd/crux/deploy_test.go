@@ -19,16 +19,16 @@ import (
 // Methods it does not override panic through the nil embedded interface.
 type fakeAgent struct {
 	agent.Agent
-	started   map[manifest.BlueprintID]bool
+	running   map[manifest.BlueprintID]bool
 	calls     []string
 	createErr error
 }
 
-func newFakeAgent(started map[manifest.BlueprintID]bool) *fakeAgent {
-	if started == nil {
-		started = map[manifest.BlueprintID]bool{}
+func newFakeAgent(running map[manifest.BlueprintID]bool) *fakeAgent {
+	if running == nil {
+		running = map[manifest.BlueprintID]bool{}
 	}
-	return &fakeAgent{started: started}
+	return &fakeAgent{running: running}
 }
 
 func (f *fakeAgent) CreateBlueprint(_ context.Context, id manifest.BlueprintID, _ agent.BlueprintInfo) error {
@@ -36,13 +36,13 @@ func (f *fakeAgent) CreateBlueprint(_ context.Context, id manifest.BlueprintID, 
 		return f.createErr
 	}
 	f.calls = append(f.calls, "create "+id.String())
-	f.started[id] = false
+	f.running[id] = false
 	return nil
 }
 
 func (f *fakeAgent) StartBlueprint(_ context.Context, id manifest.BlueprintID) error {
 	f.calls = append(f.calls, "start "+id.String())
-	f.started[id] = true
+	f.running[id] = true
 	return nil
 }
 
@@ -57,7 +57,7 @@ func (f *fakeAgent) ImportPackage(_ context.Context, r io.Reader) (string, error
 
 func (f *fakeAgent) ListBlueprints(context.Context) ([]manifest.BlueprintID, error) {
 	var ids []manifest.BlueprintID
-	for id := range f.started {
+	for id := range f.running {
 		ids = append(ids, id)
 	}
 	slices.SortFunc(ids, manifest.BlueprintID.Compare)
@@ -65,25 +65,25 @@ func (f *fakeAgent) ListBlueprints(context.Context) ([]manifest.BlueprintID, err
 }
 
 func (f *fakeAgent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (agent.Blueprint, error) {
-	started, ok := f.started[id]
+	running, ok := f.running[id]
 	if !ok {
 		return agent.Blueprint{}, agent.ErrBlueprintNotFound
 	}
-	return agent.Blueprint{ID: id, Started: started}, nil
+	return agent.Blueprint{ID: id, Running: running}, nil
 }
 
 func (f *fakeAgent) StopBlueprint(_ context.Context, id manifest.BlueprintID) error {
 	f.calls = append(f.calls, "stop "+id.String())
-	f.started[id] = false
+	f.running[id] = false
 	return nil
 }
 
 func (f *fakeAgent) RemoveBlueprint(_ context.Context, id manifest.BlueprintID) error {
-	if f.started[id] {
-		return agent.ErrBlueprintStarted
+	if f.running[id] {
+		return agent.ErrBlueprintRunning
 	}
 	f.calls = append(f.calls, "remove "+id.String())
-	delete(f.started, id)
+	delete(f.running, id)
 	return nil
 }
 
@@ -92,7 +92,7 @@ func TestRemoveBlueprints(t *testing.T) {
 	current := manifest.BlueprintID{Name: "acme/shop", Version: "1.1.0"}
 	other := manifest.BlueprintID{Name: "acme/blog", Version: "1.0.0"}
 	a := &fakeAgent{
-		started: map[manifest.BlueprintID]bool{
+		running: map[manifest.BlueprintID]bool{
 			old:     false,
 			current: true,
 			other:   true,
@@ -109,13 +109,13 @@ func TestRemoveBlueprints(t *testing.T) {
 	if !slices.Equal(a.calls, want) {
 		t.Errorf("calls = %v, want %v", a.calls, want)
 	}
-	if _, ok := a.started[other]; !ok {
+	if _, ok := a.running[other]; !ok {
 		t.Error("acme/blog was removed, want it kept")
 	}
 }
 
 func TestRemoveBlueprints_NoneDeployed(t *testing.T) {
-	a := &fakeAgent{started: map[manifest.BlueprintID]bool{}}
+	a := &fakeAgent{running: map[manifest.BlueprintID]bool{}}
 	removed, err := removeBlueprints(context.Background(), a, "acme/shop")
 	if err != nil {
 		t.Fatal(err)

@@ -40,8 +40,8 @@ func (c *LocalStartCmd) Run(ctx context.Context) error {
 		if err := startInstance(ctx, p, name, name); err != nil {
 			return localStartError(err)
 		}
-	case compute.StateStarted:
-		return localStartError(compute.ErrInstanceStarted)
+	case compute.StateRunning:
+		return localStartError(compute.ErrInstanceRunning)
 	default:
 		return crex.Fail(nil).
 			Description("cannot start local instance").

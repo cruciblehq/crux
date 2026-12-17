@@ -27,9 +27,9 @@ func TestLocalErrorNotFound(t *testing.T) {
 	}
 }
 
-func TestLocalErrorNotStarted(t *testing.T) {
-	err := localError(compute.ErrInstanceNotStarted, "cannot stop local instance", "Start it.")
-	if got, want := localErrorReason(t, err), "the local instance is not started"; got != want {
+func TestLocalErrorNotRunning(t *testing.T) {
+	err := localError(compute.ErrInstanceNotRunning, "cannot stop local instance", "Start it.")
+	if got, want := localErrorReason(t, err), "the local instance is not running"; got != want {
 		t.Errorf("reason = %q, want %q", got, want)
 	}
 	if got, want := crex.Recovery(err), "Start it."; got != want {
@@ -37,9 +37,9 @@ func TestLocalErrorNotStarted(t *testing.T) {
 	}
 }
 
-func TestLocalErrorStarted(t *testing.T) {
-	err := localError(compute.ErrInstanceStarted, "cannot start local instance", "")
-	if got, want := localErrorReason(t, err), "the local instance is already started"; got != want {
+func TestLocalErrorRunning(t *testing.T) {
+	err := localError(compute.ErrInstanceRunning, "cannot start local instance", "")
+	if got, want := localErrorReason(t, err), "the local instance is already running"; got != want {
 		t.Errorf("reason = %q, want %q", got, want)
 	}
 }

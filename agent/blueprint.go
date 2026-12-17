@@ -10,9 +10,9 @@ import (
 //
 // The description carries the slices on the instance's compute, with their
 // replicas, and only the services and environments those replicas use. Each
-// service is a reference frozen with the digest of its package archive.
-// Token is sent only to TokenRegistry, the registry that issued it; pulls
-// from any other registry carry no credential.
+// service is a reference frozen with its package archive's digest. Token is
+// sent only to TokenRegistry, the registry that issued it; pulls from any
+// other registry carry no credential.
 type BlueprintInfo struct {
 	Compute       string                          `codec:"compute"`                  // ID of the compute in the plan the instance runs on.
 	Slices        map[string]manifest.Slice       `codec:"slices,omitempty"`         // Slices on the compute, by slice ID.
@@ -22,11 +22,11 @@ type BlueprintInfo struct {
 	TokenRegistry string                          `codec:"token_registry,omitempty"` // URL of the registry that issued Token; set exactly when Token is.
 }
 
-// State of a blueprint on the instance.
+// A blueprint's state on the instance.
 type Blueprint struct {
-	ID       manifest.BlueprintID `codec:"id"`       // Identity of the blueprint.
-	Started  bool                 `codec:"started"`  // Whether the blueprint is started.
-	Replicas []ReplicaState       `codec:"replicas"` // State of each replica, ordered by slice ID.
+	ID       manifest.BlueprintID `codec:"id"`       // The blueprint's identity.
+	Running  bool                 `codec:"running"`  // Whether the blueprint is running.
+	Replicas []ReplicaState       `codec:"replicas"` // Each replica's state, ordered by slice ID.
 }
 
 // The blueprints on the instance.
@@ -39,20 +39,20 @@ type ReplicaState struct {
 	ID      string        `codec:"id"`      // ID of the replica.
 	Service string        `codec:"service"` // ID of the service the replica runs.
 	Slice   string        `codec:"slice"`   // ID of the slice the replica runs in.
-	Workers []WorkerState `codec:"workers"` // State of each worker, in the order the replica declares them.
+	Workers []WorkerState `codec:"workers"` // Each worker's state, in the order the replica declares them.
 }
 
 // State of one worker of a replica on the instance.
 type WorkerState struct {
-	Name     string  `codec:"name"`     // Name of the worker.
+	Name     string  `codec:"name"`     // The worker's name.
 	Image    ImageID `codec:"image"`    // Image the worker runs.
 	Running  bool    `codec:"running"`  // Whether the worker's main process is running.
 	Restarts int     `codec:"restarts"` // Times the agent restarted the worker since the blueprint started.
 }
 
-// Returns the identity of the blueprint of plan p, and the description of the
-// part of p on the compute with ID compute: its slices, and the services and
-// environments their replicas use.
+// Returns the identity of plan p's blueprint, and the description of the
+// part of p on the compute with ID compute: its slices, and the services
+// and environments their replicas use.
 //
 // The description carries no token. Services keep the order they have in p.
 func BlueprintInfoFor(p *manifest.Plan, compute string) (manifest.BlueprintID, BlueprintInfo) {
@@ -122,7 +122,7 @@ func (b BlueprintInfo) Validate() error {
 // Returns the registry that issued the token, or the zero registry when the
 // description has no token.
 //
-// Returns an error wrapping [ErrInvalidBlueprintInfo] when only one of Token
+// Fails with [ErrInvalidBlueprintInfo] when only one of Token
 // and TokenRegistry is set, or TokenRegistry is not a registry URL.
 func (b BlueprintInfo) Issuer() (reference.Registry, error) {
 	switch {

@@ -9,14 +9,14 @@ import (
 	"github.com/cruciblehq/crux/manifest"
 )
 
-func testRecord(started bool) blueprintRecord {
+func testRecord(running bool) blueprintRecord {
 	return blueprintRecord{
 		ID:   testBlueprintID,
 		Info: testInfo(),
 		Images: map[string]agent.ImageID{
 			"api": "sha256:def",
 		},
-		Started: started,
+		Running: running,
 	}
 }
 
@@ -38,7 +38,7 @@ func TestBlueprintRecordRoundTrip(t *testing.T) {
 	}
 }
 
-func TestWriteBlueprintRecordReplacesStarted(t *testing.T) {
+func TestWriteBlueprintRecordReplacesRunning(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeBlueprintRecord(dir, testRecord(true)); err != nil {
 		t.Fatal(err)
@@ -53,8 +53,8 @@ func TestWriteBlueprintRecordReplacesStarted(t *testing.T) {
 	if len(records) != 1 {
 		t.Fatalf("readBlueprintRecords() = %d records, want 1", len(records))
 	}
-	if records[0].Started {
-		t.Error("Started = true, want false")
+	if records[0].Running {
+		t.Error("Running = true, want false")
 	}
 }
 

@@ -1,10 +1,10 @@
 package lima
 
-// Lifecycle state of the Lima VM (without regard to cruxd inside it).
+// The Lima VM's lifecycle state (without regard to cruxd inside it).
 type InstanceState string
 
 const (
 	StateNotCreated InstanceState = "not created" // VM does not exist.
-	StateStarted    InstanceState = "started"     // VM is started.
+	StateRunning    InstanceState = "running"     // VM is running.
 	StateStopped    InstanceState = "stopped"     // VM exists but is stopped.
 )

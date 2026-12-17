@@ -27,7 +27,7 @@ var _ agent.Agent = (*Client)(nil)
 // reason.
 var errorCodes = map[agent.ErrorCode]struct {
 	sentinel error                  // Sentinel the error matches, or nil.
-	subject  func(s subject) string // Name of the subject of the request, or nil.
+	subject  func(s subject) string // Name of the request's subject, or nil.
 	reason   string                 // Why the request failed, with %s for the name when subject is set.
 }{
 	agent.ErrorCodeBadRequest:               {nil, nil, "cruxd could not accept the request"},
@@ -35,12 +35,12 @@ var errorCodes = map[agent.ErrorCode]struct {
 	agent.ErrorCodeImageNotFound:            {agent.ErrImageNotFound, subject.imageName, "image %s does not exist on the instance"},
 	agent.ErrorCodePathNotFound:             {agent.ErrPathNotFound, subject.pathName, "path %s does not exist in the image"},
 	agent.ErrorCodeContainerNotFound:        {agent.ErrContainerNotFound, subject.containerName, "container %s does not exist on the instance"},
-	agent.ErrorCodeContainerStarted:         {agent.ErrContainerStarted, subject.containerName, "container %s is already started"},
-	agent.ErrorCodeContainerNotStarted:      {agent.ErrContainerNotStarted, subject.containerName, "container %s is not started"},
+	agent.ErrorCodeContainerRunning:         {agent.ErrContainerRunning, subject.containerName, "container %s is already running"},
+	agent.ErrorCodeContainerNotRunning:      {agent.ErrContainerNotRunning, subject.containerName, "container %s is not running"},
 	agent.ErrorCodeBlueprintNotFound:        {agent.ErrBlueprintNotFound, subject.blueprintName, "blueprint %s does not exist on the instance"},
 	agent.ErrorCodeBlueprintExists:          {agent.ErrBlueprintExists, subject.blueprintName, "blueprint %s already exists on the instance"},
-	agent.ErrorCodeBlueprintStarted:         {agent.ErrBlueprintStarted, subject.blueprintName, "blueprint %s is already started"},
-	agent.ErrorCodeBlueprintNotStarted:      {agent.ErrBlueprintNotStarted, subject.blueprintName, "blueprint %s is not started"},
+	agent.ErrorCodeBlueprintRunning:         {agent.ErrBlueprintRunning, subject.blueprintName, "blueprint %s is already running"},
+	agent.ErrorCodeBlueprintNotRunning:      {agent.ErrBlueprintNotRunning, subject.blueprintName, "blueprint %s is not running"},
 	agent.ErrorCodeUnsupportedLocalResource: {agent.ErrUnsupportedLocalResource, nil, "the instance does not accept local resources"},
 	agent.ErrorCodeInvalidDigest:            {agent.ErrInvalidDigest, nil, "a package does not have the digest its reference names"},
 	agent.ErrorCodeAgentNotEnrolled:         {agent.ErrNotEnrolled, nil, "the instance is not enrolled"},
@@ -122,7 +122,7 @@ func (c *Client) Health(ctx context.Context) error {
 	return c.call(ctx, http.MethodGet, agent.HealthPath(), subject{}, message{}, http.StatusNoContent, message{})
 }
 
-// Ends the leases of the client and releases idle connections to cruxd.
+// Ends the client's leases and releases idle connections to cruxd.
 //
 // cruxd removes the leases once no request uses them. Blueprints on the
 // instance are not affected. Later requests fail with [agent.ErrClosed].
@@ -250,15 +250,14 @@ func checkResponse(resp *http.Response, s subject, status int, contentType strin
 
 // Wraps e, the error cruxd answered a request about s with.
 //
-// The returned error matches [ErrCruxd] and the sentinel of the code of e
-// ([errorCodes]), and keeps e in the chain. The reason is the meaning of the
-// code in the words of crux, since the message of cruxd is written for crux,
-// not for people. A code about a subject that s does not name does not fit the
-// request, so it is a failure of cruxd. The message goes into the details,
-// for logs. A failure inside cruxd blames the system, since the instance is
-// the environment of crux, and a service that is unavailable may come back.
-// The returned error keeps the identifier of the request, which finds the
-// failure in the logs of cruxd.
+// The returned error matches [ErrCruxd] and e's sentinel ([errorCodes]), and
+// keeps e in the chain. The reason is the meaning of the code in crux's words,
+// since cruxd's message is written for crux, not for people. A code about a
+// subject that s does not name does not fit the request, so it is cruxd's
+// failure. The message goes into the details, for logs. A failure inside cruxd
+// blames the system, since the instance is crux's environment, and a service
+// that is unavailable may come back. The returned error keeps the request's
+// identifier, which finds the failure in cruxd's logs.
 func operationError(e *agent.Error, s subject) error {
 	code, known := errorCodes[e.Code]
 	b := crex.From(e).Is(ErrCruxd)

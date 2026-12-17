@@ -190,7 +190,7 @@ func (f *fakeAgent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (a
 	}
 	return agent.Blueprint{
 		ID:      id,
-		Started: true,
+		Running: true,
 	}, nil
 }
 

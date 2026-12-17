@@ -17,7 +17,7 @@ import (
 type LocalCmd struct {
 	Start   LocalStartCmd   `cmd:"" help:"Create the local instance if needed and start it."`
 	Stop    LocalStopCmd    `cmd:"" help:"Stop the local instance."`
-	Restart LocalRestartCmd `cmd:"" help:"Stop the local instance if it is started, then start it."`
+	Restart LocalRestartCmd `cmd:"" help:"Stop the local instance if it is running, then start it."`
 	Reset   LocalResetCmd   `cmd:"" help:"Remove and create the local instance from scratch."`
 	Remove  LocalRemoveCmd  `cmd:"" help:"Remove the local instance and all its data."`
 	State   LocalStateCmd   `cmd:"" help:"Show the state of the local instance."`
@@ -27,24 +27,24 @@ type LocalCmd struct {
 // Wraps err, a failure of a command on the local instance, with description
 // and, for the common failures, a reason and a recovery.
 //
-// A request that the state of the instance rules out is the user's fault, since
-// the user asked for it. notStarted is the recovery offered when the instance
-// is not started, because the right next step depends on the command. Commands
+// A request that the instance's state rules out is the user's fault, since
+// the user asked for it. notRunning is the recovery offered when the instance
+// is not running, because the right next step depends on the command. Commands
 // that read the state first pass a lifecycle sentinel as err to reject requests
 // that make no sense.
-func localError(err error, description, notStarted string) error {
+func localError(err error, description, notRunning string) error {
 	b := crex.From(blameUserForRefusal(err)).Description(description)
 	switch {
 	case errors.Is(err, compute.ErrInstanceNotFound):
 		b.Reason("there is no local instance").
 			Recovery("Run 'crux local start' to create the local instance first.").
 			Blame(crex.BlameUser)
-	case errors.Is(err, compute.ErrInstanceNotStarted):
-		b.Reason("the local instance is not started").
-			Recovery(notStarted).
+	case errors.Is(err, compute.ErrInstanceNotRunning):
+		b.Reason("the local instance is not running").
+			Recovery(notRunning).
 			Blame(crex.BlameUser)
-	case errors.Is(err, compute.ErrInstanceStarted):
-		b.Reason("the local instance is already started").
+	case errors.Is(err, compute.ErrInstanceRunning):
+		b.Reason("the local instance is already running").
 			Recovery("Run 'crux local restart' to restart it.").
 			Blame(crex.BlameUser)
 	case errors.Is(err, compute.ErrInstanceExists):

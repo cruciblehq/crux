@@ -91,15 +91,15 @@ func TestStopBlueprint(t *testing.T) {
 	}
 }
 
-func TestStopBlueprintNotStarted(t *testing.T) {
+func TestStopBlueprintNotRunning(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodPost, agent.PatternBlueprintStop), func(w http.ResponseWriter, r *http.Request) {
-		writeError(t, w, agent.ErrorCodeBlueprintNotStarted, "blueprint not started")
+		writeError(t, w, agent.ErrorCodeBlueprintNotRunning, "blueprint not running")
 	})
 	c := serveClient(t, mux)
 
-	if err := c.StopBlueprint(context.Background(), shop); !errors.Is(err, agent.ErrBlueprintNotStarted) {
-		t.Errorf("StopBlueprint() = %v, want %v", err, agent.ErrBlueprintNotStarted)
+	if err := c.StopBlueprint(context.Background(), shop); !errors.Is(err, agent.ErrBlueprintNotRunning) {
+		t.Errorf("StopBlueprint() = %v, want %v", err, agent.ErrBlueprintNotRunning)
 	}
 }
 
@@ -109,7 +109,7 @@ func TestReadBlueprint(t *testing.T) {
 		checkBlueprintPath(t, r)
 		writeBody(t, w, http.StatusOK, agent.MediaTypeBlueprint, agent.Blueprint{
 			ID:      shop,
-			Started: true,
+			Running: true,
 		})
 	})
 	c := serveClient(t, mux)
@@ -118,8 +118,8 @@ func TestReadBlueprint(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadBlueprint() = %v, want nil", err)
 	}
-	if b.ID != shop || !b.Started {
-		t.Errorf("ReadBlueprint() = %+v, want %v started", b, shop)
+	if b.ID != shop || !b.Running {
+		t.Errorf("ReadBlueprint() = %+v, want %v running", b, shop)
 	}
 }
 
@@ -165,14 +165,14 @@ func TestRemoveBlueprint(t *testing.T) {
 	}
 }
 
-func TestRemoveBlueprintStarted(t *testing.T) {
+func TestRemoveBlueprintRunning(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternBlueprint), func(w http.ResponseWriter, r *http.Request) {
-		writeError(t, w, agent.ErrorCodeBlueprintStarted, "blueprint started")
+		writeError(t, w, agent.ErrorCodeBlueprintRunning, "blueprint running")
 	})
 	c := serveClient(t, mux)
 
-	if err := c.RemoveBlueprint(context.Background(), shop); !errors.Is(err, agent.ErrBlueprintStarted) {
-		t.Errorf("RemoveBlueprint() = %v, want %v", err, agent.ErrBlueprintStarted)
+	if err := c.RemoveBlueprint(context.Background(), shop); !errors.Is(err, agent.ErrBlueprintRunning) {
+		t.Errorf("RemoveBlueprint() = %v, want %v", err, agent.ErrBlueprintRunning)
 	}
 }

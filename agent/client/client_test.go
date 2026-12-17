@@ -211,12 +211,12 @@ func TestRefusedRequestHasNoBlame(t *testing.T) {
 func TestBlueprintErrorNamesBlueprint(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternBlueprint), func(w http.ResponseWriter, r *http.Request) {
-		writeError(t, w, agent.ErrorCodeBlueprintStarted, "failure")
+		writeError(t, w, agent.ErrorCodeBlueprintRunning, "failure")
 	})
 	c := serveClient(t, mux)
 
 	err := c.RemoveBlueprint(context.Background(), manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"})
-	if got, want := crex.Reason(err), "blueprint acme/shop 1.0.0 is already started"; got != want {
+	if got, want := crex.Reason(err), "blueprint acme/shop 1.0.0 is already running"; got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
@@ -243,12 +243,12 @@ func TestErrorCodeSentinels(t *testing.T) {
 		{agent.ErrorCodeImageNotFound, agent.ErrImageNotFound},
 		{agent.ErrorCodePathNotFound, agent.ErrPathNotFound},
 		{agent.ErrorCodeContainerNotFound, agent.ErrContainerNotFound},
-		{agent.ErrorCodeContainerStarted, agent.ErrContainerStarted},
-		{agent.ErrorCodeContainerNotStarted, agent.ErrContainerNotStarted},
+		{agent.ErrorCodeContainerRunning, agent.ErrContainerRunning},
+		{agent.ErrorCodeContainerNotRunning, agent.ErrContainerNotRunning},
 		{agent.ErrorCodeBlueprintNotFound, agent.ErrBlueprintNotFound},
 		{agent.ErrorCodeBlueprintExists, agent.ErrBlueprintExists},
-		{agent.ErrorCodeBlueprintStarted, agent.ErrBlueprintStarted},
-		{agent.ErrorCodeBlueprintNotStarted, agent.ErrBlueprintNotStarted},
+		{agent.ErrorCodeBlueprintRunning, agent.ErrBlueprintRunning},
+		{agent.ErrorCodeBlueprintNotRunning, agent.ErrBlueprintNotRunning},
 		{agent.ErrorCodeUnsupportedLocalResource, agent.ErrUnsupportedLocalResource},
 		{agent.ErrorCodeInvalidDigest, agent.ErrInvalidDigest},
 		{agent.ErrorCodeAgentNotEnrolled, agent.ErrNotEnrolled},

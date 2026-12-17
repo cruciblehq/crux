@@ -11,10 +11,10 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Interface on this computer that Lima forwards the ports of the VM to.
+// Interface on this computer that Lima forwards the VM's ports to.
 const forwardHost = "127.0.0.1"
 
-// Messages shared by failures of the VM.
+// Messages shared by the VM's failures.
 const (
 	descStartLocalEnvironment = "cannot start local environment"
 	recoveryRecreateVM        = "Recreate the local virtual machine, then try again."
@@ -43,13 +43,13 @@ func (v *VM) CreateInstance(ctx context.Context, imageID string, userData []byte
 // Starts the VM.
 //
 // Returns [ErrInstanceNotFound] if the VM has not been created, and
-// [ErrInstanceStarted] if it is already started.
+// [ErrInstanceRunning] if it is already running.
 func (v *VM) StartInstance(ctx context.Context) error {
 	switch v.readInstanceState(ctx) {
 	case StateNotCreated:
 		return ErrInstanceNotFound
-	case StateStarted:
-		return ErrInstanceStarted
+	case StateRunning:
+		return ErrInstanceRunning
 	}
 
 	if err := v.limactlExecNoTTY(ctx, "start", limaInstanceName); err != nil {
@@ -65,7 +65,7 @@ func (v *VM) StartInstance(ctx context.Context) error {
 // Stops the VM.
 //
 // Returns [ErrInstanceNotFound] if the VM has not been created, and
-// [ErrInstanceNotStarted] if it is already stopped. limactl stop sends a
+// [ErrInstanceNotRunning] if it is already stopped. limactl stop sends a
 // graceful shutdown signal to the guest, giving containerd a chance to clean
 // up before the VM halts.
 func (v *VM) StopInstance(ctx context.Context) error {
@@ -73,7 +73,7 @@ func (v *VM) StopInstance(ctx context.Context) error {
 	case StateNotCreated:
 		return ErrInstanceNotFound
 	case StateStopped:
-		return ErrInstanceNotStarted
+		return ErrInstanceNotRunning
 	}
 
 	if err := v.limactlExec(ctx, "stop", limaInstanceName); err != nil {
@@ -88,7 +88,7 @@ func (v *VM) StopInstance(ctx context.Context) error {
 
 // Removes the VM and its disk images.
 //
-// A started VM is stopped first. After this, the VM no longer appears in
+// A running VM is stopped first. After this, the VM no longer appears in
 // limactl list and all resources it consumed are freed. Blocks until cleanup
 // is complete. Returns [ErrInstanceNotFound] if the VM does not exist.
 func (v *VM) RemoveInstance(ctx context.Context) error {
@@ -106,9 +106,9 @@ func (v *VM) RemoveInstance(ctx context.Context) error {
 	return nil
 }
 
-// Returns the current state of the VM.
+// Returns the VM's current state.
 //
-// Reports only whether the VM is started. Whether cruxd is reachable is
+// Reports only whether the VM is running. Whether cruxd is reachable is
 // checked by the caller over mutual TLS.
 func (v *VM) ReadInstanceState(ctx context.Context) (InstanceState, error) {
 	return v.readInstanceState(ctx), nil
@@ -130,8 +130,7 @@ func (v *VM) ListInstances(ctx context.Context) ([]string, error) {
 	return v.limaList(ctx)
 }
 
-// Returns the host on this computer where the forwarded ports of the VM are
-// reachable.
+// Returns the host on this computer where the VM's forwarded ports are reachable.
 func Address() string {
 	return forwardHost
 }
@@ -140,7 +139,7 @@ func Address() string {
 //
 // Lima 2.x create does not start the instance, so an explicit start call is
 // required. imagePath is the local filesystem path to a QCOW2 disk image.
-// userData and ports go into the VM config. Returns once the VM is started.
+// userData and ports go into the VM config. Returns once the VM is running.
 func (v *VM) createAndStartInstance(ctx context.Context, imagePath string, userData []byte, ports []int) error {
 	const description = "cannot create local environment"
 
@@ -167,14 +166,14 @@ func (v *VM) createAndStartInstance(ctx context.Context, imagePath string, userD
 	return nil
 }
 
-// Returns the current state of the VM.
+// Returns the VM's current state.
 //
 // Maps the state string limactl reports to an [InstanceState]. If the
 // instance does not exist or cannot be reached, returns [StateNotCreated].
 func (v *VM) readInstanceState(ctx context.Context) InstanceState {
 	switch v.limaInstanceState(ctx) {
 	case limaStateRunning:
-		return StateStarted
+		return StateRunning
 	case limaStateStopped:
 		return StateStopped
 	default:

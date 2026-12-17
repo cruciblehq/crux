@@ -10,11 +10,11 @@ import (
 	"github.com/cruciblehq/crux/agent"
 )
 
-type startedTask struct {
+type runningTask struct {
 	containerd.Task
 }
 
-func addContainer(t *testing.T, c *Agent, started bool) agent.ContainerID {
+func addContainer(t *testing.T, c *Agent, running bool) agent.ContainerID {
 	t.Helper()
 	lease, err := c.CreateLease(context.Background())
 	if err != nil {
@@ -24,8 +24,8 @@ func addContainer(t *testing.T, c *Agent, started bool) agent.ContainerID {
 		id:    "c1",
 		lease: lease,
 	}
-	if started {
-		ctr.task = startedTask{}
+	if running {
+		ctr.task = runningTask{}
 	}
 	c.containers[ctr.id] = ctr
 	c.leases[lease].containers[ctr.id] = struct{}{}
@@ -71,11 +71,11 @@ func TestContainerUsesItsLease(t *testing.T) {
 	}
 }
 
-func TestStartContainerStarted(t *testing.T) {
+func TestStartContainerRunning(t *testing.T) {
 	c := testAgent(t)
 	id := addContainer(t, c, true)
-	if err := c.StartContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerStarted) {
-		t.Errorf("StartContainer() = %v, want %v", err, agent.ErrContainerStarted)
+	if err := c.StartContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerRunning) {
+		t.Errorf("StartContainer() = %v, want %v", err, agent.ErrContainerRunning)
 	}
 }
 
@@ -86,19 +86,19 @@ func TestStartContainerNotFound(t *testing.T) {
 	}
 }
 
-func TestStopContainerNotStarted(t *testing.T) {
+func TestStopContainerNotRunning(t *testing.T) {
 	c := testAgent(t)
 	id := addContainer(t, c, false)
-	if err := c.StopContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerNotStarted) {
-		t.Errorf("StopContainer() = %v, want %v", err, agent.ErrContainerNotStarted)
+	if err := c.StopContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerNotRunning) {
+		t.Errorf("StopContainer() = %v, want %v", err, agent.ErrContainerNotRunning)
 	}
 }
 
-func TestRemoveContainerStarted(t *testing.T) {
+func TestRemoveContainerRunning(t *testing.T) {
 	c := testAgent(t)
 	id := addContainer(t, c, true)
-	if err := c.RemoveContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerStarted) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerStarted)
+	if err := c.RemoveContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerRunning) {
+		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerRunning)
 	}
 	if _, _, err := c.container(id); err != nil {
 		t.Errorf("container() after a refused removal = %v, want nil", err)
