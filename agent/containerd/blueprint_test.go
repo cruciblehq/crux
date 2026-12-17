@@ -37,13 +37,13 @@ func testInfo() agent.BlueprintInfo {
 	}
 }
 
-func addBlueprint(t *testing.T, c *Agent, started bool) *blueprint {
+func addBlueprint(t *testing.T, c *Agent, running bool) *blueprint {
 	t.Helper()
 	b, err := c.newBlueprint(testBlueprintID, testInfo(), map[string]agent.ImageID{"api": "sha256:def"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.started = started
+	b.running = running
 	c.blueprints[testBlueprintID] = b
 	return b
 }
@@ -57,8 +57,8 @@ func TestNewBlueprintLayout(t *testing.T) {
 	if b.namespace != "crux.acme.shop.1.2.3" {
 		t.Errorf("namespace = %q, want %q", b.namespace, "crux.acme.shop.1.2.3")
 	}
-	if b.started {
-		t.Error("started = true, want false")
+	if b.running {
+		t.Error("running = true, want false")
 	}
 	if len(b.replicas) != 1 {
 		t.Fatalf("replicas = %d, want 1", len(b.replicas))
@@ -73,8 +73,8 @@ func TestNewBlueprintLayout(t *testing.T) {
 	if w.opts.Env["KEY"] != "value" {
 		t.Errorf("worker env KEY = %q, want %q", w.opts.Env["KEY"], "value")
 	}
-	if !w.opts.HostNetwork {
-		t.Error("worker HostNetwork = false, want true")
+	if w.opts.HostNetwork {
+		t.Error("worker HostNetwork = true, want false")
 	}
 }
 
@@ -115,8 +115,8 @@ func TestBlueprintState(t *testing.T) {
 	if st.ID != testBlueprintID {
 		t.Errorf("ID = %v, want %v", st.ID, testBlueprintID)
 	}
-	if !st.Started {
-		t.Error("Started = false, want true")
+	if !st.Running {
+		t.Error("Running = false, want true")
 	}
 	if len(st.Replicas) != 1 {
 		t.Fatalf("replicas = %d, want 1", len(st.Replicas))
@@ -141,8 +141,8 @@ func TestBlueprintRecord(t *testing.T) {
 	if rec.ID != testBlueprintID {
 		t.Errorf("ID = %v, want %v", rec.ID, testBlueprintID)
 	}
-	if !rec.Started {
-		t.Error("Started = false, want true")
+	if !rec.Running {
+		t.Error("Running = false, want true")
 	}
 	if rec.Images["api"] != "sha256:def" {
 		t.Errorf("Images[api] = %q, want %q", rec.Images["api"], "sha256:def")
@@ -181,11 +181,11 @@ func TestCreateBlueprintClosed(t *testing.T) {
 	}
 }
 
-func TestStartBlueprintStarted(t *testing.T) {
+func TestStartBlueprintRunning(t *testing.T) {
 	c := testAgent(t)
 	addBlueprint(t, c, true)
-	if err := c.StartBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintStarted) {
-		t.Errorf("StartBlueprint() = %v, want %v", err, agent.ErrBlueprintStarted)
+	if err := c.StartBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintRunning) {
+		t.Errorf("StartBlueprint() = %v, want %v", err, agent.ErrBlueprintRunning)
 	}
 }
 
@@ -196,11 +196,11 @@ func TestStartBlueprintNotFound(t *testing.T) {
 	}
 }
 
-func TestStopBlueprintNotStarted(t *testing.T) {
+func TestStopBlueprintNotRunning(t *testing.T) {
 	c := testAgent(t)
 	addBlueprint(t, c, false)
-	if err := c.StopBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintNotStarted) {
-		t.Errorf("StopBlueprint() = %v, want %v", err, agent.ErrBlueprintNotStarted)
+	if err := c.StopBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintNotRunning) {
+		t.Errorf("StopBlueprint() = %v, want %v", err, agent.ErrBlueprintNotRunning)
 	}
 }
 
@@ -221,8 +221,8 @@ func TestReadBlueprint(t *testing.T) {
 	if got.ID != testBlueprintID {
 		t.Errorf("ID = %v, want %v", got.ID, testBlueprintID)
 	}
-	if !got.Started {
-		t.Error("Started = false, want true")
+	if !got.Running {
+		t.Error("Running = false, want true")
 	}
 }
 
@@ -261,11 +261,11 @@ func TestListBlueprintsOrdered(t *testing.T) {
 	}
 }
 
-func TestRemoveBlueprintStarted(t *testing.T) {
+func TestRemoveBlueprintRunning(t *testing.T) {
 	c := testAgent(t)
 	addBlueprint(t, c, true)
-	if err := c.RemoveBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintStarted) {
-		t.Errorf("RemoveBlueprint() = %v, want %v", err, agent.ErrBlueprintStarted)
+	if err := c.RemoveBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintRunning) {
+		t.Errorf("RemoveBlueprint() = %v, want %v", err, agent.ErrBlueprintRunning)
 	}
 	if _, err := c.blueprint(testBlueprintID); err != nil {
 		t.Errorf("blueprint() after a refused removal = %v, want nil", err)

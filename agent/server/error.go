@@ -31,9 +31,9 @@ func writeError(w http.ResponseWriter, code agent.ErrorCode, message string) {
 // Answers the request with err, as the [agent.Error] that [answer] gives it,
 // and logs it.
 //
-// A refusal is the fault of the client, so it is logged at info level. Any
-// other failure is a failure of the agent, logged at error level for whoever
-// runs it. Both records carry the identifier of the request.
+// A refusal is the client's fault, so it is logged at info level. Any other
+// failure is a failure of the agent, logged at error level for whoever runs
+// it. Both records carry the request's identifier.
 func fail(w http.ResponseWriter, err error) {
 	e := answer(err)
 	id := w.Header().Get(xhttp.HeaderRequestID)
@@ -104,18 +104,18 @@ func classify(err error) agent.ErrorCode {
 		return agent.ErrorCodePathNotFound
 	case errors.Is(err, agent.ErrContainerNotFound):
 		return agent.ErrorCodeContainerNotFound
-	case errors.Is(err, agent.ErrContainerStarted):
-		return agent.ErrorCodeContainerStarted
-	case errors.Is(err, agent.ErrContainerNotStarted):
-		return agent.ErrorCodeContainerNotStarted
+	case errors.Is(err, agent.ErrContainerRunning):
+		return agent.ErrorCodeContainerRunning
+	case errors.Is(err, agent.ErrContainerNotRunning):
+		return agent.ErrorCodeContainerNotRunning
 	case errors.Is(err, agent.ErrBlueprintNotFound):
 		return agent.ErrorCodeBlueprintNotFound
 	case errors.Is(err, agent.ErrBlueprintExists):
 		return agent.ErrorCodeBlueprintExists
-	case errors.Is(err, agent.ErrBlueprintStarted):
-		return agent.ErrorCodeBlueprintStarted
-	case errors.Is(err, agent.ErrBlueprintNotStarted):
-		return agent.ErrorCodeBlueprintNotStarted
+	case errors.Is(err, agent.ErrBlueprintRunning):
+		return agent.ErrorCodeBlueprintRunning
+	case errors.Is(err, agent.ErrBlueprintNotRunning):
+		return agent.ErrorCodeBlueprintNotRunning
 	case errors.Is(err, agent.ErrUnsupportedLocalResource):
 		return agent.ErrorCodeUnsupportedLocalResource
 	case errors.Is(err, agent.ErrInvalidDigest):
@@ -126,6 +126,7 @@ func classify(err error) agent.ErrorCode {
 		return agent.ErrorCodeUnavailable
 	case errors.Is(err, agent.ErrInvalidBlueprintInfo),
 		errors.Is(err, agent.ErrInvalidExecMessage),
+		errors.Is(err, agent.ErrInvalidExecOptions),
 		errors.Is(err, manifest.ErrInvalidBlueprintID),
 		errors.Is(err, xhttp.ErrUnexpectedContentType),
 		errors.Is(err, xhttp.ErrInvalidBody),

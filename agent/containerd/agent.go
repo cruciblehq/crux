@@ -15,16 +15,11 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/netns"
 	"github.com/cruciblehq/crux/registry/cache"
 	"github.com/cruciblehq/crux/retry"
 	"github.com/cruciblehq/crux/worker/supervisor"
 	"github.com/cruciblehq/crux/xos"
-)
-
-// Default containerd socket and namespace on the instance.
-const (
-	DefaultSocket    = "/run/containerd/containerd.sock" // Containerd socket on the instance.
-	DefaultNamespace = "crux"                            // Containerd namespace for all agent operations.
 )
 
 // Containerd configuration.
@@ -35,9 +30,9 @@ const (
 	overlayfsSnapshotter = "overlayfs"             // Snapshotter used for all container and image operations.
 )
 
-// Subdirectories of the state directory of the agent.
+// Subdirectories of the agent's state directory.
 const (
-	blueprintDirName = "blueprints" // Record of each blueprint.
+	blueprintDirName = "blueprints" // Each blueprint's record.
 	cacheDirName     = "cache"      // Archives of pulled services.
 )
 
@@ -53,59 +48,64 @@ var _ agent.Agent = (*Agent)(nil)
 // blueprint lives in a namespace of its own (see [Agent.blueprintNamespace]).
 // An Agent is opened with [New] and must be closed when no longer needed. It
 // keeps its own containerd connection. After [Agent.Close], every method fails
-// with an error wrapping [agent.ErrClosed].
+// with [agent.ErrClosed].
 type Agent struct {
 	conn           *containerd.Client                  // Containerd connection.
 	namespace      string                              // Containerd namespace for images and the containers created with [Agent.CreateContainer].
-	stateDir       string                              // Directory of the agent's own files, which no worker may reach.
-	blueprintDir   string                              // Directory holding the record of each blueprint.
-	sockets        *supervisor.Opener                  // Opens the socket of each worker.
-	cacheDir       string                              // Directory of the archive cache.
+	blueprintDir   string                              // Directory holding each blueprint's record.
+	netnsDir       string                              // Directory holding each worker run's network namespace.
+	sockets        *supervisor.Opener                  // Opens each worker's socket.
+	cacheDir       string                              // The archive cache's directory.
 	cache          *cache.Cache                        // Archive cache used when pulling services.
 	localResources bool                                // Whether services may be local resources.
 	restarts       retry.Strategy                      // Delay before each restart of a worker.
 	blueprintOps   sync.Mutex                          // Serializes creating, starting, stopping, restoring, and removing blueprints.
-	mu             sync.Mutex                          // Protects leases, containers, blueprints, and whether each blueprint is started.
+	mu             sync.Mutex                          // Protects leases, containers, blueprints, and whether each blueprint is running.
 	leases         map[agent.LeaseID]*lease            // Leases created with [Agent.CreateLease].
 	containers     map[agent.ContainerID]*container    // Containers created with [Agent.CreateContainer].
 	blueprints     map[manifest.BlueprintID]*blueprint // Blueprints on the instance.
 	closed         atomic.Bool                         // Whether Close was called.
 }
 
-// Connects to the containerd socket at path and returns the agent.
+// Connects to containerd and returns the agent.
 //
-// The usual path on the instance is [DefaultSocket]. Images and containers
-// live in namespace, and containers use runc v2 as the OCI runtime. stateDir
-// is the directory of the agent's own files, which no worker may reach. In it,
-// the agent keeps the record of each blueprint so [Agent.Restore] can create
-// them again, and the archives of pulled services, each in a subdirectory
-// created when missing, reachable only by the current user. sockets opens the
-// socket of each worker. The cache is locked until [Agent.Close]. localResources
-// says whether services may be local resources; an agent that serves untrusted
-// clients refuses them, so no request can make it read its own files. Gives up
-// connecting after [connectTimeout] and returns [agent.ErrUnavailable] on failure.
-func New(path, namespace, stateDir string, sockets *supervisor.Opener, localResources bool) (*Agent, error) {
+// Containers use runc v2 as the OCI runtime. In cfg's state directory, the
+// agent keeps each blueprint's record so [Agent.Restore] restore them, and
+// the archives of pulled services. In its runtime directory, it keeps each
+// worker run's network namespace, and removes those an earlier agent left. Each
+// is a subdirectory created when missing, reachable only by the current user.
+// sockets opens each worker's socket. The cache is locked until [Agent.Close].
+// Fails with [ErrInvalidConfig] when cfg is not valid. Gives up connecting
+// after [connectTimeout] and returns [agent.ErrUnavailable] on failure.
+func New(cfg Config, sockets *supervisor.Opener) (*Agent, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	restarts, err := retry.NewExponential(minRestartDelay, 2, maxRestartDelay)
 	if err != nil {
 		return nil, err
 	}
-	blueprintDir, cacheDir, err := makeStateDirs(stateDir)
+	blueprintDir, cacheDir, err := makeStateDirs(cfg.StateDir)
 	if err != nil {
 		return nil, err
 	}
-	conn, archives, err := openStores(path, namespace, cacheDir)
+	netnsDir := filepath.Join(cfg.RuntimeDir, netnsDirName)
+	if err := netns.ResetDir(netnsDir); err != nil {
+		return nil, crex.Wrap(ErrBlueprint, err)
+	}
+	conn, archives, err := openStores(cfg.ContainerdSocket, cfg.Namespace, cacheDir)
 	if err != nil {
 		return nil, err
 	}
 	return &Agent{
 		conn:           conn,
-		namespace:      namespace,
-		stateDir:       stateDir,
+		namespace:      cfg.Namespace,
 		blueprintDir:   blueprintDir,
+		netnsDir:       netnsDir,
 		sockets:        sockets,
 		cacheDir:       cacheDir,
 		cache:          archives,
-		localResources: localResources,
+		localResources: cfg.LocalResources,
 		restarts:       restarts,
 		leases:         make(map[agent.LeaseID]*lease),
 		containers:     make(map[agent.ContainerID]*container),
@@ -167,13 +167,13 @@ func (a *Agent) Health(ctx context.Context) error {
 	return nil
 }
 
-// Stops supervising blueprints, closes the sockets of the workers, then
-// closes the archive cache and the containerd connection.
+// Stops supervising blueprints, closes the workers' sockets, then closes the
+// archive cache and the containerd connection.
 //
 // Does not affect images, containers, or blueprints. Workers keep running
 // without supervision and without sockets until [Agent.Restore] starts them
 // again from their images at the next start. After Close, every other method
-// fails with an error wrapping [agent.ErrClosed], and closing again does
+// fails with [agent.ErrClosed], and closing again does
 // nothing and returns nil.
 func (a *Agent) Close() error {
 	if a.closed.Swap(true) {
@@ -188,8 +188,8 @@ func (a *Agent) Close() error {
 	)
 }
 
-// Stops supervising every blueprint and closes the sockets of their workers.
-// The caller must hold a.blueprintOps.
+// Stops supervising every blueprint and closes their workers' sockets. The
+// caller must hold a.blueprintOps.
 func (a *Agent) endSupervision() {
 	a.mu.Lock()
 	all := make([]*blueprint, 0, len(a.blueprints))
@@ -217,8 +217,7 @@ func (a *Agent) checkOpen() error {
 // Adds [agent.ErrUnavailable] to *err when containerd could not be reached.
 //
 // The exported methods that call containerd defer it, so a request that fails
-// only because containerd is down is answered as unavailable, and may be tried
-// again.
+// because containerd is down is answered as unavailable, and may be tried again.
 func tagUnavailable(err *error) {
 	if *err != nil && errdefs.IsUnavailable(*err) && !errors.Is(*err, agent.ErrUnavailable) {
 		*err = crex.From(*err).

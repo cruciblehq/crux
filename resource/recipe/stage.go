@@ -21,11 +21,40 @@ import (
 // Tracks the cumulative effect of standalone modifier steps (shell, workdir,
 // user, env) that persist across subsequent steps in the same stage.
 type stageState struct {
-	name    string            // Name of the stage, or its number when it has no name.
+	name    string            // The stage's name, or its number when it has no name.
 	shell   string            // Current shell executable, empty means /bin/sh.
 	workdir string            // Current working directory override, empty uses image default.
 	user    string            // Current user override in uid:gid format, empty uses image default.
 	env     map[string]string // Accumulated environment overrides for subsequent steps.
+}
+
+// Returns a build container's options: the instance's network, a writable root
+// filesystem, /dev, and the capabilities installing software takes as root,
+// such as changing the owners of files, the users of processes, and the
+// capabilities of files.
+func buildOptions() agent.ExecOptions {
+	return agent.ExecOptions{
+		HostNetwork:  true,
+		WritableRoot: true,
+		SystemMounts: []agent.SystemMount{
+			agent.SystemMountDev,
+			agent.SystemMountDevpts,
+			agent.SystemMountShm,
+		},
+		Capabilities: []agent.Capability{
+			agent.CapabilityAuditWrite,
+			agent.CapabilityChown,
+			agent.CapabilityDACOverride,
+			agent.CapabilityFowner,
+			agent.CapabilityFsetid,
+			agent.CapabilityKill,
+			agent.CapabilitySetfcap,
+			agent.CapabilitySetgid,
+			agent.CapabilitySetpcap,
+			agent.CapabilitySetuid,
+			agent.CapabilitySysChroot,
+		},
+	}
 }
 
 // Runs a single stage in the lease.
@@ -35,9 +64,9 @@ type stageState struct {
 // stage has a name, making it available as a copy source for later stages.
 // The caller is responsible for removing the returned container.
 func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.ContainerID, error) {
-	// Build steps need network access, such as to fetch packages, so the build
-	// uses the instance's network instead of the restrictive default.
-	ctr, err := b.importBase(ctx, lease, stage, agent.ExecOptions{HostNetwork: true})
+	// Build steps need network access, such as to fetch packages, and to act
+	// as root on the image's files, so the build asks for both.
+	ctr, err := b.importBase(ctx, lease, stage, buildOptions())
 	if err != nil {
 		return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 	}

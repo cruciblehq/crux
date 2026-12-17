@@ -44,7 +44,7 @@ const stopGraceTimeout = 10 * time.Second
 // captures the snapshot as a new image. [container.remove] releases the
 // snapshot.
 type container struct {
-	id           agent.ContainerID            // Identity of the container.
+	id           agent.ContainerID            // The container's identity.
 	lease        agent.LeaseID                // Lease that holds the container; empty for the workers of blueprints.
 	namespace    string                       // Containerd namespace for all operations.
 	cgroupParent string                       // Cgroup path the container's own cgroup is created under.
@@ -54,26 +54,30 @@ type container struct {
 	config       *ocispec.ImageConfig         // Config of the image a commit creates; nil means use img's config.
 	snapshotID   string                       // Key of the active writable snapshot in the store.
 	snapshotter  string                       // Snapshotter name ("overlayfs").
-	base         specs.Spec                   // OCI runtime spec the main process starts from; zero for the default of the platform.
 	opts         agent.ExecOptions            // Process settings and network the main process starts with.
-	mounts       []specs.Mount                // Mounts added to the spec of the main process; nil for none.
+	mounts       []specs.Mount                // Mounts added to the main process's spec; nil for none.
+	netns        string                       // Path of the network namespace the main process joins; empty for a new one.
 	mu           sync.Mutex                   // Serializes operations on the container.
-	ctr          containerd.Container         // Container record while started; nil when stopped.
-	task         containerd.Task              // Main task (PID 1) while started; nil when stopped.
+	ctr          containerd.Container         // Container record while running; nil when stopped.
+	task         containerd.Task              // Main task (PID 1) while running; nil when stopped.
 	exitCh       <-chan containerd.ExitStatus // Exit status channel from task.Wait; nil when stopped.
 }
 
-// Creates a container from the image in the agent's namespace, held by the lease.
+// Creates a container from the image in the agent's namespace.
 //
 // The container gets a persistent writable snapshot with the image as its
-// parent. Its main process starts from the default spec of the platform, with
-// opts applied. The container is not started. The lease also holds the image,
-// so the image stays while the container exists. Fails with an error wrapping
-// [agent.ErrLeaseNotFound] when there is no such lease, and [agent.ErrImageNotFound]
-// when the store has no such image.
+// parent. Its main process starts from the baseline spec, with opts applied.
+// The container is not running. The lease also holds the image, so the image
+// stays while the container exists. Fails with [agent.ErrInvalidExecOptions]
+// when opts asks for a capability the agent does not grant,
+// [agent.ErrLeaseNotFound] when there is no such lease, and
+// [agent.ErrImageNotFound] when the store has no such image.
 func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (_ agent.ContainerID, err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
+		return "", err
+	}
+	if err := opts.Validate(); err != nil {
 		return "", err
 	}
 	release, err := a.useLease(lease)
@@ -81,7 +85,7 @@ func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 		return "", err
 	}
 	defer release()
-	ctr, err := a.createContainer(ctx, a.namespace, namespaceCgroup(a.namespace), image, specs.Spec{}, opts, nil)
+	ctr, err := a.createContainer(ctx, a.namespace, namespaceCgroup(a.namespace), image, opts, nil)
 	if err != nil {
 		return "", err
 	}
@@ -102,10 +106,10 @@ func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 	return ctr.id, nil
 }
 
-// Starts the main process of the container.
+// Starts the container's main process.
 //
-// Fails with an error wrapping [agent.ErrContainerStarted] when the container
-// is started.
+// Fails with [agent.ErrContainerRunning] when the container
+// is running.
 func (a *Agent) StartContainer(ctx context.Context, id agent.ContainerID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -119,10 +123,10 @@ func (a *Agent) StartContainer(ctx context.Context, id agent.ContainerID) (err e
 	return ctr.start(ctx)
 }
 
-// Stops the main process of the container.
+// Stops the container's main process.
 //
-// Fails with an error wrapping [agent.ErrContainerNotStarted] when the
-// container is not started.
+// Fails with [agent.ErrContainerNotRunning] when the
+// container is not running.
 func (a *Agent) StopContainer(ctx context.Context, id agent.ContainerID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -138,8 +142,8 @@ func (a *Agent) StopContainer(ctx context.Context, id agent.ContainerID) (err er
 
 // Removes the container and its writable snapshot.
 //
-// Fails with an error wrapping [agent.ErrContainerStarted] when the container
-// is started.
+// Fails with [agent.ErrContainerRunning] when the container
+// is running.
 func (a *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -168,7 +172,7 @@ func (a *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err 
 // The Agent keeps its leases and containers only in memory, so after cruxd
 // restarts nothing can reach what an earlier run left behind. Every image in
 // the agent's namespace belongs to a lease, so the images go too. Must run
-// before any lease is created. Started containers are killed. Blueprints live
+// before any lease is created. Running containers are killed. Blueprints live
 // in other namespaces and are not affected.
 func (a *Agent) Prune(ctx context.Context) (err error) {
 	defer tagUnavailable(&err)
@@ -185,7 +189,7 @@ func (a *Agent) Prune(ctx context.Context) (err error) {
 // Returns the container created with [Agent.CreateContainer] with identity
 // id, with its lease marked in use until the returned function is called.
 //
-// Fails with an error wrapping [agent.ErrContainerNotFound] when there is no
+// Fails with [agent.ErrContainerNotFound] when there is no
 // such container.
 func (a *Agent) container(id agent.ContainerID) (*container, func(), error) {
 	a.mu.Lock()
@@ -205,10 +209,9 @@ func (a *Agent) container(id agent.ContainerID) (*container, func(), error) {
 // Creates a container from the image in namespace.
 //
 // The container's cgroup is created under cgroupParent when it starts. Its
-// main process starts from base, or from the default spec of the platform when
-// base is zero, with opts applied and mounts added. See [Agent.CreateContainer]
-// for the rest.
-func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, base specs.Spec, opts agent.ExecOptions, mounts []specs.Mount) (*container, error) {
+// main process starts from the baseline spec, with opts applied and mounts
+// added. See [Agent.CreateContainer] for the rest.
+func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, opts agent.ExecOptions, mounts []specs.Mount) (*container, error) {
 	ctx = namespaces.WithNamespace(ctx, namespace)
 	img, err := a.unpackedImage(ctx, image)
 	if err != nil {
@@ -227,7 +230,6 @@ func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent str
 		img:          img,
 		snapshotID:   snapshotID,
 		snapshotter:  overlayfsSnapshotter,
-		base:         base,
 		opts:         opts,
 		mounts:       mounts,
 	}, nil
@@ -247,7 +249,7 @@ func (a *Agent) unpackedImage(ctx context.Context, image agent.ImageID) (contain
 }
 
 // Prepares a writable snapshot for img under a new lease, and returns the
-// lease and the key of the snapshot.
+// lease and the snapshot's key.
 //
 // The lease keeps the snapshot and its content alive for the container's
 // lifetime. No container record references the snapshot until the container
@@ -291,14 +293,14 @@ func (a *Agent) prepareSnapshot(ctx context.Context, img containerd.Image) (stri
 // If the image has neither, a command that only keeps the container alive runs
 // instead, so commands can still be executed with [container.exec]. The
 // environment, working directory, and user from the container's options apply
-// to the main process. Fails with an error wrapping [agent.ErrContainerStarted]
-// when the container is started.
+// to the main process. Fails with [agent.ErrContainerRunning]
+// when the container is running.
 func (c *container) start(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.task != nil {
-		return crex.Newf(agent.ErrContainerStarted, "container %q is started", c.id)
+		return crex.Newf(agent.ErrContainerRunning, "container %q is running", c.id)
 	}
 
 	ctx = namespaces.WithNamespace(ctx, c.namespace)
@@ -326,25 +328,56 @@ func (c *container) start(ctx context.Context) error {
 	return nil
 }
 
-// Returns the options that build the OCI spec of the container record id.
+// Returns the options that build the OCI spec of container record id.
 //
-// The spec has no policy by default: a restrictive baseline (isolated network
-// from the default platform spec). Relaxations are applied only when the
-// container was created with them, keeping container management independent
-// of what the container is used for.
+// The options apply in order, and each changes what the ones before it set:
+//
+//   - the baseline ([withNothingAllowed]), which allows nothing;
+//   - the image's command, environment, and working directory, the rootfs and
+//     cgroup paths, and a process that keeps the container alive when the
+//     image has no command;
+//   - the relaxations every container gets ([withRelaxationsToRun]);
+//   - the network namespace the agent created for the container, if any;
+//   - what the container's options ask for ([container.grants]);
+//   - the mounts the container was created with, such as a worker's socket.
 func (c *container) specOpts(id string) []oci.SpecOpts {
 	opts := []oci.SpecOpts{
-		baseSpecOpt(c.base),
-		oci.WithImageConfig(c.img),
-		withContainerdFields(containerCgroup(c.cgroupParent, id)),
-		withKeepAliveArgs(),
+		withNothingAllowed(),
+		withImageCommand(c.img),
+		withRootfsAndCgroupPaths(containerCgroup(c.cgroupParent, id)),
+		withKeepAliveCommand(),
+		withRelaxationsToRun(c.img),
+	}
+	if c.netns != "" {
+		opts = append(opts, oci.WithLinuxNamespace(specs.LinuxNamespace{
+			Type: specs.NetworkNamespace,
+			Path: c.netns,
+		}))
+	}
+	opts = append(opts, c.grants()...)
+	if len(c.mounts) > 0 {
+		opts = append(opts, oci.WithMounts(c.mounts))
+	}
+	return opts
+}
+
+// Returns the options that grant what the container's options ask for, keeping
+// container management independent of what the container is used for.
+func (c *container) grants() []oci.SpecOpts {
+	opts := []oci.SpecOpts{
 		withProcessOptions(c.opts),
 	}
 	if c.opts.HostNetwork {
-		opts = append(opts, oci.WithHostNamespace(specs.NetworkNamespace), withResolvConf())
+		opts = append(opts, oci.WithHostNamespace(specs.NetworkNamespace), withInstanceResolvConf())
 	}
-	if len(c.mounts) > 0 {
-		opts = append(opts, oci.WithMounts(c.mounts))
+	if len(c.opts.Capabilities) > 0 {
+		opts = append(opts, withCapabilities(c.opts.Capabilities))
+	}
+	if len(c.opts.SystemMounts) > 0 {
+		opts = append(opts, withSystemMounts(c.opts.SystemMounts))
+	}
+	if c.opts.WritableRoot {
+		opts = append(opts, withWritableRoot())
 	}
 	return opts
 }
@@ -375,8 +408,8 @@ func startTask(ctx context.Context, ctn containerd.Container) (containerd.Task, 
 // Sends SIGTERM and waits up to [stopGraceTimeout] for a graceful exit before
 // sending SIGKILL, then removes the task and the container record. The
 // writable snapshot is not affected; changes from [container.importFiles] and
-// [container.exec] are preserved. Fails with an error wrapping
-// [agent.ErrContainerNotStarted] when the container is not started.
+// [container.exec] are preserved. Fails with
+// [agent.ErrContainerNotRunning] when the container is not running.
 func (c *container) stop(ctx context.Context) error {
 	c.mu.Lock()
 	task, ctr, exitCh := c.task, c.ctr, c.exitCh
@@ -384,7 +417,7 @@ func (c *container) stop(ctx context.Context) error {
 	c.mu.Unlock()
 
 	if task == nil {
-		return crex.Newf(agent.ErrContainerNotStarted, "container %q is not started", c.id)
+		return crex.Newf(agent.ErrContainerNotRunning, "container %q is not running", c.id)
 	}
 
 	cleanupCtx := namespaces.WithNamespace(context.WithoutCancel(ctx), c.namespace)
@@ -400,9 +433,9 @@ func (c *container) stop(ctx context.Context) error {
 // Stops task and removes it.
 //
 // Sends SIGTERM and waits up to [stopGraceTimeout] for exitCh to report the
-// exit before sending SIGKILL. A task that has already exited is only
-// removed. A task that cannot be killed is not waited for. ctx should not be
-// cancelled while the task stops.
+// exit before sending SIGKILL. A task that has already exited is only removed.
+// A task that cannot be killed is not waited for. ctx should not be cancelled
+// while the task stops.
 func terminate(ctx context.Context, task containerd.Task, exitCh <-chan containerd.ExitStatus) error {
 	// A failed SIGTERM is followed by SIGKILL after the grace period.
 	_ = task.Kill(ctx, syscall.SIGTERM)
@@ -426,13 +459,13 @@ func terminate(ctx context.Context, task containerd.Task, exitCh <-chan containe
 
 // Removes the container's writable snapshot and its lease.
 //
-// A snapshot or lease that no longer exists is not an error. Fails with an
-// error wrapping [agent.ErrContainerStarted] when the container is started.
+// A snapshot or lease that no longer exists is not an error. Fails with
+// [agent.ErrContainerRunning] when the container is running.
 func (c *container) remove(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.task != nil {
-		return crex.Newf(agent.ErrContainerStarted, "container %q is started", c.id)
+		return crex.Newf(agent.ErrContainerRunning, "container %q is running", c.id)
 	}
 	ctx = namespaces.WithNamespace(ctx, c.namespace)
 	if err := c.conn.SnapshotService(c.snapshotter).Remove(ctx, c.snapshotID); err != nil && !errdefs.IsNotFound(err) {

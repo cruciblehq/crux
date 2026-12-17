@@ -1,12 +1,13 @@
 package containerd
 
 import (
+	"cmp"
 	"context"
-	"fmt"
-	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
+	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/containers"
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/opencontainers/runtime-spec/specs-go"
@@ -16,13 +17,16 @@ import (
 	"github.com/cruciblehq/crux/xexec"
 )
 
+// Environment of a main process whose image sets none, as containerd gives it.
+const defaultPath = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
 // Defaults and limits of container specs.
 const (
 	defaultShell = "/bin/sh" // Shell used by default.
 	rootfsPath   = "rootfs"  // Path of the rootfs directory within a containerd snapshot mount.
 
 	// DNS resolver configuration shared from the instance into containers on
-	// the network of the instance.
+	// the instance's network.
 	resolvConfPath = "/etc/resolv.conf"
 
 	// Maximum UID or GID accepted by runc. Runc requires values to fit in
@@ -34,6 +38,28 @@ const (
 // command. Commands are executed with exec, so the main process only needs to
 // stay alive; this blocks indefinitely.
 var defaultKeepAlive = []string{defaultShell, "-c", "exec sleep infinity"}
+
+// Sets the main process's command, environment, and working directory from
+// img's config.
+//
+// The image's user is not taken: the baseline's user stays unless a
+// relaxation or a grant replaces it.
+func withImageCommand(img containerd.Image) oci.SpecOpts {
+	return func(ctx context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
+		spec, err := img.Spec(ctx)
+		if err != nil {
+			return crex.Wrap(ErrContainer, err)
+		}
+		cfg := spec.Config
+		s.Process.Args = append(slices.Clone(cfg.Entrypoint), cfg.Cmd...)
+		s.Process.Env = slices.Clone(cfg.Env)
+		if len(s.Process.Env) == 0 {
+			s.Process.Env = []string{defaultPath}
+		}
+		s.Process.Cwd = cmp.Or(cfg.WorkingDir, "/")
+		return nil
+	}
+}
 
 // Builds a process spec for exec from the container's base process.
 //
@@ -126,17 +152,6 @@ func parseID(s string) (uint32, error) {
 	return uint32(v), nil
 }
 
-// Returns the OCI spec option the container spec starts from.
-//
-// Uses src when it has a Linux or Windows section, and the default platform
-// spec otherwise.
-func baseSpecOpt(src specs.Spec) oci.SpecOpts {
-	if src.Linux == nil && src.Windows == nil {
-		return oci.WithDefaultSpecForPlatform(fmt.Sprintf("linux/%s", runtime.GOARCH))
-	}
-	return applyOCISpec(src)
-}
-
 // Sets a blocking main process when the spec has no process args.
 //
 // An image with no entrypoint or command, such as one started from scratch,
@@ -144,7 +159,7 @@ func baseSpecOpt(src specs.Spec) oci.SpecOpts {
 // empty"). Since commands are executed with exec rather than by the main
 // process, a keep-alive command is sufficient. When the image already defines
 // args, they are left untouched.
-func withKeepAliveArgs() oci.SpecOpts {
+func withKeepAliveCommand() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		if s.Process == nil {
 			s.Process = &specs.Process{}
@@ -162,9 +177,9 @@ func withKeepAliveArgs() oci.SpecOpts {
 // Commands such as "apt-get update" need working DNS. A base image's
 // /etc/resolv.conf is typically empty or points at a resolver that is not
 // present in the container, so the instance's file is mounted over it. The
-// container shares the network namespace of the instance (see
-// [oci.WithHostNamespace]), so the instance's resolver is reachable.
-func withResolvConf() oci.SpecOpts {
+// container shares the instance's network namespace ([oci.WithHostNamespace]),
+// so the instance's resolver is reachable.
+func withInstanceResolvConf() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		s.Mounts = append(s.Mounts, specs.Mount{
 			Destination: resolvConfPath,
@@ -176,34 +191,9 @@ func withResolvConf() oci.SpecOpts {
 	}
 }
 
-// Copies src into the blank spec produced by [containerd.WithNewSpec] so the
-// OCI runtime spec from [agent.ExecOptions] becomes the starting point for the
-// full container spec.
-//
-// Top-level pointer fields (Root, Process, Linux) are shallow-copied into new
-// structs so that subsequent SpecOpts can modify them without mutating src.
-func applyOCISpec(src specs.Spec) oci.SpecOpts {
-	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
-		*s = src
-		if src.Root != nil {
-			r := *src.Root
-			s.Root = &r
-		}
-		if src.Process != nil {
-			p := *src.Process
-			s.Process = &p
-		}
-		if src.Linux != nil {
-			l := *src.Linux
-			s.Linux = &l
-		}
-		return nil
-	}
-}
-
 // Sets the two spec fields only containerd knows: the rootfs path (always
 // "rootfs" under containerd's overlayfs snapshotter) and the cgroup path.
-func withContainerdFields(cgroupsPath string) oci.SpecOpts {
+func withRootfsAndCgroupPaths(cgroupsPath string) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		s.Root.Path = rootfsPath
 		s.Linux.CgroupsPath = cgroupsPath

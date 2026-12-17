@@ -17,16 +17,16 @@ import (
 // The blueprint's images and containers live in its own containerd namespace,
 // and its cgroup holds one cgroup per slice. Each slice holds a cgroup for
 // each replica in it, which holds a cgroup for each of its workers. While the
-// blueprint is started, each worker is supervised by its own goroutine, which
-// runs until cancel is called and is tracked by done. started is protected by
+// blueprint is running, each worker is supervised by its own goroutine, which
+// runs until cancel is called and is tracked by done. running is protected by
 // [Agent.mu].
 type blueprint struct {
-	id        manifest.BlueprintID     // Identity of the blueprint.
+	id        manifest.BlueprintID     // The blueprint's identity.
 	info      agent.BlueprintInfo      // Description the client created the blueprint from, without its token.
-	images    map[string]agent.ImageID // Image of each service in the blueprint's store, by service ID.
+	images    map[string]agent.ImageID // Each service's image in the blueprint's store, by service ID.
 	namespace string                   // Containerd namespace of the blueprint.
 	replicas  []*replica               // Replicas, ordered by slice ID.
-	started   bool                     // Whether the blueprint is started.
+	running   bool                     // Whether the blueprint is running.
 	cancel    context.CancelFunc       // Ends the context the supervisors run under.
 	done      sync.WaitGroup           // Tracks the supervisors.
 }
@@ -41,21 +41,18 @@ type replica struct {
 
 // Creates blueprint id on the instance from info, without starting it.
 //
-// The image of each service is put in the blueprint's store ([Agent.serviceImage]),
-// and each must have an entrypoint or a command. A record of the blueprint is
-// written, without its token, so [Agent.Restore] creates it again after a
-// restart. The package cache is trimmed afterwards ([Agent.trimCache]). Fails
-// with an error wrapping [agent.ErrBlueprintExists] when the instance has the
-// blueprint, and [agent.ErrInvalidBlueprintInfo] when info is not valid.
+// Each service's image is put in the blueprint's store ([Agent.serviceImage]),
+// and must have an entrypoint or a command. A blueprint's record is written
+// without its token, so [Agent.Restore] creates it again after a restart. The
+// package cache is trimmed afterwards ([Agent.trimCache]). Fails with
+// [agent.ErrBlueprintExists] when the instance has the blueprint, and
+// [agent.ErrInvalidBlueprintInfo] when info is not valid.
 func (a *Agent) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, info agent.BlueprintInfo) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
 	if err := info.Validate(); err != nil {
-		return err
-	}
-	if err := a.checkConfinement(info); err != nil {
 		return err
 	}
 	token, err := pullTokenOf(info)
@@ -103,11 +100,11 @@ func (a *Agent) storeBlueprint(ctx context.Context, b *blueprint, token pullToke
 
 // Starts the workers of blueprint id.
 //
-// Each worker starts from its image with a fresh writable layer, in the cgroup
-// of its slice, and starts again when it exits. Its record says it is started,
+// Each worker starts from its image with a new writable layer, in the cgroup
+// of its slice, and starts again when it exits. Its record says it is running,
 // so [Agent.Restore] starts it again after a restart. When a worker fails to
-// start, the workers already started are stopped and the error returned. Fails
-// with an error wrapping [agent.ErrBlueprintStarted] when the blueprint is started.
+// start, the workers already running are stopped and the error returned. Fails
+// with [agent.ErrBlueprintRunning] when the blueprint is running.
 func (a *Agent) StartBlueprint(ctx context.Context, id manifest.BlueprintID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -120,8 +117,8 @@ func (a *Agent) StartBlueprint(ctx context.Context, id manifest.BlueprintID) (er
 	if err != nil {
 		return err
 	}
-	if a.isStarted(b) {
-		return crex.Newf(agent.ErrBlueprintStarted, "blueprint %q is started", id)
+	if a.isRunning(b) {
+		return crex.Newf(agent.ErrBlueprintRunning, "blueprint %q is running", id)
 	}
 	// Supervision outlives the request; it ends with StopBlueprint or Close.
 	supervision, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -134,16 +131,14 @@ func (a *Agent) StartBlueprint(ctx context.Context, id manifest.BlueprintID) (er
 		_ = a.stopWorkers(ctx, b)
 		return err
 	}
-	a.setStarted(b, true)
+	a.setRunning(b, true)
 	a.supervise(supervision, b)
 	return nil
 }
 
 // Stops the workers of blueprint id.
 //
-// Keeps its images and its record, which now says the blueprint is not
-// started. Fails with an error wrapping [agent.ErrBlueprintNotStarted] when
-// the blueprint is not started.
+// Fails with [agent.ErrBlueprintNotRunning] when the blueprint is not running.
 func (a *Agent) StopBlueprint(ctx context.Context, id manifest.BlueprintID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -156,13 +151,13 @@ func (a *Agent) StopBlueprint(ctx context.Context, id manifest.BlueprintID) (err
 	if err != nil {
 		return err
 	}
-	if !a.isStarted(b) {
-		return crex.Newf(agent.ErrBlueprintNotStarted, "blueprint %q is not started", id)
+	if !a.isRunning(b) {
+		return crex.Newf(agent.ErrBlueprintNotRunning, "blueprint %q is not running", id)
 	}
 	if err := writeBlueprintRecord(a.blueprintDir, b.record(false)); err != nil {
 		return err
 	}
-	a.setStarted(b, false)
+	a.setRunning(b, false)
 	return a.stopWorkers(ctx, b)
 }
 
@@ -175,7 +170,7 @@ func (a *Agent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (agent
 	if err != nil {
 		return agent.Blueprint{}, err
 	}
-	return b.state(a.isStarted(b)), nil
+	return b.state(a.isRunning(b)), nil
 }
 
 // Returns the blueprints on the instance, ordered by name and version.
@@ -197,8 +192,7 @@ func (a *Agent) ListBlueprints(_ context.Context) ([]manifest.BlueprintID, error
 //
 // The record goes first, so a blueprint whose namespace fails to go away is
 // not created again by [Agent.Restore], which removes the namespace instead.
-// Fails with an error wrapping [agent.ErrBlueprintStarted] when the blueprint
-// is started.
+// Fails with [agent.ErrBlueprintRunning] when the blueprint is running.
 func (a *Agent) RemoveBlueprint(ctx context.Context, id manifest.BlueprintID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -211,8 +205,8 @@ func (a *Agent) RemoveBlueprint(ctx context.Context, id manifest.BlueprintID) (e
 	if err != nil {
 		return err
 	}
-	if a.isStarted(b) {
-		return crex.Newf(agent.ErrBlueprintStarted, "blueprint %q is started", id)
+	if a.isRunning(b) {
+		return crex.Newf(agent.ErrBlueprintRunning, "blueprint %q is running", id)
 	}
 	if err := removeBlueprintRecord(a.blueprintDir, id); err != nil {
 		return err
@@ -224,12 +218,12 @@ func (a *Agent) RemoveBlueprint(ctx context.Context, id manifest.BlueprintID) (e
 }
 
 // Creates again every blueprint whose record is in the blueprint directory,
-// and starts those whose record says they are started.
+// and starts those whose record says they are running.
 //
 // Must run once when the agent starts, before any other blueprint operation.
 // Containers, leases, and writable snapshots left in the namespace of each
 // blueprint with a record are removed first, so every worker starts from its
-// image with a fresh writable layer. Blueprint namespaces with no record are
+// image with a new writable layer. Blueprint namespaces with no record are
 // removed. An image missing from a blueprint's store is pulled again without a
 // token. A worker that fails to start is retried like one that exits.
 func (a *Agent) Restore(ctx context.Context) (err error) {
@@ -254,33 +248,33 @@ func (a *Agent) Restore(ctx context.Context) (err error) {
 		restored = append(restored, b)
 		kept[b.namespace] = true
 	}
-	if err := a.clearBlueprintNamespaces(ctx, kept); err != nil {
+	if err := a.pruneBlueprintNamespaces(ctx, kept); err != nil {
 		return err
 	}
 
 	for i, b := range restored {
-		a.restoreBlueprint(ctx, b, records[i].Started)
+		a.restoreBlueprint(ctx, b, records[i].Running)
 	}
 	return nil
 }
 
 // Puts the images of b back in its store, registers b, and starts it when
-// started is true.
+// running is true.
 //
 // Failures are logged rather than returned: a missing image is pulled again
 // later, and a worker that fails to start is retried like one that exits.
-func (a *Agent) restoreBlueprint(ctx context.Context, b *blueprint, started bool) {
+func (a *Agent) restoreBlueprint(ctx context.Context, b *blueprint, running bool) {
 	a.restoreImages(ctx, b)
 	a.mu.Lock()
 	a.blueprints[b.id] = b
 	a.mu.Unlock()
-	if !started {
+	if !running {
 		return
 	}
 	supervision, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	b.cancel = cancel
 	a.startRestoredWorkers(ctx, b)
-	a.setStarted(b, true)
+	a.setRunning(b, true)
 	a.supervise(supervision, b)
 }
 
@@ -309,7 +303,7 @@ func (a *Agent) startRestoredWorkers(ctx context.Context, b *blueprint) {
 	}
 }
 
-// Returns blueprint id described by info, not started.
+// Returns blueprint id described by info, not running.
 //
 // imgs gives the image of each service already in the blueprint's store, and
 // may be nil. Replicas are ordered by slice ID.
@@ -339,8 +333,7 @@ func (a *Agent) newBlueprint(id manifest.BlueprintID, info agent.BlueprintInfo, 
 
 // Returns replica desc of b, which runs in slice sliceID.
 //
-// Its workers use the network of the instance and the variables of the
-// environment of the replica.
+// Its workers use the replica's environment variables.
 func (a *Agent) newReplica(b *blueprint, sliceID string, desc manifest.Replica) (*replica, error) {
 	rp := &replica{
 		desc:   desc,
@@ -356,8 +349,7 @@ func (a *Agent) newReplica(b *blueprint, sliceID string, desc manifest.Replica) 
 		rp.workers = append(rp.workers, &worker{
 			desc: w,
 			opts: agent.ExecOptions{
-				Env:         env,
-				HostNetwork: true,
+				Env: env,
 			},
 			cgroup: workerCgroup(rp.cgroup, desc.ID, w.Name),
 			delays: delays,
@@ -368,8 +360,7 @@ func (a *Agent) newReplica(b *blueprint, sliceID string, desc manifest.Replica) 
 
 // Returns the blueprint with identity id.
 //
-// Fails with an error wrapping [agent.ErrBlueprintNotFound] when the instance
-// does not have it.
+// Fails with [agent.ErrBlueprintNotFound] when the instance does not have it.
 func (a *Agent) blueprint(id manifest.BlueprintID) (*blueprint, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -380,35 +371,35 @@ func (a *Agent) blueprint(id manifest.BlueprintID) (*blueprint, error) {
 	return b, nil
 }
 
-// Whether b is started.
-func (a *Agent) isStarted(b *blueprint) bool {
+// Whether b is running.
+func (a *Agent) isRunning(b *blueprint) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return b.started
+	return b.running
 }
 
-// Sets whether b is started.
-func (a *Agent) setStarted(b *blueprint, started bool) {
+// Sets whether b is running.
+func (a *Agent) setRunning(b *blueprint, running bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	b.started = started
+	b.running = running
 }
 
-// Returns the record of b, with started as whether it is started.
-func (b *blueprint) record(started bool) blueprintRecord {
+// Returns the record of b, with running as whether it is running.
+func (b *blueprint) record(running bool) blueprintRecord {
 	return blueprintRecord{
 		ID:      b.id,
 		Info:    b.info,
 		Images:  b.images,
-		Started: started,
+		Running: running,
 	}
 }
 
-// Returns the state of b, with started as whether it is started.
-func (b *blueprint) state(started bool) agent.Blueprint {
+// Returns the state of b, with running as whether it is running.
+func (b *blueprint) state(running bool) agent.Blueprint {
 	st := agent.Blueprint{
 		ID:       b.id,
-		Started:  started,
+		Running:  running,
 		Replicas: make([]agent.ReplicaState, 0, len(b.replicas)),
 	}
 	for _, rp := range b.replicas {
