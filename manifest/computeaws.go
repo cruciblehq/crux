@@ -17,8 +17,8 @@ type ComputeAWS struct {
 
 	// AWS region (e.g. "us-east-1").
 	//
-	// The region determines the geographic location of the compute. A
-	// list of available regions can be found in the AWS documentation:
+	// The region determines the compute's geographic location. A list of
+	// available regions can be found in the AWS documentation:
 	// https://aws.amazon.com/about-aws/global-infrastructure/regions_az/.
 	Region string `codec:"region,omitempty"`
 
@@ -31,7 +31,7 @@ type ComputeAWS struct {
 	// https://aws.amazon.com/about-aws/global-infrastructure/regions_az/.
 	AvailabilityZone string `codec:"availability_zone,omitempty"`
 
-	// Hardware tenancy of the instance.
+	// The instance's hardware tenancy.
 	//
 	// One of "default" (shared hardware), "dedicated" (single-tenant hardware),
 	// or "host" (dedicated physical host). Empty means "default".

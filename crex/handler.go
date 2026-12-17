@@ -27,7 +27,7 @@ type Handler interface {
 	// Sets the output stream for the handler.
 	SetStream(io.Writer) Handler
 
-	// Returns the current output stream of the handler.
+	// Returns the handler's current output stream.
 	Stream() io.Writer
 
 	// Sets the formatter for the handler.
@@ -37,7 +37,7 @@ type Handler interface {
 	// record.
 	SetFormatter(Formatter) Handler
 
-	// Returns the current Formatter of the handler.
+	// Returns the handler's current Formatter.
 	Formatter() Formatter
 
 	// Writes the buffered records at the minimum level or above to the output

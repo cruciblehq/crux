@@ -75,8 +75,7 @@ func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.ContainerI
 // Starts the container, execs the command with the effective shell, environment,
 // workdir, and user from the persistent stage state merged with any step-local
 // overrides, then stops the container. Filesystem changes accumulate in the
-// container's writable snapshot. The output is logged as [stepOutput]
-// describes.
+// container's writable snapshot. The output is logged as [stepOutput] describes.
 func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState) error {
 	if err := b.agent.StartContainer(ctx, ctr); err != nil {
 		return err
@@ -99,8 +98,8 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *mani
 	return nil
 }
 
-// Returns the options the command of a Run step executes with: the shell,
-// environment, workdir, and user of state, overridden by those step sets.
+// Returns the options a Run step's command executes with: state's shell,
+// environment, workdir, and user, overridden by those step sets.
 func execOptions(step *manifest.Step, state *stageState) agent.ExecOptions {
 	env := make(map[string]string, len(state.env)+len(step.Env))
 	maps.Copy(env, state.env)
@@ -119,7 +118,7 @@ func execOptions(step *manifest.Step, state *stageState) agent.ExecOptions {
 // directory. For cross-stage copies (src of the form "stageName:/path")
 // the source is extracted from the named stage's committed image. A destination
 // of "." places the copy in the current workdir, or the image root when no
-// workdir is set, under the name of the source.
+// workdir is set, under the source's name.
 func (b *Builder) copyStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState, stageImages map[string]agent.ImageID) error {
 	src, dest, ok := strings.Cut(step.Copy, " ")
 	if !ok {
@@ -229,7 +228,7 @@ func (b *Builder) crossStageCopy(ctx context.Context, ctr agent.ContainerID, sta
 // Returns srcPath as an absolute path in img, the image of the stage named
 // stageName.
 //
-// A relative srcPath is relative to the working directory of the image, or to
+// A relative srcPath is relative to the image's working directory, or to
 // its root when the image sets none.
 func (b *Builder) stagePath(ctx context.Context, stageName string, img agent.ImageID, srcPath string) (string, error) {
 	if path.IsAbs(srcPath) {

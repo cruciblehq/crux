@@ -18,7 +18,7 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Descriptions of failures of the cache.
+// Descriptions of the cache's failures.
 const (
 	descOpenCache   = "cannot open cache"
 	descReadEntry   = "cannot read cache entry"
@@ -219,8 +219,8 @@ func extractArchive(path, dest string) error {
 // extracted contents.
 //
 // The entry then takes about half the space, and [Cache.Extract] still returns
-// its contents, but [Cache.OpenArchive] no longer finds it. Returns an error
-// wrapping [ErrEntryNotFound] when the cache does not hold digest, and
+// its contents, but [Cache.OpenArchive] no longer finds it. Fails with
+// [ErrEntryNotFound] when the cache does not hold digest, and
 // [ErrNotExtracted] when the entry was never extracted, since its archive is
 // then its only copy.
 func (c *Cache) DeleteArchive(digest string) error {
@@ -269,7 +269,7 @@ func (c *Cache) Put(ref string, archive io.Reader) (*Entry, error) {
 // Puts archive like [Cache.Put], and checks that its digest is
 // expectedDigest.
 //
-// Returns an error wrapping [ErrInvalidArchive] when the digests differ, and
+// Fails with [ErrInvalidArchive] when the digests differ, and
 // then nothing is kept.
 func (c *Cache) PutWithDigest(ref, expectedDigest string, archive io.Reader) (*Entry, error) {
 	if _, err := digestPath(expectedDigest); err != nil {
@@ -282,7 +282,7 @@ func (c *Cache) PutWithDigest(ref, expectedDigest string, archive io.Reader) (*E
 
 // Deletes the archive with digest, its metadata, and its extracted contents.
 //
-// Returns an error wrapping [ErrEntryNotFound] when the cache does not hold
+// Fails with [ErrEntryNotFound] when the cache does not hold
 // digest, and [ErrInvalidDigest] when digest is not valid. Directories left
 // empty are removed on a best effort basis.
 func (c *Cache) Delete(digest string) error {
@@ -389,7 +389,7 @@ func (c *Cache) extractedRoot() string {
 // Returns the directory that stores the archive with digest, and the
 // directory it is extracted into.
 //
-// Returns an error wrapping [ErrInvalidDigest] when digest is not safe to use
+// Fails with [ErrInvalidDigest] when digest is not safe to use
 // in a path, as [digestPath] checks.
 func (c *Cache) entryPaths(digest string) (string, string, error) {
 	rel, err := digestPath(digest)
@@ -399,7 +399,7 @@ func (c *Cache) entryPaths(digest string) (string, string, error) {
 	return filepath.Join(c.archivesRoot(), rel), filepath.Join(c.extractedRoot(), rel), nil
 }
 
-// Puts archive under its digest, with ref as the reference of its entry.
+// Puts archive under its digest, with ref as its entry's reference.
 //
 // When expectedDigest is not empty and the archive has another digest,
 // nothing is kept. The caller holds the write lock.
@@ -439,7 +439,7 @@ func (c *Cache) put(ref, expectedDigest string, r io.Reader) (*Entry, error) {
 }
 
 // Sets the reference of entry, whose entry directory is dir, to ref, unless
-// ref is empty or is the reference of entry already.
+// ref is empty or is entry's reference already.
 func setReference(dir string, entry *Entry, ref string) error {
 	if ref == "" || ref == entry.Reference {
 		return nil
@@ -449,7 +449,7 @@ func setReference(dir string, entry *Entry, ref string) error {
 }
 
 // Moves staged, the archive with digest and size, into the entry directory
-// dir, and writes the metadata of the new entry, with ref as its reference.
+// dir, and writes the new entry's metadata, with ref as its reference.
 func addEntry(dir string, staged *xos.AtomicFile, digest string, size int64, ref string) (*Entry, error) {
 	if err := os.MkdirAll(dir, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
@@ -480,7 +480,7 @@ func addEntry(dir string, staged *xos.AtomicFile, digest string, size int64, ref
 //
 // The digest must parse with [reference.ParseDigest], be written as the
 // parsed digest is, and have a hash of at least [minHashLength] characters.
-// Otherwise returns an error wrapping [ErrInvalidDigest].
+// Otherwise fails with [ErrInvalidDigest].
 func digestPath(digest string) (string, error) {
 	d, err := reference.ParseDigest(digest)
 	if err != nil {

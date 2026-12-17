@@ -55,8 +55,8 @@ func checkMissing(dest string) error {
 	return nil
 }
 
-// Creates a temporary directory next to dest, creating the parent of dest as
-// needed, and returns its path.
+// Creates a temporary directory next to dest, creating dest's parent as needed,
+// and returns its path.
 func tempDirFor(dest string) (string, error) {
 	parent := filepath.Dir(dest)
 	if err := os.MkdirAll(parent, os.ModePerm); err != nil {
@@ -144,7 +144,7 @@ func readTar(tr *tar.Reader, dest string) error {
 	}
 }
 
-// Extracts the entry of header, read from tr, into dest, once its path is
+// Extracts header's entry, read from tr, into dest, once its path is
 // checked to stay inside dest. The entry for dest itself is skipped.
 func extractChecked(header *tar.Header, tr *tar.Reader, dest string) error {
 	target, err := validateAndJoinPath(dest, header.Name)
@@ -190,8 +190,7 @@ func extractEntry(header *tar.Header, tr *tar.Reader, dest, target string) error
 	}
 }
 
-// Creates the symlink of header at target, once its link is checked to stay
-// inside dest.
+// Creates header's symlink at target, once link is checked as inside dest.
 func extractSymlink(header *tar.Header, dest, target string) error {
 	if err := validateSymlink(dest, target, header.Linkname); err != nil {
 		return err
@@ -205,7 +204,7 @@ func extractSymlink(header *tar.Header, dest, target string) error {
 	return os.Symlink(header.Linkname, target)
 }
 
-// Creates the hard link of header at target, once its link is checked to stay
+// Creates header's hard link at target, once its link is checked to stay
 // inside dest.
 func extractHardlink(header *tar.Header, dest, target string) error {
 	linkTarget, err := validateHardlink(dest, header.Linkname)

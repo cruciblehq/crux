@@ -46,10 +46,10 @@ func NewToken() []byte {
 	return token
 }
 
-// Returns the channel binding value of a TLS session.
+// Returns a TLS session's channel binding value.
 //
 // Both ends of the connection compute the same value, and no other session
-// produces it. Returns an error wrapping [ErrInvalidSession] when state cannot
+// produces it. Fails with [ErrInvalidSession] when state cannot
 // export keying material.
 func Exporter(state tls.ConnectionState) ([]byte, error) {
 	ekm, err := state.ExportKeyingMaterial(exporterLabel, nil, exporterSize)

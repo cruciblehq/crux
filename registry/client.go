@@ -84,7 +84,7 @@ func (c *Client) ReadNamespace(ctx context.Context, namespace string) (*Namespac
 	return &ns, nil
 }
 
-// Changes the description of a namespace.
+// Changes a namespace's description.
 func (c *Client) UpdateNamespace(ctx context.Context, namespace string, update NamespaceUpdate) (*Namespace, error) {
 	body, err := encodeBody(update)
 	if err != nil {
@@ -165,7 +165,7 @@ func (c *Client) ReadResource(ctx context.Context, namespace, resource string) (
 	return &res, nil
 }
 
-// Changes the description of a resource.
+// Changes a resource's description.
 func (c *Client) UpdateResource(ctx context.Context, namespace, resource string, update ResourceUpdate) (*Resource, error) {
 	body, err := encodeBody(update)
 	if err != nil {
@@ -249,7 +249,7 @@ func (c *Client) RemoveRelease(ctx context.Context, namespace, resource, version
 	return c.do(req, nil)
 }
 
-// Lists one page of the releases of a resource.
+// Lists one page of a resource's releases.
 func (c *Client) ListReleases(ctx context.Context, namespace, resource string, page Page) (*ReleaseList, error) {
 	req, err := c.newRequest(ctx, http.MethodGet, ReleaseListPath(namespace, resource), page.query(), nil)
 	if err != nil {
@@ -290,7 +290,7 @@ func (c *Client) CreateRelease(ctx context.Context, namespace, resource, version
 	return &rel, nil
 }
 
-// Downloads the archive of a release.
+// Downloads a release's archive.
 func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error) {
 	req, err := c.newRequest(ctx, http.MethodGet, ArchivePath(namespace, resource, version), nil, nil)
 	if err != nil {
@@ -343,10 +343,9 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 // Sends an HTTP request and returns the response when its status is in the
 // 2xx range.
 //
-// A response outside the 2xx range carries an [Error], which the returned
-// error wraps ([remoteError]). When that error cannot be decoded, the returned
-// error wraps [ErrInvalidError]. The caller closes the body of the returned
-// response.
+// A response outside the 2xx range carries an [Error], which the returned error
+// wraps ([remoteError]). When that error cannot be decoded, the returned error
+// wraps [ErrInvalidError]. The caller closes the returned response's body.
 func (c *Client) send(req *http.Request) (*http.Response, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -365,8 +364,8 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 
 // Sends an HTTP request and decodes the response body into result.
 //
-// Fails as [Client.send] does. An answer that does not decode is the fault of
-// the registry. result may be nil when no body is expected.
+// Fails as [Client.send] does. An answer that does not decode is the registry's
+// fault. result may be nil when no body is expected.
 func (c *Client) do(req *http.Request, result any) error {
 	resp, err := c.send(req)
 	if err != nil {
@@ -396,8 +395,7 @@ func (c *Client) do(req *http.Request, result any) error {
 // Returns the error carried by a failed response.
 //
 // Reads at most [xhttp.MaxErrorPayload] bytes of the body. A body that does not
-// decode as an [Error] is the fault of the registry, and wraps
-// [ErrInvalidError].
+// decode as an [Error] is the registry's fault, and wraps [ErrInvalidError].
 func decodeRegistryError(resp *http.Response) error {
 	data, err := io.ReadAll(io.LimitReader(resp.Body, xhttp.MaxErrorPayload))
 	if err != nil {
@@ -419,11 +417,11 @@ func decodeRegistryError(resp *http.Response) error {
 
 // Wraps e, the error the registry answered with.
 //
-// The message of e becomes the reason, and the returned error is public, since
-// the registry wrote the message for its client. An internal error of the
-// registry blames the system. The returned error keeps the identifier of the
-// request, which finds the failure in the logs of the registry, and keeps e in
-// the chain, so callers can tell failures apart by its code.
+// e's message becomes the reason, and the returned error is public, since the
+// registry wrote the message for its client. An internal error of the registry
+// blames the system. The returned error keeps the identifier of the request,
+// which finds the failure in the registry's logs, and keeps e in the chain, so
+// callers can tell failures apart by its code.
 func remoteError(e *Error) error {
 	b := crex.From(e).Public()
 	if e.Message != "" {

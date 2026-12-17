@@ -11,16 +11,16 @@ type ContainerID string
 //
 // Returned when the agent creates a container.
 type Container struct {
-	ID ContainerID `codec:"id"` // Identity of the container.
+	ID ContainerID `codec:"id"` // The container's identity.
 }
 
 // Describes a container to create.
 type ContainerInfo struct {
 	Image   ImageID     `codec:"image"`   // Image the container is created from.
-	Options ExecOptions `codec:"options"` // Options of the main process.
+	Options ExecOptions `codec:"options"` // The main process's options.
 }
 
-// Requests an image from the current state of a container.
+// Requests an image from a container's current state.
 type CommitRequest struct {
 	CreatedBy string `codec:"created_by"` // How the image was made, written as created_by in its history.
 }

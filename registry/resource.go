@@ -40,7 +40,7 @@ func (u *ResourceUpdate) Validate() error {
 	return nil
 }
 
-// Groups the releases of one artifact.
+// Groups one artifact's releases.
 //
 // Its releases are not included. List them with [Registry.ListReleases]. The
 // media type is [MediaTypeResource].
@@ -85,7 +85,7 @@ func (r *Resource) Validate() error {
 // The media type is [MediaTypeResourceList].
 type ResourceList struct {
 	Resources  []Resource `codec:"resources"`             // Resources in the page.
-	NextCursor string     `codec:"next_cursor,omitempty"` // Cursor of the next page; empty on the last page.
+	NextCursor string     `codec:"next_cursor,omitempty"` // The next page's cursor; empty on the last page.
 }
 
 // Validates the resource list.

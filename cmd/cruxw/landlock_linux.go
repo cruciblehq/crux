@@ -12,8 +12,8 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Directory cruxw reads the cgroups of its peers from, the only files it may
-// open once confined.
+// Directory cruxw reads its peers' cgroups from, the only files it may open
+// once confined.
 const procDir = "/proc"
 
 // Rights cruxw keeps on [procDir].
@@ -68,7 +68,7 @@ func restrictAccess() error {
 	return restrictThreads(ruleset)
 }
 
-// Returns the version of the Landlock interface of the kernel.
+// Returns the version of the kernel's Landlock interface.
 func landlockABI() (uintptr, error) {
 	abi, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION)
 	if errno != 0 {

@@ -15,7 +15,7 @@ const stackSkip = 4
 
 // Location in source code.
 type Frame struct {
-	Function string `codec:"function"` // Qualified name of the function.
+	Function string `codec:"function"` // The function's qualified name.
 	File     string `codec:"file"`     // Source file, named by its package path and base name.
 	Line     int    `codec:"line"`     // Line in the source file.
 }
@@ -62,8 +62,8 @@ func originOf(pcs []uintptr) Frame {
 	return frames[0]
 }
 
-// Returns the file of function, named by the package path of the function and
-// the base name of file.
+// Returns the file of function, named by the function's package path and file's
+// base name.
 //
 // The directory where the program was built is left out, since it can name
 // the user who built it.

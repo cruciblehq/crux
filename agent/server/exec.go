@@ -10,7 +10,7 @@ import (
 // Executes a command in the container and streams its output.
 //
 // Output chunks are [agent.ExecOutput] messages tagged with their stream. The
-// stream ends with [agent.ExecExit] and the exit code of the command, or with
+// stream ends with [agent.ExecExit] and the command's exit code, or with
 // [agent.ExecError] when the command could not be executed. Messages are
 // framed by [agent.ExecWriter] and flushed as they are produced.
 func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
@@ -28,7 +28,7 @@ func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
 	_ = out.Send(terminal(code, err))
 }
 
-// Returns the terminal exec message for the outcome of a command.
+// Returns the terminal exec message for a command's outcome.
 //
 // A command that was executed gives its exit code. A command that could not
 // be executed gives the error that [answer] gives it.

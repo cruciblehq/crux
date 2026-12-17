@@ -16,10 +16,10 @@ type LogOptions struct {
 	JSON    bool // Whether to write JSON lines rather than text.
 }
 
-// Log of a program, which keeps its records until [Logger.Start] or [Logger.StartJournal].
+// A program's log, which keeps its records until [Logger.Start] or [Logger.StartJournal].
 type Logger struct {
 	*slog.Logger                // Logger the program logs with.
-	name         string         // Name of the program.
+	name         string         // The program's name.
 	level        *slog.LevelVar // Lowest level the log writes.
 	handler      Handler        // Handler that keeps the records until it has a formatter.
 }
@@ -41,7 +41,7 @@ func NewLogger(name string, debug, quiet bool) *Logger {
 	}
 }
 
-// Writes the records of l to stderr as opts ask, those it kept first.
+// Writes l's records to stderr as opts ask, those it kept first.
 //
 // A level in opts (Debug or Quiet) overrides the level given to [NewLogger].
 // Text is colored when stderr is a terminal.
@@ -61,8 +61,8 @@ func formatterFor(opts LogOptions, color bool) Formatter {
 	}
 }
 
-// Writes the records of l to journal, a socket of journald, one entry for
-// each, those it kept first ([JournalFormatter]).
+// Writes l's records to journal, a socket of journald, one entry for each,
+// those it kept first ([JournalFormatter]).
 //
 // A level in opts (Debug or Quiet) overrides the level given to [NewLogger].
 // Verbose and JSON do not apply, since every entry holds every fact of its
@@ -72,8 +72,8 @@ func (l *Logger) StartJournal(opts LogOptions, journal io.Writer) {
 	l.start(opts, journal, &JournalFormatter{Identifier: l.name})
 }
 
-// Writes the records of l to stream with formatter, at the level opts ask,
-// those it kept first.
+// Writes l's records to stream with formatter, at the level opts ask, those it
+// kept first.
 func (l *Logger) start(opts LogOptions, stream io.Writer, formatter Formatter) {
 	if opts.Debug || opts.Quiet {
 		l.level.Set(levelOf(opts.Debug, opts.Quiet))

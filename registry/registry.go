@@ -31,7 +31,7 @@ type Registry interface {
 	// namespace does not exist.
 	ReadNamespace(ctx context.Context, namespace string) (*Namespace, error)
 
-	// Changes the description of a namespace.
+	// Changes a namespace's description.
 	//
 	// The name cannot change. The update sets the namespace's UpdatedAt but does
 	// not touch its resources or their timestamps. The response is the updated
@@ -69,7 +69,7 @@ type Registry interface {
 	// does not exist.
 	ReadResource(ctx context.Context, namespace, resource string) (*Resource, error)
 
-	// Changes the description of a resource.
+	// Changes a resource's description.
 	//
 	// The name and type cannot change. The update sets the resource's UpdatedAt
 	// but does not touch its releases. The response is the updated resource.
@@ -116,7 +116,7 @@ type Registry interface {
 	// does not exist, so removing a release twice fails.
 	RemoveRelease(ctx context.Context, namespace, resource, version string) error
 
-	// Lists one page of the releases of a resource.
+	// Lists one page of a resource's releases.
 	//
 	// Releases are ordered by creation time, then by version. The list is
 	// empty if the resource has no releases. Fails with [ErrorCodeNotFound]
@@ -138,7 +138,7 @@ type Registry interface {
 	// archive data. Returns the created release.
 	CreateRelease(ctx context.Context, namespace, resource, version string, info ReleaseInfo, archive io.Reader) (*Release, error)
 
-	// Downloads the archive of a release.
+	// Downloads a release's archive.
 	//
 	// Returns a reader for the archive data. The caller is responsible for
 	// closing the reader. Fails with [ErrorCodeNotFound] if the namespace,

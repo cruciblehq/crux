@@ -56,7 +56,7 @@ type registryEntry struct {
 
 // Registries the user configured, as kept in [registriesFile].
 type registryConfig struct {
-	Default    string          `codec:"default,omitempty"`    // Name of the default registry; empty for [builtinRegistry].
+	Default    string          `codec:"default,omitempty"`    // The default registry's name; empty for [builtinRegistry].
 	Registries []registryEntry `codec:"registries,omitempty"` // Configured registries other than [builtinRegistry].
 }
 
@@ -134,7 +134,7 @@ func (c *registryConfig) remove(name string) {
 	}
 }
 
-// Returns the name of the default registry.
+// Returns the default registry's name.
 func (c *registryConfig) defaultName() string {
 	if c.Default == "" {
 		return builtinRegistry
@@ -218,7 +218,7 @@ func openRegistrySource(name string) (registry.Source, error) {
 	return src, nil
 }
 
-// Credentials of the configured registries.
+// The configured registries' credentials.
 //
 // A credential is read from the secrets directory only when a request to its
 // registry is made.
@@ -226,7 +226,7 @@ type registryCredentials struct {
 	names map[reference.Registry]string // Name of the configured registry whose credential each registry gets.
 }
 
-// Returns the credentials of every configured registry.
+// Returns every configured registry's credentials.
 //
 // Several names may have the same registry URL. The registry called selected
 // then gets its own credential; any other registry gets the credential of the

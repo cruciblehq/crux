@@ -13,7 +13,7 @@ import (
 //
 // First checks that the resource exists and has the type of the reference.
 // Then lists every release and finds the one with the highest version that
-// satisfies the version constraint. Returns an error wrapping [ErrReleaseNotFound]
+// satisfies the version constraint. Fails with [ErrReleaseNotFound]
 // when the resource is missing or has another type, or when no release satisfies
 // the constraint. Returns the full [Release] with digest and archive details.
 func ResolveRelease(ctx context.Context, client *Client, ref *reference.Reference) (*Release, error) {
@@ -27,7 +27,7 @@ func ResolveRelease(ctx context.Context, client *Client, ref *reference.Referenc
 // Checks that the resource ref names exists and has the type of ref in the
 // registry.
 //
-// Returns an error wrapping [ErrReleaseNotFound] when it does not, since no
+// Fails with [ErrReleaseNotFound] when it does not, since no
 // release of it can then match ref.
 func checkResourceType(ctx context.Context, client *Client, ref *reference.Reference) error {
 	res, err := client.ReadResource(ctx, ref.Namespace(), ref.Name())

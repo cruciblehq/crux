@@ -22,7 +22,7 @@ func (s *Server) listBlueprints(w http.ResponseWriter, r *http.Request) {
 // Creates the blueprint the request path names from the description in the
 // body, without starting it.
 //
-// Answers 201 with the path of the blueprint in the Location header.
+// Answers 201 with the blueprint's path in the Location header.
 func (s *Server) createBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
@@ -42,7 +42,7 @@ func (s *Server) createBlueprint(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 }
 
-// Answers with the state of the blueprint.
+// Answers with the blueprint's state.
 func (s *Server) readBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
@@ -71,7 +71,7 @@ func (s *Server) startBlueprint(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Stops the workers of the blueprint.
+// Stops the blueprint's workers.
 func (s *Server) stopBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
@@ -101,7 +101,7 @@ func (s *Server) removeBlueprint(w http.ResponseWriter, r *http.Request) {
 
 // Returns the identity of the blueprint the request path names.
 //
-// Returns an error wrapping [manifest.ErrInvalidBlueprintID] when the
+// Fails with [manifest.ErrInvalidBlueprintID] when the
 // namespace, resource, and version do not form a valid identity.
 func blueprintID(r *http.Request) (manifest.BlueprintID, error) {
 	id := manifest.BlueprintID{

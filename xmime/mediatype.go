@@ -18,8 +18,7 @@ func (m MediaType) String() string {
 
 // Returns the media type with the structured syntax suffix of format f.
 //
-// The suffix is the name of the format, so JSON gives "+json" and YAML gives
-// "+yaml".
+// The suffix is the format's name, so JSON gives "+json" and YAML gives "+yaml".
 func (m MediaType) With(f codec.Format) string {
 	return fmt.Sprintf("%s+%s", m, f)
 }

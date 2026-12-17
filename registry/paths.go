@@ -2,7 +2,7 @@ package registry
 
 import "github.com/cruciblehq/crux/xhttp"
 
-// URL path patterns of the registry API.
+// The registry API's URL path patterns.
 //
 // Each pattern names its variable segments in braces, in the form
 // [net/http.ServeMux] accepts. Servers route on them, and clients build
@@ -10,12 +10,12 @@ import "github.com/cruciblehq/crux/xhttp"
 const (
 	PatternNamespaceList = "/namespaces"                                                             // Namespace collection.
 	PatternNamespace     = "/namespaces/{namespace}"                                                 // One namespace.
-	PatternResourceList  = "/namespaces/{namespace}/resources"                                       // Resources of a namespace.
+	PatternResourceList  = "/namespaces/{namespace}/resources"                                       // A namespace's resources.
 	PatternResource      = "/namespaces/{namespace}/resources/{resource}"                            // One resource.
-	PatternReleaseList   = "/namespaces/{namespace}/resources/{resource}/releases"                   // Releases of a resource.
+	PatternReleaseList   = "/namespaces/{namespace}/resources/{resource}/releases"                   // A resource's releases.
 	PatternRelease       = "/namespaces/{namespace}/resources/{resource}/releases/{version}"         // One release.
-	PatternReleasePublic = "/namespaces/{namespace}/resources/{resource}/releases/{version}/public"  // Public state of one release.
-	PatternArchive       = "/namespaces/{namespace}/resources/{resource}/releases/{version}/archive" // Archive of a release, for download.
+	PatternReleasePublic = "/namespaces/{namespace}/resources/{resource}/releases/{version}/public"  // One release's public state.
+	PatternArchive       = "/namespaces/{namespace}/resources/{resource}/releases/{version}/archive" // A release's archive, for download.
 )
 
 // Names of the variable segments in the path patterns.
@@ -31,7 +31,7 @@ const (
 	ParamLimit  = "limit"  // Most items in the page.
 )
 
-// Returns the path of the namespace collection.
+// Returns the namespace collection's path.
 func NamespaceListPath() string {
 	return PatternNamespaceList
 }

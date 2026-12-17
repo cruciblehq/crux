@@ -11,8 +11,8 @@ import (
 
 // The worker a server serves, which the agent sends over their control connection.
 type Assignment struct {
-	Identity worker.Identity `codec:"identity"` // Identity of the worker.
-	Cgroup   string          `codec:"cgroup"`   // Cgroup of the worker, as a path from the root of the cgroup hierarchy.
+	Identity worker.Identity `codec:"identity"` // The worker's identity.
+	Cgroup   string          `codec:"cgroup"`   // The worker's cgroup, as a path from the root of the cgroup hierarchy.
 }
 
 // Checks that the identity is valid, and that the cgroup is a clean path below
@@ -28,7 +28,7 @@ func (a Assignment) Validate() error {
 }
 
 // Whether a process in cgroup runs in a container of the worker: below the
-// cgroup of the worker, and outside the cgroup of its server ([ServerCgroup]).
+// worker's cgroup, and outside its server's cgroup ([ServerCgroup]).
 func (a Assignment) Admits(cgroup string) bool {
 	s := ServerCgroup(a.Cgroup)
 	return isBelow(cgroup, a.Cgroup) && cgroup != s && !isBelow(cgroup, s)

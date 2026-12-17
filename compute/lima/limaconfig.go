@@ -13,7 +13,7 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Path inside the VM where the user data of the instance is written on every
+// Path inside the VM where the instance's user data is written on every
 // boot, readable only by root. The machine image reads it from there.
 const UserDataPath = "/etc/crucible/user-data"
 
@@ -37,7 +37,7 @@ const (
 	reasonWriteLimaConfig = "the configuration file %s could not be written"
 )
 
-// Path to the Lima YAML configuration file of v.
+// Path to v's Lima YAML configuration file.
 func (v *VM) limaConfigPath() string {
 	return filepath.Join(v.home, limaConfigFile)
 }

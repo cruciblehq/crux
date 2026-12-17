@@ -6,7 +6,7 @@ import "runtime/debug"
 // f panics.
 //
 // A panic is a defect of the program, so the error has [BlameDeveloper], the
-// panic value as its reason, and the stack of the panic as the detail "stack".
+// panic value as its reason, and the panic's stack as the detail "stack".
 // Goroutines and handlers call their code through it, so a defect fails one
 // piece of work instead of the whole program.
 func Catch(f func() error) (err error) {

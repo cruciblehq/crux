@@ -10,13 +10,13 @@ import "github.com/cruciblehq/crux/crex"
 // configurations when deploying the services.
 type Infrastructure struct {
 
-	// Compute of the plan, by compute ID.
+	// The plan's compute, by compute ID.
 	//
 	// Slices refer to compute by ID. The executor provisions each compute,
 	// boots an instance on it, and sends the instance its slices.
 	Compute map[string]Compute `codec:"compute,omitempty"`
 
-	// Perimeter network rules of each compute, by compute ID.
+	// Each compute's perimeter network rules, by compute ID.
 	Networks map[string]Network `codec:"networks,omitempty"`
 }
 

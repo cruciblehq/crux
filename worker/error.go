@@ -12,7 +12,7 @@ import (
 // [ErrorCode.HTTPStatus]. Code classifies the failure and Message describes it.
 type Error struct {
 	Code    ErrorCode `codec:"code"`    // Classification that programs can branch on.
-	Message string    `codec:"message"` // Description of the failure.
+	Message string    `codec:"message"` // The failure's description.
 }
 
 // Implements the error interface.

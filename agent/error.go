@@ -16,7 +16,7 @@ import (
 type Error struct {
 	Code      ErrorCode `codec:"code"`       // Classification that programs can branch on.
 	Message   string    `codec:"message"`    // Description for people.
-	RequestID string    `codec:"request_id"` // Identifier of the request in the logs of the agent, or empty.
+	RequestID string    `codec:"request_id"` // The request's identifier in the agent's logs, or empty.
 }
 
 // Implements the error interface.

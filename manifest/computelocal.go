@@ -7,7 +7,7 @@ import "github.com/cruciblehq/crux/crex"
 // Compute that is a directly reachable host. Unlike cloud providers, no
 // provisioning API is involved. The executor connects to the host as it is.
 type ComputeLocal struct {
-	Host string `codec:"host,omitempty"` // Hostname or IP address of the host.
+	Host string `codec:"host,omitempty"` // The host's hostname or IP address.
 }
 
 // Validates the local compute configuration.

@@ -14,8 +14,8 @@ import (
 
 // Imports a package archive and returns the digest the agent keeps it under.
 //
-// The agent answers with the path of the archive in the Location header, and
-// the digest is its last segment.
+// The agent answers with the archive's path in the Location header, and the
+// digest is its last segment.
 func (c *Client) ImportPackage(ctx context.Context, r io.Reader) (string, error) {
 	resp, err := c.do(ctx, http.MethodPost, agent.PackageListPath(), nil, agent.MediaTypePackageArchive.String(), r)
 	if err != nil {

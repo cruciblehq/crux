@@ -33,17 +33,17 @@ func (c *Client) CreateContainer(ctx context.Context, lease agent.LeaseID, image
 	return ctr.ID, nil
 }
 
-// Starts the main process of the container.
+// Starts the container's main process.
 func (c *Client) StartContainer(ctx context.Context, id agent.ContainerID) error {
 	return c.call(ctx, http.MethodPost, agent.ContainerStartPath(id), subject{container: id}, message{}, http.StatusNoContent, message{})
 }
 
-// Stops the main process of the container.
+// Stops the container's main process.
 func (c *Client) StopContainer(ctx context.Context, id agent.ContainerID) error {
 	return c.call(ctx, http.MethodPost, agent.ContainerStopPath(id), subject{container: id}, message{}, http.StatusNoContent, message{})
 }
 
-// Executes a command in the started container and returns its exit code.
+// Executes a command in the running container and returns its exit code.
 //
 // Output messages are written to stdout or stderr as they arrive. The stream
 // must end with an exit or error message. A stream that ends without one is
@@ -108,7 +108,7 @@ func execResult(msg agent.ExecResponse, s subject) (int, error) {
 	}
 }
 
-// Applies an uncompressed tar archive to the writable snapshot of the container.
+// Applies an uncompressed tar archive to the container's writable snapshot.
 func (c *Client) ImportContainerFiles(ctx context.Context, id agent.ContainerID, r io.Reader) error {
 	resp, err := c.do(ctx, http.MethodPost, agent.ContainerFilesPath(id), nil, agent.MediaTypeFileTree.String(), r)
 	if err != nil {
@@ -138,7 +138,7 @@ func (c *Client) UpdateContainerImageConfig(ctx context.Context, id agent.Contai
 	}, http.StatusNoContent, message{})
 }
 
-// Creates an image from the current state of the container.
+// Creates an image from the container's current state.
 func (c *Client) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (agent.ImageID, error) {
 	var img agent.Image
 	if err := c.call(ctx, http.MethodPost, agent.ContainerCommitPath(id), subject{container: id}, message{
@@ -160,7 +160,7 @@ func (c *Client) RemoveContainer(ctx context.Context, id agent.ContainerID) erro
 	return c.call(ctx, http.MethodDelete, agent.ContainerPath(id), subject{container: id}, message{}, http.StatusNoContent, message{})
 }
 
-// Writes the data of an output message to the writer for its stream.
+// Writes an output message's data to the writer for its stream.
 func writeOutput(stdout, stderr io.Writer, msg agent.ExecResponse) error {
 	var w io.Writer
 	switch msg.Stream {

@@ -29,7 +29,7 @@ func NewExecWriter(w io.Writer) *ExecWriter {
 
 // Writes msg as one line, then flushes w when it can be flushed.
 //
-// Returns an error wrapping [ErrInvalidExecMessage] when the encoded message
+// Fails with [ErrInvalidExecMessage] when the encoded message
 // exceeds [MaxExecMessageSize]. Nothing is written then.
 func (e *ExecWriter) Send(msg ExecResponse) error {
 	data, err := codec.Encode(msg, codec.JSON)

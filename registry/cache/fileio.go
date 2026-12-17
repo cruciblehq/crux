@@ -28,7 +28,7 @@ func openFile(path string) (*os.File, error) {
 
 // Reads and parses an entry metadata file.
 //
-// Returns [ErrEntryNotFound] if the file doesn't exist, and an error wrapping
+// Returns [ErrEntryNotFound] if the file doesn't exist, and fails with
 // [ErrInvalidEntry] if it does not decode.
 func readMeta(metaPath string) (*Entry, error) {
 	data, err := os.ReadFile(metaPath)

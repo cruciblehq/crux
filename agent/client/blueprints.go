@@ -21,12 +21,12 @@ func (c *Client) StartBlueprint(ctx context.Context, id manifest.BlueprintID) er
 	return c.call(ctx, http.MethodPost, agent.BlueprintStartPath(id), subject{blueprint: id}, message{}, http.StatusNoContent, message{})
 }
 
-// Stops the workers of the blueprint.
+// Stops the blueprint's workers.
 func (c *Client) StopBlueprint(ctx context.Context, id manifest.BlueprintID) error {
 	return c.call(ctx, http.MethodPost, agent.BlueprintStopPath(id), subject{blueprint: id}, message{}, http.StatusNoContent, message{})
 }
 
-// Returns the state of the blueprint.
+// Returns the blueprint's state.
 func (c *Client) ReadBlueprint(ctx context.Context, id manifest.BlueprintID) (agent.Blueprint, error) {
 	var b agent.Blueprint
 	if err := c.call(ctx, http.MethodGet, agent.BlueprintPath(id), subject{blueprint: id}, message{}, http.StatusOK, message{

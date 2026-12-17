@@ -6,7 +6,7 @@ import "errors"
 // errors.Is.
 //
 // Declare identities as package variables in errors.go. When no error of a
-// chain has a description, the text of an identity says what failed
+// chain has a description, an identity's text says what failed
 // ([Description]).
 func New(text string) error {
 	return errors.New(text)
@@ -42,7 +42,7 @@ func Systemf(identity error, format string, args ...any) error {
 }
 
 // Returns a new error with identity and the formatted reason, blaming the
-// developers of the program, such as for a required argument that is
+// program's developers, such as for a required argument that is
 // missing.
 func Developerf(identity error, format string, args ...any) error {
 	return Fail(identity).

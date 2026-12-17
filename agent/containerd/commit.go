@@ -57,7 +57,7 @@ func (a *Agent) UpdateContainerImageConfig(_ context.Context, id agent.Container
 	return nil
 }
 
-// Creates an image from the current state of the container, held by the
+// Creates an image from the container's current state, held by the
 // lease of the container.
 func (a *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (_ agent.ImageID, err error) {
 	defer tagUnavailable(&err)
@@ -113,7 +113,7 @@ func (c *container) imageConfig(ctx context.Context) (ocispec.ImageConfig, error
 // the image the container was created from. If only a config is set, writes
 // an image that changes only the config, with an empty layer history entry.
 // Otherwise commits the snapshot diff with the config. The new image is named
-// by the digest of its manifest. The container is not affected. Adds a history
+// by its manifest's digest. The container is not affected. Adds a history
 // entry with createdBy and the current time.
 func (c *container) commit(ctx context.Context, createdBy string) (agent.ImageID, error) {
 	c.mu.Lock()
@@ -141,11 +141,10 @@ func (c *container) commit(ctx context.Context, createdBy string) (agent.ImageID
 
 // Returns a new image identical to img but with cfg as its image configuration.
 //
-// cfg replaces the Config section of the OCI image. All remaining image fields
-// are inherited from img. A history entry is appended with createdBy, the
-// current time, and EmptyLayer set since no filesystem layer is added. The
-// new image is named by the digest of its manifest. The original img is not
-// modified.
+// cfg replaces the OCI image's Config section. All remaining image fields are
+// inherited from img. A history entry is appended with createdBy, the current
+// time, and EmptyLayer set since no filesystem layer is added. The new image
+// is named by its manifest's digest. The original img is not modified.
 func configureImage(ctx context.Context, conn *containerd.Client, img containerd.Image, cfg ocispec.ImageConfig, createdBy string) (agent.ImageID, error) {
 	mfst, imgCfg, err := readImageConfig(ctx, conn.ContentStore(), img.Target())
 	if err != nil {

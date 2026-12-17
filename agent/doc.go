@@ -19,8 +19,8 @@
 // The Pattern constants give the routes, and the Path functions build concrete
 // paths. GET reads or lists, PUT creates a blueprint the client names, POST on
 // a collection creates an entity the agent names, DELETE removes, and actions
-// such as start, stop, exec, and commit are POST on the path of their entity.
-// A create answers 201 with a Location header.
+// such as start, stop, exec, and commit are POST on their entity's path. A
+// create answers 201 with a Location header.
 //
 // Messages are encoded in [BodyFormat] with package codec. Every body carries
 // a media type of the form application/vnd.crucible.agent.{name}.v0, named

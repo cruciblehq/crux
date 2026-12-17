@@ -3,30 +3,29 @@
 //
 // The registry organizes artifacts into a three-level hierarchy: namespaces
 // contain resources, resources contain releases. A release is the record of a
-// resource at one version, and holds the compressed archive of one build.
-// Releases are private until made public. A private release can be removed or
-// made public. A public release is final.
+// resource at one version, and holds one build's compressed archive. Releases
+// are private until made public. A private release can be removed or made
+// public. A public release is final.
 //
 // Each entity in the hierarchy is represented by several types. Info types
 // carry the properties a client sets when creating an entity. Update types
 // carry the properties a client can change. Entity types are what reads
 // return. They hold counts of their children, but not the children, which
 // are listed one [Page] at a time. List types hold one page of entities and
-// the cursor of the next page. For example, [NamespaceInfo] carries the
-// fields for creating a namespace, [NamespaceUpdate] carries the fields for
-// updating one, [Namespace] is the namespace with its resource count, and
-// [NamespaceList] holds one page of namespaces. The [Error] type carries an
-// [ErrorCode] that programs can branch on and a message for people, for API
-// error responses.
+// the next page's cursor. For example, [NamespaceInfo] carries the fields for
+// creating a namespace, [NamespaceUpdate] carries the fields for updating one,
+// [Namespace] is the namespace with its resource count, and [NamespaceList]
+// holds one page of namespaces. The [Error] type carries an [ErrorCode] that
+// programs can branch on and a message for people, for API error responses.
 //
-// Every wire type has a corresponding media type constant following the
-// pattern application/vnd.crucible.registry.{name}.v0, used in HTTP
-// Content-Type and Accept headers for format negotiation.
+// Every wire type has a corresponding media type constant following the pattern
+// application/vnd.crucible.registry.{name}.v0, used in HTTP Content-Type and
+// Accept headers for format negotiation.
 //
-// The [Registry] interface defines the operations on all entity types. A
-// client implements it by calling a registry over HTTP, and a server
-// implements it over its store. Over HTTP, the path names the entity, and a
-// body never does. Each method has one meaning:
+// The [Registry] interface defines the operations on all entity types. A client
+// implements it by calling a registry over HTTP, and a server implements it
+// over its store. Over HTTP, the path names the entity, and a body never does.
+// Each method has one meaning:
 //
 //	GET    /namespaces                    list namespaces
 //	PUT    /namespaces/{namespace}        create, with a NamespaceInfo body

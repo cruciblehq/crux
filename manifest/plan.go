@@ -12,13 +12,12 @@ const PlanVersion = 0
 // A compiled version of a blueprint.
 //
 // crux compiles one version of a blueprint into a plan: the compute to
-// provision, and the slices set aside on each compute with the replicas
-// that run in them. Each instance receives only the slices on its compute.
+// provision, and the slices set aside on each compute with the replicas that
+// run in them. Each instance receives only the slices on its compute.
 // Environments and Slices are lookup tables keyed by ID. Replicas refer to
 // services and environments by ID, and slices refer to compute by ID. Each
-// service is a ref with its arguments. Its reference is in a registry or to a
-// local package archive, frozen with the digest of its package archive once
-// crux has it.
+// service is a ref with arguments. Its reference is in a registry or to a local
+// package archive, frozen with its package archive's digest once crux has it.
 type Plan struct {
 	Version        int                    `codec:"version"`                // Version of the plan format.
 	Resource       Resource               `codec:"resource"`               // Blueprint the plan was compiled from.

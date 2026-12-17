@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Replaces the variable segments of pattern with values, in order.
+// Replaces pattern's variable segments with values, in order.
 //
 // pattern names its variable segments in braces, in the form [net/http.ServeMux]
 // accepts, such as "/images/{image}". Each value is escaped as a single path

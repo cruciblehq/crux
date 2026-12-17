@@ -144,7 +144,7 @@ func (b *Blueprint) Validate() error {
 //
 // A blueprint that is packed or pushed must name every service in a registry.
 // A service named by local file works only where that file exists, so it is
-// refused with an error wrapping [ErrNotPortable].
+// refused with [ErrNotPortable].
 func (b *Blueprint) ValidatePortable() error {
 	for _, s := range b.Services {
 		ref, err := reference.Parse(s.Ref, string(TypeService))

@@ -26,7 +26,7 @@ type Agent interface {
 
 	// Removes the lease.
 	//
-	// Started containers are stopped first. An image that another lease also
+	// Running containers are stopped first. An image that another lease also
 	// holds stays until that lease is removed too.
 	RemoveLease(ctx context.Context, id LeaseID) error
 
@@ -53,7 +53,7 @@ type Agent interface {
 	// [io.ReadCloser].
 	ExportImageFiles(ctx context.Context, image ImageID, path string) (io.ReadCloser, error)
 
-	// Returns the config of the image.
+	// Returns the image's config.
 	//
 	// The config holds the execution defaults baked into the image, which are
 	// in effect before [ExecOptions] override them. Fails with an error tagged
@@ -63,21 +63,21 @@ type Agent interface {
 	// Creates a container from the image, held by the lease.
 	//
 	// The container gets a persistent writable snapshot with the image as its
-	// parent. opts apply to its main process. The container is not started.
+	// parent. opts apply to its main process. The container is not running.
 	CreateContainer(ctx context.Context, lease LeaseID, image ImageID, opts ExecOptions) (ContainerID, error)
 
-	// Starts the main process of the container.
+	// Starts the container's main process.
 	//
 	// The command comes from the Entrypoint and Cmd of the image the container
-	// was created from. Fails with [ErrContainerStarted] when the container is
+	// was created from. Fails with [ErrContainerRunning] when the container is
 	// already running.
 	StartContainer(ctx context.Context, id ContainerID) error
 
-	// Stops the main process of the container.
+	// Stops the container's main process.
 	//
 	// Sends a graceful termination signal and kills the process after a grace
-	// period. The writable snapshot is kept. Fails with [ErrContainerNotStarted]
-	// when the container is not started.
+	// period. The writable snapshot is kept. Fails with [ErrContainerNotRunning]
+	// when the container is not running.
 	StopContainer(ctx context.Context, id ContainerID) error
 
 	// Executes a command in the container and returns the exit code.
@@ -86,8 +86,8 @@ type Agent interface {
 	// default shell. Changes to the files accumulate in the writable snapshot.
 	// Output is written to stdout and stderr. A nonzero exit code is a normal
 	// result. The error is for a command that could not be executed or waited
-	// on, and is tagged [ErrContainerNotStarted] when the container is not
-	// started.
+	// on, and is tagged [ErrContainerNotRunning] when the container is not
+	// running.
 	ExecContainer(ctx context.Context, id ContainerID, stdout, stderr io.Writer, command string, opts ExecOptions) (int, error)
 
 	// Applies an uncompressed tar archive to the container's writable snapshot.
@@ -108,7 +108,7 @@ type Agent interface {
 	// Creates no image and does not affect the writable snapshot.
 	UpdateContainerImageConfig(ctx context.Context, id ContainerID, cfg ImageConfig) error
 
-	// Creates an image from the current state of the container.
+	// Creates an image from the container's current state.
 	//
 	// The image holds the changes in the writable snapshot and the config of
 	// [Agent.ReadContainerImageConfig], with a history entry with createdBy,
@@ -118,34 +118,34 @@ type Agent interface {
 
 	// Removes the container and its writable snapshot.
 	//
-	// Fails with [ErrContainerStarted] when the container is started.
+	// Fails with [ErrContainerRunning] when the container is running.
 	RemoveContainer(ctx context.Context, id ContainerID) error
 
 	// Creates the blueprint id on the instance from info, without starting it.
 	//
-	// The agent gets the image of every service: it pulls a service in a
-	// registry, and finds a local resource among the archives imported with
-	// [Agent.ImportPackage]. It keeps the blueprint, without its token, across
-	// restarts of the agent and the instance. Fails with [ErrBlueprintExists]
-	// when the instance has the blueprint, since a blueprint never changes, and
-	// [ErrInvalidDigest] when an archive does not have the digest its reference names.
+	// The agent gets every service's image: pulls a service in a registry, and
+	// finds a local resource imported with [Agent.ImportPackage]. It keeps the
+	// blueprint, without its token, across restarts of the agent and instance.
+	// Fails with [ErrBlueprintExists] when the instance has the blueprint, since
+	// a blueprint never changes, and [ErrInvalidDigest] when an archive does
+	// not have the digest its reference names.
 	CreateBlueprint(ctx context.Context, id manifest.BlueprintID, info BlueprintInfo) error
 
 	// Starts the blueprint.
 	//
-	// Sets up its slices and starts the workers of every replica, each from
-	// its image with a fresh writable layer. A worker that exits is started
-	// again. The blueprint stays started across restarts of the agent and the
-	// instance. Fails with [ErrBlueprintStarted] when the blueprint is started.
+	// Sets up its slices and starts every replica's workers, each from its
+	// image with a new writable layer. A worker that exits is started again.
+	// The blueprint keeps running across restarts of the agent and the instance.
+	// Fails with [ErrBlueprintRunning] when the blueprint is running.
 	StartBlueprint(ctx context.Context, id manifest.BlueprintID) error
 
-	// Stops the workers of the blueprint.
+	// Stops the blueprint's workers.
 	//
-	// Keeps its images and its record. Fails with [ErrBlueprintNotStarted]
-	// when the blueprint is not started.
+	// Keeps its images and its record. Fails with [ErrBlueprintNotRunning]
+	// when the blueprint is not running.
 	StopBlueprint(ctx context.Context, id manifest.BlueprintID) error
 
-	// Returns the state of the blueprint.
+	// Returns the blueprint's state.
 	ReadBlueprint(ctx context.Context, id manifest.BlueprintID) (Blueprint, error)
 
 	// Returns the blueprints on the instance, ordered by name and version.
@@ -153,16 +153,16 @@ type Agent interface {
 
 	// Removes the slices, images, and record of the blueprint.
 	//
-	// Fails with [ErrBlueprintStarted] when the blueprint is started.
+	// Fails with [ErrBlueprintRunning] when the blueprint is running.
 	RemoveBlueprint(ctx context.Context, id manifest.BlueprintID) error
 
 	// Imports a package archive.
 	//
-	// r is the package archive of a local resource. The agent keeps it and
-	// finds it by its digest when a blueprint names that local resource and
-	// digest, without reading the local file itself. Returns the digest the
-	// agent keeps the archive under. An agent that does not accept local
-	// resources refuses it with [ErrUnsupportedLocalResource].
+	// r is a local resource's package archive. The agent keeps it and finds
+	// it by its digest when a blueprint names that local resource and digest,
+	// without reading the local file itself. Returns the digest the agent
+	// keeps the archive under. An agent that does not accept local resources
+	// refuses it with [ErrUnsupportedLocalResource].
 	ImportPackage(ctx context.Context, r io.Reader) (string, error)
 
 	// Checks that the agent can serve requests.
@@ -174,7 +174,7 @@ type Agent interface {
 	// Closes the agent and releases its connection.
 	//
 	// Does not affect images, containers, or blueprints. After Close, every
-	// other method fails with an error wrapping [ErrClosed], and closing again
+	// other method fails with [ErrClosed], and closing again
 	// does nothing and returns nil.
 	Close() error
 }

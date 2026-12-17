@@ -17,8 +17,8 @@ import (
 type Source struct {
 	registry         reference.Registry // Registry used when a reference names none.
 	namespace        string             // Namespace used when a reference names none.
-	cache            string             // Directory of the local archive cache.
-	credentials      Credentials        // Supplies the credential of each registry; nil for none.
+	cache            string             // The local archive cache's directory.
+	credentials      Credentials        // Supplies each registry's credential; nil for none.
 	noLocalResources bool               // Whether local resources are refused.
 }
 
@@ -61,7 +61,7 @@ func (s Source) WithoutLocalResources() Source {
 	return s
 }
 
-// Returns an error wrapping [ErrUnsupportedLocalResource] when the source
+// Fails with [ErrUnsupportedLocalResource] when the source
 // refuses ref because it is a local resource.
 func (s Source) Admit(ref *reference.Reference) error {
 	if s.noLocalResources && ref.IsLocal() {

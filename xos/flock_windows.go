@@ -16,7 +16,7 @@ var errUnsupportedLocking = crex.Developerf(errors.ErrUnsupported, "file locking
 
 // Acquires an exclusive file lock on f.
 //
-// File locking is not supported on Windows; always returns an error that wraps
+// File locking is not supported on Windows; always fails with
 // [errors.ErrUnsupported].
 func LockWithContext(_ context.Context, _ *os.File) error {
 	return errUnsupportedLocking
@@ -24,7 +24,7 @@ func LockWithContext(_ context.Context, _ *os.File) error {
 
 // Acquires an exclusive file lock on f.
 //
-// File locking is not supported on Windows; always returns an error that wraps
+// File locking is not supported on Windows; always fails with
 // [errors.ErrUnsupported].
 func Lock(_ *os.File) error {
 	return errUnsupportedLocking
@@ -32,7 +32,7 @@ func Lock(_ *os.File) error {
 
 // Releases the file lock on f.
 //
-// File locking is not supported on Windows; always returns an error that wraps
+// File locking is not supported on Windows; always fails with
 // [errors.ErrUnsupported].
 func Unlock(_ *os.File) error {
 	return errUnsupportedLocking

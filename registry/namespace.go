@@ -69,7 +69,7 @@ func (ns *Namespace) Validate() error {
 // type is [MediaTypeNamespaceList].
 type NamespaceList struct {
 	Namespaces []Namespace `codec:"namespaces"`            // Namespaces in the page.
-	NextCursor string      `codec:"next_cursor,omitempty"` // Cursor of the next page; empty on the last page.
+	NextCursor string      `codec:"next_cursor,omitempty"` // The next page's cursor; empty on the last page.
 }
 
 // Validates the namespace list.

@@ -1,14 +1,14 @@
 package worker
 
-// Directory inside every worker container that holds the socket of its agent.
+// Directory inside every worker container that holds its agent's socket.
 //
 // Permanent once published, since every service depends on it.
 const SocketDir = "/run/crucible"
 
-// Name of the socket of the agent in [SocketDir].
+// Name of the agent's socket in [SocketDir].
 const SocketName = "agent.sock"
 
-// Path of the socket of the agent inside every worker container.
+// Path of the agent's socket inside every worker container.
 const SocketPath = SocketDir + "/" + SocketName
 
 // URL path patterns of the worker protocol.

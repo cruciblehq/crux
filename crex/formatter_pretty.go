@@ -11,7 +11,7 @@ import (
 // ANSI escape code that ends a color.
 const colorReset = "\033[0m"
 
-// Indent of the lines of fields below the message of a record.
+// Indent of the lines of fields below a record's message.
 const fieldIndent = "  "
 
 // Formats log records for people reading a terminal.
@@ -65,7 +65,7 @@ func (f *PrettyFormatter) Write(w io.Writer, rctx *RecordContext) error {
 	return err
 }
 
-// Writes the groups of the record, if any, and its level, as in "[error]: ".
+// Writes the record's groups, if any, and its level, as in "[error]: ".
 func (f *PrettyFormatter) writeLevel(sb *strings.Builder, rctx *RecordContext) {
 	if len(rctx.Groups) > 0 {
 		fmt.Fprintf(sb, "%s ", strings.Join(rctx.Groups, "."))
@@ -77,7 +77,7 @@ func (f *PrettyFormatter) writeLevel(sb *strings.Builder, rctx *RecordContext) {
 	fmt.Fprintf(sb, "[%s]: ", level)
 }
 
-// Writes the reason and the recovery of a crex error after the message, as in
+// Writes a crex error's reason and recovery after the message, as in
 // "message: reason. Recovery.".
 func writeErrorText(sb *strings.Builder, errMap map[string]slog.Value) {
 	if reason := errorText(errMap, attrReason); reason != "" {
@@ -88,7 +88,7 @@ func writeErrorText(sb *strings.Builder, errMap map[string]slog.Value) {
 	}
 }
 
-// Returns the fields of a crex error, shown below the message of its record.
+// Returns a crex error's fields, shown below its record's message.
 //
 // The cause is shown unless the user is at fault, since it explains a failure
 // the user did not cause. Verbose mode shows the cause in any case, then the
@@ -112,8 +112,8 @@ func (f *PrettyFormatter) errorFields(errMap map[string]slog.Value, message stri
 	return append(fields, pick(errMap, attrBlame, attrTransient, attrOrigin)...)
 }
 
-// Returns the attributes of a crex error under keys, in that order, leaving
-// out the ones it does not have.
+// Returns a crex error's attributes under keys, in that order, leaving out the
+// ones it does not have.
 func pick(errMap map[string]slog.Value, keys ...string) []slog.Attr {
 	var out []slog.Attr
 	for _, key := range keys {
@@ -124,8 +124,8 @@ func pick(errMap map[string]slog.Value, keys ...string) []slog.Attr {
 	return out
 }
 
-// Returns the text of the attribute key of a crex error, or the empty string
-// when it has none.
+// Returns the text of a crex error's attribute key, or the empty string when
+// it has none.
 func errorText(errMap map[string]slog.Value, key string) string {
 	if value, ok := errMap[key]; ok {
 		return value.String()
@@ -133,7 +133,7 @@ func errorText(errMap map[string]slog.Value, key string) string {
 	return ""
 }
 
-// Returns attr as fields: itself, or the attributes of its group, under keys
+// Returns attr as fields: itself, or its group's attributes, under keys
 // joined with a dot, as in "request.method".
 func flatten(attr slog.Attr) []slog.Attr {
 	value := attr.Value.Resolve()
@@ -152,8 +152,7 @@ func flatten(attr slog.Attr) []slog.Attr {
 	return fields
 }
 
-// Writes fields one per line, indented below the message, with their values
-// aligned.
+// Writes fields one per line, indented below the message, with values aligned.
 //
 // A value of more than one line keeps its alignment on the next lines.
 func (f *PrettyFormatter) writeFields(sb *strings.Builder, fields []slog.Attr) {
@@ -170,7 +169,7 @@ func (f *PrettyFormatter) writeFields(sb *strings.Builder, fields []slog.Attr) {
 	}
 }
 
-// Returns the text of the value of a field.
+// Returns the text of a field's value.
 func formatValue(v slog.Value) string {
 	switch v.Kind() {
 	case slog.KindDuration:
@@ -182,7 +181,7 @@ func formatValue(v slog.Value) string {
 	}
 }
 
-// Returns the attributes of a crex error group, and whether val is one.
+// Returns a crex error group's attributes, and whether val is one.
 //
 // A group is a crex error when it carries the sentinel marker.
 func asCrexError(val slog.Value) (map[string]slog.Value, bool) {

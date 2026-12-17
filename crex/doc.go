@@ -37,8 +37,8 @@
 //		Err()
 //
 // Messages keep their format and arguments apart. Arguments are private unless
-// marked with [Safe], so that [ReportOf] can describe a failure to the
-// developers of a program without data of its user.
+// marked with [Safe], so that [ReportOf] can describe a failure to a program's
+// developers without its user's data.
 //
 // [Explain] wraps an error of the operating system, such as ECONNREFUSED or
 // ENOSPC, with why the call failed in plain words and whether trying again

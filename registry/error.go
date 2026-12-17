@@ -9,12 +9,11 @@ import (
 // Error response from the registry API.
 //
 // Classifies the error through the Code field, which programs can branch on,
-// and describes it through the Message field. The media type is
-// [MediaTypeError].
+// and describes it through the Message field. The media type is [MediaTypeError].
 type Error struct {
 	Code      ErrorCode `codec:"code"`       // Error code (see [ErrorCode]).
 	Message   string    `codec:"message"`    // Error description.
-	RequestID string    `codec:"request_id"` // Identifier of the request in the logs of the registry, or empty.
+	RequestID string    `codec:"request_id"` // Identifier of the request in the registry's logs, or empty.
 }
 
 // Implements the error interface.

@@ -14,8 +14,8 @@ import (
 // it can be inspected and destroyed as a whole. Any change to a blueprint
 // gives it a new version, so the name and the version identify what runs.
 type BlueprintID struct {
-	Name    string `codec:"name"`    // Name of the blueprint, as "namespace/name".
-	Version string `codec:"version"` // Semantic version of the blueprint, such as "1.2.3".
+	Name    string `codec:"name"`    // The blueprint's name, as "namespace/name".
+	Version string `codec:"version"` // The blueprint's semantic version, such as "1.2.3".
 }
 
 // Validates the name and the version.

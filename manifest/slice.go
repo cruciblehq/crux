@@ -6,9 +6,7 @@ import (
 
 // Resources set aside on a compute, and the replicas that run in them.
 //
-// At runtime, a slice is a cgroup that the workers of its replicas join. For
-// now a slice names only its compute; resource limits come with the resource
-// requirements of services.
+// At runtime, a slice is a cgroup that its replicas' workers join.
 type Slice struct {
 	Compute  string    `codec:"compute"`  // ID of the compute the slice is on.
 	Replicas []Replica `codec:"replicas"` // Replicas that run in the slice.
@@ -16,10 +14,9 @@ type Slice struct {
 
 // Checks slices against the services and environments their replicas use.
 //
-// Slice IDs must be labels, since instances name the cgroup of a slice after
-// its ID. Every slice must name its compute and hold at least one replica.
-// Replicas must be valid, have unique IDs, and refer to existing services and
-// environments.
+// Slice IDs must be labels, since instances name a slice's cgroup after its ID.
+// Every slice must name its compute and hold at least one replica. Replicas
+// must be valid, have unique IDs, and refer to existing services and environments.
 func ValidateSlices(slices map[string]Slice, services []Ref, environments map[string]Environment) error {
 	serviceIDs := make(map[string]bool, len(services))
 	for _, s := range services {
@@ -46,7 +43,7 @@ func ValidateSlices(slices map[string]Slice, services []Ref, environments map[st
 // Checks that replica r in the slice with ID slice refers to an existing
 // service and, when it names one, an existing environment.
 //
-// serviceIDs holds the IDs of the existing services.
+// serviceIDs holds the existing services' IDs.
 func validateReplicaRefs(slice string, r Replica, serviceIDs map[string]bool, environments map[string]Environment) error {
 	if !serviceIDs[r.Service] {
 		return crex.Newf(ErrInvalidReplica, "replica %q in slice %q refers to service %q, which does not exist", r.ID, slice, r.Service)

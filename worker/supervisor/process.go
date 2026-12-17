@@ -19,7 +19,7 @@ import (
 const (
 	minRestartDelay = time.Second // Delay before starting a server again the first time it exits.
 	maxRestartDelay = time.Minute // Longest delay before starting a server again.
-	restartReset    = time.Minute // Time a server stays started after which the delay starts over.
+	restartReset    = time.Minute // Time a server keeps running after which the delay starts over.
 )
 
 // Time a server gets to exit once asked to stop, after which it is killed.
@@ -27,7 +27,7 @@ const (
 // time to exit after them.
 const stopTimeout = 15 * time.Second
 
-// Time the processes left in the cgroup of a server get to exit once killed.
+// Time the processes left in a server's cgroup get to exit once killed.
 const killTimeout = 10 * time.Second
 
 // Description of errors from starting a server.
@@ -42,8 +42,8 @@ type process struct {
 	err     error         // Why the process exited; set before exited is closed.
 }
 
-// Starts the program of the opener in the cgroup of the server, and sends it
-// the worker of s over a new control connection.
+// Starts the opener's program in the server's cgroup, and sends it the worker
+// of s over a new control connection.
 //
 // The process is killed once the server's end of the control connection closes,
 // since a server that closes it while it runs no longer follows the agent.
@@ -79,7 +79,7 @@ func (p *process) killOnClose() {
 	if err := p.conn.AwaitClose(); errors.Is(err, net.ErrClosed) {
 		return
 	}
-	// Kill signals through the pidfd of the process, which cannot reach another process.
+	// Kill signals through the process's pidfd, which cannot reach another process.
 	_ = p.cmd.Process.Kill()
 }
 
@@ -102,9 +102,9 @@ func newConn(a control.Assignment) (*control.Conn, *control.Conn, error) {
 	return ours, theirs, nil
 }
 
-// Starts the program of the opener in the cgroup of the server, as the user
-// and group of the server, with copies of the listening socket, of ctl, and
-// of a new socket connected to journald.
+// Starts the opener's program in the server's cgroup, as the user and group of
+// the server, with copies of the listening socket, of ctl, and of a new socket
+// connected to journald.
 func (s *Socket) spawn(ctl *control.Conn) (*exec.Cmd, error) {
 	files, err := s.serverFiles(ctl)
 	if err != nil {
@@ -160,7 +160,7 @@ func (s *Socket) serverFiles(ctl *control.Conn) ([]*os.File, error) {
 	return []*os.File{listener, end, journal}, nil
 }
 
-// Closes files, which a started process holds copies of.
+// Closes files, which a running process holds copies of.
 func closeFiles(files []*os.File) {
 	for _, f := range files {
 		_ = f.Close()
@@ -171,7 +171,7 @@ func closeFiles(files []*os.File) {
 // closes s.supervised.
 //
 // The delay before each start comes from delays, fed with how long the server
-// stayed started. A supervisor that panics stops, and the failure is logged.
+// kept running. A supervisor that panics stops, and the failure is logged.
 func (s *Socket) supervise(ctx context.Context, delays *retry.Backoff) {
 	defer close(s.supervised)
 	err := crex.Catch(func() error {

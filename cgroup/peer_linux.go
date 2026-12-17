@@ -21,7 +21,7 @@ const descPeer = "cannot read the cgroup of the peer"
 // Files of the proc file system that [Peer] reads.
 const (
 	fdinfoFormat     = "/proc/self/fdinfo/%d" // Facts about a file descriptor of this process, by number.
-	procCgroupFormat = "/proc/%d/cgroup"      // Cgroups of a process, by process ID.
+	procCgroupFormat = "/proc/%d/cgroup"      // A process's cgroups, by process ID.
 )
 
 // Starts of the lines that [Peer] reads.

@@ -32,7 +32,7 @@ func Assertf(condition bool, format string, args ...any) {
 	}
 }
 
-// Panics with message and the location of the failed assertion.
+// Panics with message and the failed assertion's location.
 func failAssertion(message string) {
 	_, file, line, _ := runtime.Caller(2)
 	panic(fmt.Sprintf("assertion failed: %s\n  at %s:%d", message, file, line))

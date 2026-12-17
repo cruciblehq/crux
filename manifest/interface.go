@@ -7,8 +7,8 @@ import (
 
 // Defines an interface resource.
 //
-// Interfaces are symbolic resources that describe the expected behavior of an
-// API. Services can declare they implement an interface and can also declare a
+// Interfaces are symbolic resources that describe an API's expected behavior.
+// Services can declare they implement an interface and can also declare a
 // dependency on an interface rather than a specific service.
 type Interface struct {
 }

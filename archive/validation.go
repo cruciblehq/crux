@@ -61,8 +61,8 @@ func validateSymlink(dest, target, linkname string) error {
 // Hard link Linkname in a tar archive is an archive-relative path to a
 // previously extracted entry. It is validated and joined with dest the
 // same way regular entry names are, and the directories on the way to it
-// are checked as the directories of an entry are, so a symlink already in
-// dest cannot lead the link to a file outside it.
+// are checked as an entry's directories are, so a symlink already in dest
+// cannot lead the link to a file outside it.
 func validateHardlink(dest, linkname string) (string, error) {
 	target, err := validateAndJoinPath(dest, linkname)
 	if err != nil {
@@ -82,8 +82,8 @@ func validateHardlink(dest, linkname string) (string, error) {
 // Each component of the path is checked for existence and if it is a symlink,
 // the resolved target is validated to ensure it does not escape the destination
 // tree. This prevents directory traversal attacks via symlinks in intermediate
-// directories. dest must exist. Symlinks in the path of dest are resolved
-// before the comparison.
+// directories. dest must exist. Symlinks in dest's path are resolved before
+// the comparison.
 func validatePathComponents(dest, dir string) error {
 	cleanDest := filepath.Clean(dest)
 	rel, err := filepath.Rel(cleanDest, dir)

@@ -133,8 +133,8 @@ func structField(v any, name string) (reflect.Value, reflect.StructField, error)
 	return rv.FieldByIndex(sf.Index), sf, nil
 }
 
-// Decodes raw into a new value of type t, with type coercion and the hooks of
-// c ([Codec.decoderHook]).
+// Decodes raw into a new value of type t, with type coercion and c's hooks
+// ([Codec.decoderHook]).
 func (c *Codec) decodeAs(raw any, t reflect.Type) (reflect.Value, error) {
 	tmp := reflect.New(t)
 	d, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
@@ -183,8 +183,8 @@ func (c *Codec) decoderHook() mapstructure.DecodeHookFuncValue {
 	}
 }
 
-// Deserializes bytes into a map from the given format, with the position of
-// each map when the format keeps them.
+// Deserializes bytes into a map from the given format, with each map's
+// position when the format keeps them.
 //
 // Delegates to [json.Unmarshal] or [yaml.Unmarshal] depending on the format.
 // Returns [ErrUnsupportedFormat] for unknown formats.
@@ -203,7 +203,7 @@ func decodeMap(data []byte, f Format) (map[string]any, map[uintptr]Position, err
 	}
 }
 
-// Deserializes YAML bytes into a map, with the position of each map.
+// Deserializes YAML bytes into a map, with each map's position.
 func decodeYAML(data []byte) (map[string]any, map[uintptr]Position, error) {
 	var n yaml.Node
 	if err := yaml.Unmarshal(data, &n); err != nil {

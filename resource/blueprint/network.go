@@ -2,8 +2,8 @@ package blueprint
 
 import "github.com/cruciblehq/crux/manifest"
 
-// Derives the network entries of the infrastructure from the network specs of
-// the containers.
+// Derives the infrastructure's network entries from the containers' network
+// specs.
 //
 // The network specs of the containers of every worker placed on a compute are
 // merged into a single entry written to Infrastructure.Networks, keyed by
@@ -34,7 +34,7 @@ func deriveNetworks(p *manifest.Plan) {
 	}
 }
 
-// Merges the network rules of a container into net.
+// Merges a container's network rules into net.
 func mergeNetwork(net *manifest.Network, from manifest.Network) {
 	for _, rule := range from.Ingress {
 		mergeIngress(net, manifest.IngressRule{

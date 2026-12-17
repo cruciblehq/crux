@@ -20,8 +20,8 @@ func Wrapf(identity, err error, format string, args ...any) error {
 		build()
 }
 
-// Wraps err with where in an ordered structure the failure was found, by the
-// 1-based ordinal of an entry, as in "stage 2".
+// Wraps err with where in an ordered structure the failure was found, by an
+// entry's 1-based ordinal, as in "stage 2".
 //
 // A nil err returns nil.
 func At(err error, label string, ordinal int) error {
@@ -30,8 +30,8 @@ func At(err error, label string, ordinal int) error {
 		build()
 }
 
-// Wraps err with where in a structure the failure was found, by the name of
-// an entry, as in `stage "build"`.
+// Wraps err with where in a structure the failure was found, by an entry's
+// name, as in `stage "build"`.
 //
 // A nil err returns nil.
 func AtName(err error, label, name string) error {

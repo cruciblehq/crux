@@ -20,10 +20,10 @@ import (
 // Puts the image of service s in the store of b, and keeps it in b.images.
 //
 // Does nothing more when the store has the image b.images gives for s.
-// Otherwise the frozen reference of the service is pulled through the agent's
+// Otherwise the service's frozen reference is pulled through the agent's
 // archive cache. A service in a registry is pulled with token, which only the
 // registry that issued it receives. A local resource is found in the cache,
-// where [Agent.ImportPackage] put it, and is refused with an error wrapping
+// where [Agent.ImportPackage] put it, and is refused with
 // [agent.ErrUnsupportedLocalResource] when the agent does not accept local
 // resources. The image must have an entrypoint or a command.
 func (a *Agent) serviceImage(ctx context.Context, b *blueprint, s manifest.Ref, token pullToken) error {
@@ -79,14 +79,13 @@ func (a *Agent) checkCommand(ctx context.Context, img containerd.Image, id strin
 	return nil
 }
 
-// Pulls the frozen reference ref and imports its image into the namespace of
-// ctx.
+// Pulls the frozen reference ref and imports its image into ctx's namespace.
 //
 // The archive goes through the agent's archive cache, which keeps only its
 // extracted copy once the image is imported. For a registry, token is sent
 // only if the registry issued it. An archive whose digest is not the digest
-// of the reference is refused with an error wrapping [agent.ErrInvalidDigest].
-// Returns the imported image, named by the digest of its manifest.
+// of the reference is refused with [agent.ErrInvalidDigest]. Returns the
+// imported image, named by its manifest's digest.
 func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token pullToken) (containerd.Image, error) {
 	var client *registry.Client
 	if !ref.IsLocal() {
@@ -120,7 +119,7 @@ func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 }
 
 // Imports the OCI image archive at path into the namespace of ctx and returns
-// its first image, named by the digest of its manifest.
+// its first image, named by its manifest's digest.
 func (a *Agent) importImageFile(ctx context.Context, path string) (containerd.Image, error) {
 	f, err := os.Open(path)
 	if err != nil {

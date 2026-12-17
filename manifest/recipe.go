@@ -47,7 +47,7 @@ func (r Recipe) Validate() error {
 	return nil
 }
 
-// Encodes the stages of a recipe.
+// Encodes a recipe's stages.
 //
 // Each stage is encoded using [Stage.Encode], which produces a map with the
 // stage fields in the canonical serialized format. The resulting list of maps

@@ -66,7 +66,7 @@ const (
 
 // State strings that limactl list reports in its Status field.
 const (
-	limaStateRunning = "Running" // Lima instance is started.
+	limaStateRunning = "Running" // Lima instance is running.
 	limaStateStopped = "Stopped" // Lima instance is stopped.
 )
 
@@ -151,7 +151,7 @@ func (v *VM) ensureLima(ctx context.Context) error {
 }
 
 // Requests the Lima release for the host OS and architecture, and returns the
-// body of the answer, which the caller must close.
+// answer's body, which the caller must close.
 func downloadLima(ctx context.Context) (io.ReadCloser, error) {
 	const description = "cannot download Lima"
 
@@ -215,7 +215,7 @@ func extractLima(r io.Reader, dest string) error {
 //
 // Blocks until the command completes or the context is cancelled. The command
 // executes as the default Lima user inside the guest. The caller must ensure
-// the VM is started before calling this function. A non-zero exit code is
+// the VM is running before calling this function. A non-zero exit code is
 // returned, not reported as an error.
 func (v *VM) limaGuestExec(ctx context.Context, stdout, stderr io.Writer, command string, args ...string) (int, error) {
 	code, err := xexec.Run(ctx, v.limactl(append([]string{"shell", "--workdir", guestWorkdir, limaInstanceName, command}, args...), nil, stdout, stderr))
@@ -231,7 +231,7 @@ func (v *VM) limaGuestExec(ctx context.Context, stdout, stderr io.Writer, comman
 
 // Lists all Lima instances managed by crux.
 //
-// Runs limactl list to enumerate all instances in the Lima home of v. Names are
+// Runs limactl list to enumerate all instances in v's Lima home. Names are
 // returned sorted lexicographically. Returns an empty slice when no instances
 // have been created.
 func (v *VM) limaList(ctx context.Context) ([]string, error) {
@@ -293,10 +293,10 @@ func (v *VM) limactl(args []string, stdin io.Reader, stdout, stderr io.Writer) x
 
 // Environment for limactl commands.
 //
-// LIMA_HOME is set to the Lima home of v so Lima stores its instance data
-// there rather than in ~/.lima. PATH, HOME, USER, and TMPDIR are preserved
-// from the current process so that limactl can find system tools and resolve
-// user directories.
+// LIMA_HOME is set to v's Lima home so Lima stores its instance data there
+// rather than in ~/.lima. PATH, HOME, USER, and TMPDIR are preserved from the
+// current process so that limactl can find system tools and resolve user
+// directories.
 func (v *VM) limaEnv() []string {
 	return append([]string{fmt.Sprintf("LIMA_HOME=%s", v.home)}, xexec.Environ("PATH", "HOME", "USER", "TMPDIR")...)
 }

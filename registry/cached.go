@@ -9,8 +9,8 @@ import (
 //
 // An entry matches when its reference names the same namespace and name as
 // ref, and the same registry when ref names one, and its version satisfies
-// the version constraint of ref. Entries for local files, and entries with
-// no reference, never match.
+// ref's version constraint. Entries for local files, and entries with no
+// reference, never match.
 func Cached(c *cache.Cache, ref *reference.Reference) ([]*cache.Entry, error) {
 	entries, err := c.List()
 	if err != nil {

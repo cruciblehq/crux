@@ -12,7 +12,7 @@ const (
 	BlameUnknown   Blame = ""          // Nobody who handled the failure knew who is at fault.
 	BlameUser      Blame = "user"      // Whoever made the request, who can fix it by changing the request.
 	BlameSystem    Blame = "system"    // The environment, such as the machine, the network, or a service.
-	BlameDeveloper Blame = "developer" // The developers of the program, whose code has a defect.
+	BlameDeveloper Blame = "developer" // The program's developers, whose code has a defect.
 )
 
 // Returns the blame as plain text, which is empty when it is unknown.
@@ -20,13 +20,13 @@ func (b Blame) String() string {
 	return string(b)
 }
 
-// Whether the user can recover from the failure of err by changing the
-// request, since the user is at fault.
+// Whether the user can recover from err's failure by changing the request,
+// since the user is at fault.
 func IsUserRecoverable(err error) bool {
 	return BlameOf(err) == BlameUser
 }
 
-// Whether the failure of err is worth a report to the developers, since they
+// Whether err's failure is worth a report to the developers, since they
 // are at fault or nobody knows who is.
 func IsReportable(err error) bool {
 	blame := BlameOf(err)

@@ -29,7 +29,7 @@ const (
 	ErrorCodeInternalError     ErrorCode = "internal_error"      // Unexpected server error occurred.
 )
 
-// HTTP status of each known error code.
+// Each known error code's HTTP status.
 var errorCodeStatus = map[ErrorCode]int{
 	ErrorCodeBadRequest:        http.StatusBadRequest,
 	ErrorCodeUnauthorized:      http.StatusUnauthorized,
@@ -47,7 +47,7 @@ var errorCodeStatus = map[ErrorCode]int{
 
 // Checks that the error code is a known value.
 //
-// Returns an error wrapping [ErrInvalidErrorCode] when it is not.
+// Fails with [ErrInvalidErrorCode] when it is not.
 func validateErrorCode(code ErrorCode) error {
 	if _, ok := errorCodeStatus[code]; !ok {
 		return crex.Newf(ErrInvalidErrorCode, "error code %q is not a known registry error code", code)

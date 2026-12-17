@@ -13,9 +13,9 @@ import (
 	"github.com/cruciblehq/crux/xmime"
 )
 
-// Decodes the body of r into v after checking its media type.
+// Decodes r's body into v after checking its media type.
 //
-// The Content-Type header must name expected with the suffix of format f (see
+// The Content-Type header must name expected with format f's suffix (see
 // [xmime.MediaType.With]). Returns [ErrUnexpectedContentType] otherwise,
 // without reading the body. Returns [ErrInvalidBody] when the body cannot be
 // read or decoded as f.
@@ -35,8 +35,8 @@ func DecodeRequest(r *http.Request, expected xmime.MediaType, f codec.Format, v 
 
 // Writes v as a response encoded in format f, with media type mt and status.
 //
-// The Content-Type header is mt with the suffix of f. When v cannot be encoded,
-// a 500 is written instead and the error returned. Returns the error when the
+// The Content-Type header is mt with f's suffix. When v cannot be encoded, a
+// 500 is written instead and the error returned. Returns the error when the
 // body cannot be written.
 func Write(w http.ResponseWriter, mt xmime.MediaType, f codec.Format, status int, v any) error {
 	data, err := codec.Encode(v, f)

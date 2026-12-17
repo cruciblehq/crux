@@ -11,7 +11,7 @@ import (
 
 // Returns the contents of the regular file name in the archive r in format f.
 //
-// name is a path from the root of the archive. An entry written as name or as
+// name is a path from the archive's root. An entry written as name or as
 // "./name" matches. The first match is returned. Fails with [ErrFileNotFound]
 // when the archive has no regular file by that name, and with [ErrFileTooLarge]
 // when the file has more than maxSize bytes.

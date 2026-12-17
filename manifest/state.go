@@ -5,7 +5,7 @@ import "github.com/cruciblehq/crux/crex"
 // Current state format version.
 const StateVersion = 0
 
-// Represents the current state of a deployment.
+// Represents a deployment's current state.
 //
 // Holds what resources have been deployed and the identifiers their provider
 // assigned. The executor writes the state after each provisioning step and

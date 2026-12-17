@@ -10,7 +10,7 @@ import (
 // Represents the 'crux local state' command.
 type LocalStateCmd struct{}
 
-// Shows the current state of the local instance.
+// Shows the local instance's current state.
 func (c *LocalStateCmd) Run(ctx context.Context) error {
 	p, err := providerFor(compute.Local)
 	if err != nil {

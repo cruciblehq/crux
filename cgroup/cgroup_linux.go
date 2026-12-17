@@ -28,10 +28,10 @@ const (
 // Interface files of a cgroup, in its directory.
 const (
 	killFile   = "cgroup.kill"   // Kills every process of the cgroup and those below it when [killValue] is written.
-	eventsFile = "cgroup.events" // Events of the cgroup, one key and its value on each line.
+	eventsFile = "cgroup.events" // The cgroup's events, one key and its value on each line.
 )
 
-// Value written to [killFile] to kill the processes of a cgroup.
+// Value written to [killFile] to kill a cgroup's processes.
 const killValue = "1"
 
 // Key of [eventsFile] that says whether the cgroup or one below it has a
@@ -105,8 +105,8 @@ func removeDir(dir string) error {
 // Starts cmd with its process in cgroup, which must exist.
 //
 // The kernel creates the process inside the cgroup (CLONE_INTO_CGROUP, Linux
-// 5.7 and later), so it runs no code anywhere else. Sets the cgroup fields of
-// cmd.SysProcAttr. Fails with [ErrInvalidCgroup] when cgroup is not valid
+// 5.7 and later), so it runs no code anywhere else. Sets cmd.SysProcAttr's
+// cgroup fields. Fails with [ErrInvalidCgroup] when cgroup is not valid
 // ([Validate]).
 func Start(cmd *exec.Cmd, cgroup string) error {
 	if err := Validate(cgroup); err != nil {

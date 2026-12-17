@@ -2,7 +2,7 @@ package cache
 
 // One archive held in the cache.
 type Entry struct {
-	Digest    string `codec:"digest"`     // Digest of the archive, such as "sha256:ab12...".
+	Digest    string `codec:"digest"`     // The archive's digest.
 	Size      int64  `codec:"size"`       // Size of the archive in bytes.
 	Reference string `codec:"reference"`  // Reference the archive was stored for; empty when unknown.
 	CreatedAt int64  `codec:"created_at"` // When the archive was stored, in Unix seconds.

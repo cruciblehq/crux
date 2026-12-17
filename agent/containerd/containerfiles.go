@@ -15,7 +15,7 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Applies an uncompressed tar archive to the writable snapshot of the container.
+// Applies an uncompressed tar archive to the container's writable snapshot.
 func (a *Agent) ImportContainerFiles(ctx context.Context, id agent.ContainerID, r io.Reader) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {

@@ -23,7 +23,7 @@ type Builder struct {
 // Starts wrapping err, the error a call returned.
 //
 // err may come from crex or from outside code. When err is nil, [Builder.Err]
-// returns nil, so the result of a call can be passed without checking it.
+// returns nil, so a call's result can be passed without checking it.
 func From(err error) *Builder {
 	return &Builder{
 		result: Error{
@@ -56,7 +56,7 @@ func (b *Builder) Is(identities ...error) *Builder {
 
 // Sets what failed, such as "cannot pull resource".
 //
-// The reader sees the outermost description of the chain ([Description]).
+// The reader sees the chain's outermost description ([Description]).
 func (b *Builder) Description(format string, args ...any) *Builder {
 	b.result.description = message{
 		format: format,
@@ -67,7 +67,7 @@ func (b *Builder) Description(format string, args ...any) *Builder {
 
 // Sets why the failure happened.
 //
-// The reader sees the deepest reason of the chain ([Reason]).
+// The reader sees the chain's deepest reason ([Reason]).
 func (b *Builder) Reason(format string, args ...any) *Builder {
 	b.result.reason = message{
 		format: format,
@@ -80,7 +80,7 @@ func (b *Builder) Reason(format string, args ...any) *Builder {
 // "Fix crucible.yaml, then try again."
 //
 // Set it only when it holds for any reader the error could reach. The reader
-// sees the outermost recovery of the chain ([Recovery]).
+// sees the chain's outermost recovery ([Recovery]).
 func (b *Builder) Recovery(format string, args ...any) *Builder {
 	b.result.recovery = message{
 		format: format,
@@ -104,11 +104,11 @@ func (b *Builder) Transient() *Builder {
 	return b
 }
 
-// Lets a server show the reason of the error to its client.
+// Lets a server show the error's reason to its client.
 //
-// A server answers a failed request with a plain message by default, since the
-// reason of a failure can reveal what the client must not see, such as the
-// files or the state of the server. Mark an error public when its reason is
+// A server answers a failed request with a plain message by default, since a
+// failure's reason can reveal what the client must not see, such as the
+// server's files or state. Mark an error public when its reason is
 // about the request itself, such as a value of the request that breaks a
 // rule. The mark also covers the errors it wraps, so a server can mark the
 // error of a check it called ([PublicReason]). [Safe] is a different mark,
@@ -127,8 +127,8 @@ func (b *Builder) Detail(key string, value any) *Builder {
 	return b
 }
 
-// Adds where in an ordered structure the failure was found, by the 1-based
-// ordinal of an entry, as in "stage 2".
+// Adds where in an ordered structure the failure was found, by an entry's
+// 1-based ordinal, as in "stage 2".
 func (b *Builder) At(label string, ordinal int) *Builder {
 	b.result.position = append(b.result.position, segment{
 		label: label,
@@ -137,7 +137,7 @@ func (b *Builder) At(label string, ordinal int) *Builder {
 	return b
 }
 
-// Adds where in a structure the failure was found, by the name of an entry,
+// Adds where in a structure the failure was found, by an entry's name,
 // as in `stage "build"`.
 func (b *Builder) AtName(label, name string) *Builder {
 	b.result.position = append(b.result.position, segment{

@@ -15,7 +15,7 @@ var revisionPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // image ([MachineDiskFile]). Each image has cruxd and cruxw installed, built
 // from the revision Agent names, and starts cruxd when it boots.
 type Machine struct {
-	Agent string `codec:"agent"` // Full git revision that the cruxd and cruxw of every image are built from.
+	Agent string `codec:"agent"` // Full git revision that every image's cruxd and cruxw are built from.
 }
 
 // Validates the machine configuration.

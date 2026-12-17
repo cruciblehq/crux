@@ -9,7 +9,7 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Key of the identifier of a request in log records and in error details.
+// Key of a request's identifier in log records and in error details.
 const RequestIDKey = "request_id"
 
 // Number of random bytes in a request identifier.
@@ -31,8 +31,8 @@ func WithRequestID(h http.Handler) http.Handler {
 	})
 }
 
-// Returns the identifier [WithRequestID] gave the request of ctx, or the
-// empty string when it gave none.
+// Returns the identifier [WithRequestID] gave ctx's request, or the empty
+// string when it gave none.
 func RequestID(ctx context.Context) string {
 	id, _ := ctx.Value(requestIDContextKey{}).(string)
 	return id

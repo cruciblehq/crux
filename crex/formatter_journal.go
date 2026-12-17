@@ -25,8 +25,8 @@ const (
 //
 // MESSAGE holds the message, and for a crex error its reason and recovery, as
 // in "message: reason. Recovery.". PRIORITY holds the level and SYSLOG_IDENTIFIER
-// holds Identifier, when it is set. Every attribute of the record, the facts of
-// its crex errors included, becomes a field of its own, named after its key in
+// holds Identifier, when it is set. Every attribute of the record, its crex
+// errors' facts included, becomes a field of its own, named after its key in
 // capitals with every other character replaced by an underscore, as in
 // WORKER_SERVICE for worker.service. journald adds the sender's process, user,
 // and cgroup, which the kernel reports.
@@ -77,11 +77,11 @@ func journalPriority(level slog.Level) int {
 	}
 }
 
-// Returns key as the name of a journal field: in capitals, with every
-// character other than a letter, a digit, or an underscore replaced by an
-// underscore, without leading underscores, which journald keeps for its own
-// fields, and no longer than journald accepts. Returns the empty string when
-// nothing is left.
+// Returns key as a journal field's name: in capitals, with every character
+// other than a letter, a digit, or an underscore replaced by an underscore,
+// without leading underscores, which journald keeps for its own fields, and
+// no longer than journald accepts. Returns the empty string when nothing is
+// left.
 func journalKey(key string) string {
 	name := strings.Map(func(r rune) rune {
 		switch {

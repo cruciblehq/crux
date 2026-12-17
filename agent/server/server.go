@@ -89,8 +89,8 @@ func (s *Server) handle(method, pattern string, handler http.HandlerFunc) {
 
 // Returns the TLS config the server must be served with.
 //
-// The agent presents the certificate of its identity, and accepts clients
-// whose certificates chain to its root and are not revoked.
+// The agent presents its identity's certificate, and accepts clients whose
+// certificates chain to its root and are not revoked.
 func (s *Server) TLSConfig() *tls.Config {
 	return s.identity.tlsConfig()
 }

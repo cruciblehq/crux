@@ -35,8 +35,8 @@ type Registry struct {
 //
 // The URL must start with https:// or http:// and must have a host. It may
 // have a path, but no credentials, query, fragment, or trailing slash. The
-// host is lowercased and the scheme's default port is dropped. Returns an
-// error wrapping [ErrInvalidRegistry] when s is not a registry URL.
+// host is lowercased and the scheme's default port is dropped. Fails with
+// [ErrInvalidRegistry] when s is not a registry URL.
 func ParseRegistry(s string) (Registry, error) {
 	u, err := url.Parse(s)
 	switch {

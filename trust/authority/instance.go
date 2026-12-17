@@ -106,11 +106,11 @@ func (a *Authority) ConnectInstance(ctx context.Context, name, addr string) (age
 // Blocks until the instance name, whose agent listens at addr, is enrolled
 // and its agent reports healthy.
 //
-// Enrolls the instance when it has not enrolled yet. The machine opens the
-// port of cruxd early in boot and connections wait there until cruxd serves,
-// so one connection is enough once the instance accepts it. Until then, while
-// the instance boots, connecting is tried again with a growing wait. Returns
-// an error when ctx ends or [instanceReadyTimeout] passes.
+// Enrolls the instance when it has not enrolled yet. The machine opens cruxd's
+// port early in boot and connections wait there until cruxd serves, so one
+// connection is enough once the instance accepts it. Until then, while the
+// instance boots, connecting is tried again with a growing wait. Returns an
+// error when ctx ends or [instanceReadyTimeout] passes.
 func (a *Authority) AwaitInstance(ctx context.Context, name, addr string) error {
 	ctx, cancel := context.WithTimeoutCause(ctx, instanceReadyTimeout, retry.ErrTimeout)
 	defer cancel()
@@ -135,7 +135,7 @@ func (a *Authority) AwaitInstance(ctx context.Context, name, addr string) error 
 }
 
 // Returns the error of a wait for an instance that ctx ended, with err, the
-// error of the last attempt.
+// the last attempt's error.
 func awaitError(ctx context.Context, err error) error {
 	if !errors.Is(context.Cause(ctx), retry.ErrTimeout) {
 		return ctx.Err()
@@ -171,7 +171,7 @@ func (a *Authority) instanceReady(ctx context.Context, name, addr string) error 
 	return a.instanceHealthy(ctx, name, addr)
 }
 
-// Connects to the agent of the enrolled instance and checks its health.
+// Connects to the enrolled instance's agent and checks its health.
 func (a *Authority) instanceHealthy(ctx context.Context, name, addr string) error {
 	ag, err := a.ConnectInstance(ctx, name, addr)
 	if err != nil {
@@ -183,7 +183,7 @@ func (a *Authority) instanceHealthy(ctx context.Context, name, addr string) erro
 
 // Asks the agent for its certificate request and checks it.
 //
-// The agent must prove it holds token on the TLS session of c, and the
+// The agent must prove it holds token on c's TLS session, and the
 // request must carry the key the agent used in TLS.
 func requestEnrollment(ctx context.Context, c *client.Client, token []byte) (*x509.CertificateRequest, error) {
 	er, state, err := c.Enroll(ctx)

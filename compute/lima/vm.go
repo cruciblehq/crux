@@ -6,12 +6,12 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// The Lima VM of the local instance.
+// The local instance's Lima VM.
 //
 // Lima is installed in dir and keeps the VM in home, its LIMA_HOME, rather
 // than in ~/.lima.
 type VM struct {
-	dir  string // Directory of the vendored Lima install.
+	dir  string // The vendored Lima install's directory.
 	home string // Lima home holding the VM.
 }
 

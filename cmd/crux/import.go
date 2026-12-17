@@ -64,7 +64,7 @@ func (c *ImportCmd) Run(ctx context.Context) error {
 }
 
 // Returns the platform to import the image for: the one --platform sets, or
-// linux with the architecture of this computer.
+// linux with this computer's architecture.
 func (c *ImportCmd) platform() (*v1.Platform, error) {
 	platform := cmp.Or(c.Platform, fmt.Sprintf("linux/%s", runtime.GOARCH))
 	p, err := v1.ParsePlatform(platform)

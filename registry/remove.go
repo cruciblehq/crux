@@ -13,7 +13,7 @@ import (
 //
 // ref comes from [Source.Parse] and must name one exact version. The cache
 // entries go too, so the version can be pushed again and pulled anew. The
-// registry refuses to remove a public release. Returns an error wrapping
+// registry refuses to remove a public release. Fails with
 // [ErrInvalidRelease] when ref does not name one version of a resource in a
 // registry.
 func (s Source) RemoveRelease(ctx context.Context, ref *reference.Reference) error {

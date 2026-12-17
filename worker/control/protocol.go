@@ -19,7 +19,7 @@ const (
 // Format of the messages on the control connection.
 const messageFormat = codec.JSON
 
-// Name of the cgroup of a server, below the cgroup of its worker.
+// Name of a server's cgroup, below its worker's cgroup.
 const serverCgroupName = "server"
 
 // Returns the cgroup of the server of the worker whose cgroup is
@@ -28,9 +28,8 @@ func ServerCgroup(workerCgroup string) string {
 	return path.Join(workerCgroup, serverCgroupName)
 }
 
-// Returns what the agent hands a server: the server's end of the control
-// connection, from [ConnFD], and the listening socket of the worker, from
-// [ListenerFD].
+// Returns the server's end of the control connection, from [ConnFD], and the
+// worker's listening socket, from [ListenerFD].
 //
 // Fails with [ErrInvalidConn] when [ConnFD] is not the end of a control
 // connection.

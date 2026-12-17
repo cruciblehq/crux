@@ -19,7 +19,7 @@ type Identifier struct {
 	registry  Registry // Registry (e.g., "https://hub.cruciblehq.xyz"). Zero when not specified.
 	namespace string   // Resource namespace. Empty when not specified.
 	name      string   // Resource name. Empty for a local file.
-	file      string   // Path of the local package archive. Empty for a resource in a registry.
+	file      string   // The local package archive's path. Empty for a resource in a registry.
 }
 
 // Parses an identifier string.
@@ -157,7 +157,7 @@ func (id *Identifier) IsLocal() bool {
 	return id.file != ""
 }
 
-// Path of the local package archive. Empty for a resource in a registry.
+// The local package archive's path. Empty for a resource in a registry.
 func (id *Identifier) LocalPath() string {
 	return id.file
 }

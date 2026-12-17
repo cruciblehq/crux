@@ -14,7 +14,7 @@ const redactedMarker = "<redacted>"
 // the private ones ([Safe]).
 type message struct {
 	format string // Format, as for fmt.Sprintf.
-	args   []any  // Arguments of the format.
+	args   []any  // The format's arguments.
 }
 
 // Whether the message has no text.
@@ -22,7 +22,7 @@ func (m message) empty() bool {
 	return m.format == ""
 }
 
-// Returns the text of the message.
+// Returns the message's text.
 func (m message) String() string {
 	if len(m.args) == 0 {
 		return m.format
@@ -30,7 +30,7 @@ func (m message) String() string {
 	return fmt.Sprintf(m.format, m.args...)
 }
 
-// Returns the text of the message, with every argument that is not marked
+// Returns the message's text, with every argument that is not marked
 // [Safe] replaced by a marker.
 func (m message) redacted() string {
 	if len(m.args) == 0 {
@@ -56,7 +56,7 @@ type safe struct {
 // hold user data, such as a count, an error code, or a version of the program.
 // Anywhere but in a report, a value shows the same whether it is marked or not.
 // [Builder.Public] is a different mark, for another reader: it lets a server
-// show the reason of an error to its client.
+// show an error's reason to its client.
 func Safe(v any) any {
 	return safe{value: v}
 }

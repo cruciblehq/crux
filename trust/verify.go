@@ -61,7 +61,7 @@ func VerifyServer(chains [][]*x509.Certificate, crl *x509.RevocationList) error 
 
 // Checks that leaf holds an Ed25519 key.
 //
-// Returns an error wrapping [ErrInvalidCertificate] when it does not.
+// Fails with [ErrInvalidCertificate] when it does not.
 func checkLeaf(leaf *x509.Certificate) error {
 	if _, ok := leaf.PublicKey.(ed25519.PublicKey); !ok {
 		return crex.Newf(ErrInvalidCertificate, "certificate %q has key type %T where an Ed25519 key is expected", leaf.Subject.CommonName, leaf.PublicKey)

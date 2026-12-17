@@ -406,7 +406,7 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 	return c, nil
 }
 
-// Sets the major, minor, and patch numbers of c from match, the submatches of
+// Sets c's major, minor, and patch numbers from match, the submatches of
 // [versionPattern] in version. The minor and patch numbers may be missing.
 func (c *constraint) setNumbers(match []string, version string) error {
 	major, err := strconv.Atoi(match[1])
@@ -435,8 +435,8 @@ func (c *constraint) setNumbers(match []string, version string) error {
 	return nil
 }
 
-// Sets the prerelease of c, from version, to prerelease. Only an exact
-// version may have one.
+// Sets c's prerelease, from version, to prerelease. Only an exact verison may
+// have one.
 func (c *constraint) setPrerelease(prerelease, version string) error {
 	if c.operator != opEqual || !c.patchSet {
 		return crex.Newf(ErrInvalidVersionConstraint, "version %q has a prerelease, which only an exact version such as 1.2.3-alpha.1 may have", version)

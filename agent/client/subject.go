@@ -19,27 +19,27 @@ type subject struct {
 	blueprint manifest.BlueprintID // Blueprint the request acts on.
 }
 
-// Returns the lease of the request, or "" when it names none.
+// Returns the request's lease, or "" when it names none.
 func (s subject) leaseName() string {
 	return string(s.lease)
 }
 
-// Returns the image of the request, or "" when it names none.
+// Returns the request's image, or "" when it names none.
 func (s subject) imageName() string {
 	return string(s.image)
 }
 
-// Returns the path of the request, or "" when it names none.
+// Returns the request's path, or "" when it names none.
 func (s subject) pathName() string {
 	return s.path
 }
 
-// Returns the container of the request, or "" when it names none.
+// Returns the request's container, or "" when it names none.
 func (s subject) containerName() string {
 	return string(s.container)
 }
 
-// Returns the blueprint of the request as name and version, such as
+// Returns the request's blueprint as name and version, such as
 // "acme/shop 1.0.0", or "" when it names none.
 func (s subject) blueprintName() string {
 	if s.blueprint.Name == "" {

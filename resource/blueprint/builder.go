@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	replicaSuffixLength = 4           // Length of the random suffix of a replica ID.
+	replicaSuffixLength = 4           // Length of a replica ID's random suffix.
 	localComputeHost    = "localhost" // Hostname of the single local compute in a blueprint plan.
 	defaultComputeID    = "default"   // Identifier of the default compute created in a blueprint plan.
 	mainWorker          = "main"      // Name of the one worker each replica has, until services declare workers.
@@ -77,7 +77,7 @@ func (b *Builder) Plan(ctx context.Context, cfg *manifest.Blueprint) (*manifest.
 // Its manifest is pulled from src, or read from its directory resolved against
 // dir. Its environment variables are validated. compute becomes the plan's
 // only compute, and every service gets one replica in a slice of its own on
-// it. Network entries of the infrastructure are derived from the network specs
+// it. The infrastructure's network entries are derived from the network specs
 // of the containers. Returns the assembled plan, or an error from environment
 // lookup or any service resolution.
 func resolvePlan(ctx context.Context, cfg *manifest.Blueprint, envID string, resource manifest.Resource, src registry.Source, dir string, compute manifest.Compute) (*manifest.Plan, error) {
@@ -251,8 +251,8 @@ func validateEnvironment(schema *manifest.Schema, env *manifest.Environment) err
 	return nil
 }
 
-// Loads a service's manifest config and returns it with the reference of the
-// service in the plan.
+// Loads a service's manifest config and returns it with the service's reference
+// in the plan.
 //
 // The service is pulled through src, from its registry or by copying the
 // local package archive it names, resolved against dir when relative. Its

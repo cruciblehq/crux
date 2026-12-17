@@ -20,11 +20,11 @@ func (info *ReleaseInfo) Validate() error {
 // Registry's record of a resource at one version.
 //
 // A release is created by uploading its archive, so the size and digest fields
-// are always set. The archive is the package of one build, uploaded once and
-// never changed, so a release and its digest name exactly one build. A public
-// release is final in every other way too. Clients download the archive at
-// [ArchivePath]. Includes scoping information to identify the release's
-// location. The media type is [MediaTypeRelease].
+// are always set. The archive is one build's package, uploaded once and never
+// changed, so a release and its digest name exactly one build. A public release
+// is final in every other way too. Clients download the archive at [ArchivePath].
+// Includes scoping information to identify the release's location. The media
+// type is [MediaTypeRelease].
 type Release struct {
 	Namespace string `codec:"namespace"`  // Namespace this release belongs to.
 	Resource  string `codec:"resource"`   // Resource this release belongs to.
@@ -59,12 +59,12 @@ func (r *Release) Validate() error {
 	return nil
 }
 
-// One page of the releases of a resource.
+// One page of a resource's releases.
 //
 // The media type is [MediaTypeReleaseList].
 type ReleaseList struct {
 	Releases   []Release `codec:"releases"`              // Releases in the page.
-	NextCursor string    `codec:"next_cursor,omitempty"` // Cursor of the next page; empty on the last page.
+	NextCursor string    `codec:"next_cursor,omitempty"` // The next page's cursor; empty on the last page.
 }
 
 // Validates the release list.

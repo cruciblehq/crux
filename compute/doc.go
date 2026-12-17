@@ -1,10 +1,10 @@
 // Package compute creates and runs instances.
 //
 // A [Provider] creates and runs instances on one type of infrastructure.
-// [NewLocalProvider] returns the provider of the local instance, given the
+// [NewLocalProvider] returns the local instance's provider, given the
 // directories it keeps its files in:
 //
-//	p, err := compute.NewLocalProvider(limaDir, limaHome, tempDir)
+//	p, err := compute.NewLocalProvider(dataDir, cacheDir)
 //
 // Provider methods block until the instance reaches the expected state. If it
 // does not, the provider reverts partial changes and returns an error.
@@ -21,7 +21,7 @@
 // provider passes on without reading it, and the ports in it are reachable
 // at [Provider.InstanceAddress]. What runs on the instance comes from its
 // image. [Provider.ReadInstanceState] returns the [InstanceState] of an
-// instance: [StateNotCreated], [StateStopped], or [StateStarted].
+// instance: [StateNotCreated], [StateStopped], or [StateRunning].
 //
 // The local provider runs one Lima VM through the [lima] package.
 package compute

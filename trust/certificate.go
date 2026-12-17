@@ -91,7 +91,7 @@ func LeafTemplate(name string, v Validity, usage x509.ExtKeyUsage, dnsNames ...s
 //
 // parent is the issuing certificate. When parent is nil, the certificate is
 // signed by itself and signer must hold the key for pub. tmpl gets a random
-// serial number when it has none. Returns an error wrapping
+// serial number when it has none. Fails with
 // [ErrInvalidCertificate] when the certificate cannot be created.
 func Sign(tmpl, parent *x509.Certificate, pub crypto.PublicKey, signer crypto.Signer) (*x509.Certificate, error) {
 	if tmpl.SerialNumber == nil {
@@ -118,7 +118,7 @@ func Sign(tmpl, parent *x509.Certificate, pub crypto.PublicKey, signer crypto.Si
 // Signs a revocation list numbered number for issuer and returns it parsed.
 //
 // revoked lists the withdrawn certificates. issuer must be allowed to sign
-// revocation lists, and signer must hold its key. Returns an error wrapping
+// revocation lists, and signer must hold its key. Fails with
 // [ErrInvalidRevocations] when the list cannot be created.
 func SignRevocationList(number int64, v Validity, revoked []x509.RevocationListEntry, issuer *x509.Certificate, signer crypto.Signer) (*x509.RevocationList, error) {
 	der, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{

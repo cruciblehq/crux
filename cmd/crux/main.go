@@ -10,7 +10,7 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Name of the program, in its usage and its log.
+// The program's name, to show in usage and logs.
 const programName = "crux"
 
 // Exit codes of crux.

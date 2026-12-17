@@ -11,7 +11,7 @@ import (
 // [xmime.MediaType.With]), except [MediaTypeArchive], which is binary.
 const BodyFormat = codec.JSON
 
-// Media types of the Crucible registry API.
+// The Crucible registry API's media types.
 //
 // Each follows the pattern application/vnd.crucible.registry.{name}.v0. They
 // are used in Content-Type headers for request bodies and Accept headers for

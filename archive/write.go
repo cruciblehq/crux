@@ -118,7 +118,7 @@ func copyFile(w io.Writer, p string) error {
 }
 
 // Returns a slash-separated archive name without leading slashes or dot
-// segments. The root of the archive is the empty string.
+// segments. The archive's root is the empty string.
 func cleanName(name string) string {
 	return path.Clean(fmt.Sprintf("/%s", filepath.ToSlash(name)))[1:]
 }

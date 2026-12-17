@@ -21,8 +21,8 @@ import (
 // Description of errors from opening a socket.
 const descOpenSocket = "cannot open the socket of a worker"
 
-// Permission mode of the socket of a worker. Any user of the worker may open
-// it, since the socket identifies the container, not the user.
+// Permission mode of a worker's socket. Any user of the worker may open it,
+// since the socket identifies the container, not the user.
 const socketMode os.FileMode = 0o666
 
 // Options of the mount of a socket directory in a worker container. The
@@ -34,31 +34,31 @@ var mountOptions = []string{"rbind", "ro", "nosuid", "nodev", "noexec"}
 // The socket lives in a directory of its own, which is mounted into the
 // worker's containers ([Socket.Mount]). The worker's server serves it: the
 // program cruxw, running in the cgroup [control.ServerCgroup] names below
-// the cgroup of the worker, as a user and group of its own. A server that
-// exits on its own, or closes its control connection, is stopped with
-// whatever it left in its cgroup, and started again after a delay. The agent
-// keeps the listening socket open, so connections wait in the kernel while no
-// server accepts them.
+// the worker's cgroup, as a user and group of its own. A server that exits
+// on its own, or closes its control connection, is stopped with whatever it
+// left in its cgroup, and started again after a delay. The agent keeps the
+// listening socket open, so connections wait in the kernel while no server
+// accepts them.
 //
 // Only the supervisor changes process while it runs. [Socket.Close] reads it
 // once the supervisor has returned.
 type Socket struct {
 	dir          string             // Directory on the instance that holds the socket.
 	assigned     control.Assignment // Worker the socket belongs to, as its server is assigned it.
-	serverCgroup string             // Cgroup of the server, as a path from the root of the cgroup hierarchy.
+	serverCgroup string             // The server's cgroup, as a path from the root of the cgroup hierarchy.
 	id           uint32             // User and group ID of the server.
 	listener     *net.UnixListener  // Listening socket.
 	opener       *Opener            // Opener of the socket, which holds the program, its arguments, and its restart delays.
-	logger       *slog.Logger       // Receives the failures of the server, naming the worker.
+	logger       *slog.Logger       // Receives the server's failures, naming the worker.
 	process      *process           // Server process that serves the socket; nil while none runs.
-	cancel       context.CancelFunc // Ends the supervision of the server.
+	cancel       context.CancelFunc // Ends the server's supervision.
 	supervised   chan struct{}      // Closed once the supervisor has returned.
 }
 
-// Opens a socket in dir, a directory that must not exist, for the worker of a,
-// and starts the program of o to serve it.
+// Opens a socket in dir, a directory that must not exist, for a's worker, and
+// starts o's program to serve it.
 //
-// Whatever an earlier run of the agent left in the cgroup of the server is
+// Whatever an earlier run of the agent left in the server's cgroup is
 // killed first.
 func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 	if err := a.Validate(); err != nil {
@@ -81,7 +81,7 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 	return s, nil
 }
 
-// Kills what an earlier run left in the cgroup of the server of a, listens in
+// Kills whatever an earlier run left in the cgroup of a's server, listens in
 // dir, and returns the socket with an ID for its server. Nothing serves the
 // socket yet.
 func newSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
@@ -126,7 +126,7 @@ func (s *Socket) serve(delays *retry.Backoff) error {
 	return nil
 }
 
-// Kills whatever is left in the cgroup of a server, waits up to [killTimeout]
+// Kills whatever is left in a server's cgroup, waits up to [killTimeout]
 // for it to exit, and removes the cgroup.
 //
 // The next server starts in a new cgroup, since some kernels go on killing
@@ -185,8 +185,8 @@ func (s *Socket) Mount() specs.Mount {
 }
 
 // Stops supervising the server and stops it, kills whatever is left in its
-// cgroup and removes the cgroup, closes the socket, removes the directory of
-// the socket, and frees the server's user ID.
+// cgroup and removes the cgroup, closes the socket, removes the socket's
+// directory, and frees the server's user ID.
 //
 // Every step runs even when an earlier one fails, and the failures are joined.
 func (s *Socket) Close() error {

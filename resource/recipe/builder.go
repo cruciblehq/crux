@@ -11,7 +11,7 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
-// Text written as created_by in the history of the final exported image.
+// Text written as created_by in the final exported image's history.
 const createdByExport = "crux: export"
 
 // Orchestrates a recipe build pipeline against an instance.
@@ -71,10 +71,10 @@ func (b *Builder) Build(ctx context.Context, recipe manifest.Recipe, entrypoint 
 	return b.exportImage(ctx, ctr, w)
 }
 
-// Runs the stages of recipe in order in the lease, and returns the container
-// of the last stage.
+// Runs recipe's stages in order in the lease, and returns the container of the
+// last stage.
 //
-// The container of each earlier stage is removed when the next stage starts.
+// Each earlier stage's container is removed when the next stage starts.
 func (b *Builder) runStages(ctx context.Context, lease agent.LeaseID, recipe manifest.Recipe) (agent.ContainerID, error) {
 	stageImages := make(map[string]agent.ImageID)
 	var current agent.ContainerID

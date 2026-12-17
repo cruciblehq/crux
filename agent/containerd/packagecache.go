@@ -12,7 +12,7 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Limits of the package cache.
+// The package cache's limits.
 const (
 	cacheHighWatermark = 0.85             // Disk usage at which unused cache entries start to be removed.
 	cacheLowWatermark  = 0.80             // Disk usage at which their removal stops.
@@ -83,8 +83,8 @@ func (a *Agent) unusedEntries(entries []*cache.Entry, now time.Time) []*cache.En
 	return unused
 }
 
-// Returns the digests of the packages that the services of the blueprints on
-// the instance name.
+// Returns the digests of the packages that the services of the instance's
+// blueprints name.
 func (a *Agent) namedDigests() map[string]bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()

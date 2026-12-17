@@ -67,7 +67,7 @@ func Build(ctx context.Context, m manifest.Manifest, src registry.Source, dial f
 
 // Builds a runtime resource with b and writes its image and manifest to output.
 //
-// A runtime has no entrypoint, so the image keeps the entrypoint of its final stage.
+// A runtime has no entrypoint, so the image keeps its final stage's entrypoint.
 func buildRuntime(ctx context.Context, m *manifest.Manifest, b imageBuild, output string) (*BuildResult, error) {
 	cfg, err := manifest.As[*manifest.Runtime](m)
 	if err != nil {
@@ -145,7 +145,7 @@ func buildMachine(m *manifest.Manifest, output string) (*BuildResult, error) {
 	return writeResult(m, output)
 }
 
-// Checks that the file name of a machine is staged in the build directory output.
+// Checks that a machine's file name is staged in the build directory output.
 func checkStaged(output, name string) error {
 	_, err := os.Stat(filepath.Join(output, name))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -176,7 +176,7 @@ func buildInterface(m *manifest.Manifest, output string) (*BuildResult, error) {
 }
 
 // Returns a copy of cfg in which every service named by a local project
-// directory names the package archive of that project ([PackagePath]).
+// directory names that project's package archive ([PackagePath]).
 //
 // Relative paths are resolved against workdir first. Services in a registry,
 // and local files that are not directories, are kept as they are.
@@ -199,8 +199,8 @@ func packagedServices(cfg *manifest.Blueprint, workdir string) (*manifest.Bluepr
 	return &out, nil
 }
 
-// Returns ref, or the reference to the package archive of the project when
-// ref names a project directory.
+// Returns ref, or the reference to the project's package archive when ref names
+// a project directory.
 func packagedReference(ref *reference.Reference) (*reference.Reference, error) {
 	info, err := os.Stat(ref.LocalPath())
 	if err != nil || !info.IsDir() {

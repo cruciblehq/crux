@@ -17,7 +17,7 @@ import (
 // Grace period for requests in progress to finish once a signal stops cruxw.
 const shutdownTimeout = 10 * time.Second
 
-// Name of the program, in its usage and its log.
+// The program's name, in its usage and its log.
 const programName = "cruxw"
 
 // Messages of errors from [run].

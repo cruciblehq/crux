@@ -12,7 +12,7 @@ import (
 // determined by [Resource.Type]. Each resource has its own config type.
 type Manifest struct {
 
-	// Schema version of the manifest format.
+	// The manifest format's schema version.
 	//
 	// Determines how the rest of the manifest is interpreted. Currently
 	// the only supported version is 0.

@@ -68,7 +68,7 @@ type Provider interface {
 
 	// Removes the instance and all its persistent state.
 	//
-	// A started instance is stopped first. Disks, snapshots, and provider
+	// A running instance is stopped first. Disks, snapshots, and provider
 	// resources are removed, and the instance cannot be recovered. Returns
 	// [ErrInstanceNotFound] if the instance does not exist, and an error if
 	// removal does not finish before ctx ends.
@@ -77,7 +77,7 @@ type Provider interface {
 	// Starts the instance and blocks until it runs.
 	//
 	// Returns [ErrInstanceNotFound] if the instance does not exist,
-	// [ErrInstanceStarted] if it is already started, and an error if it does
+	// [ErrInstanceRunning] if it is already running, and an error if it does
 	// not start before ctx ends. On error, the instance is left in the state
 	// it was in before.
 	StartInstance(ctx context.Context, id string) error
@@ -86,17 +86,16 @@ type Provider interface {
 	//
 	// Containers on the instance stop as part of the shutdown. The instance can
 	// be started again with StartInstance. Returns [ErrInstanceNotFound] if the
-	// instance does not exist, [ErrInstanceNotStarted] if it is already
+	// instance does not exist, [ErrInstanceNotRunning] if it is already
 	// stopped, and an error if it does not stop before ctx ends. On error,
 	// cleanup is best effort and the instance may be partly stopped.
 	StopInstance(ctx context.Context, id string) error
 
-	// Returns the current state of the instance.
+	// Returns the instance's current state.
 	//
 	// Returns [StateNotCreated] if the instance was never created or has been
-	// removed, [StateStopped] if it exists but is not started, and
-	// [StateStarted] if it runs. Returns an error only if the provider cannot
-	// be queried.
+	// removed, [StateStopped] if it exists but is not running, and [StateRunning]
+	// if it runs. Returns an error only if the provider cannot be queried.
 	ReadInstanceState(ctx context.Context, id string) (InstanceState, error)
 
 	// Returns the identifiers of all instances the provider knows, in any state.
@@ -109,8 +108,8 @@ type Provider interface {
 	// an error only if the command could not start or ctx ended first.
 	ExecInstance(ctx context.Context, id string, stdout, stderr io.Writer, command string, args ...string) (int, error)
 
-	// Returns the host where the ports of the instance ([InstanceInfo.Ports])
-	// are reachable from this computer.
+	// Returns the host where the instance's ports ([InstanceInfo.Ports]) are
+	// reachable from this computer.
 	//
 	// Returns [ErrInstanceNotFound] if the instance does not exist.
 	InstanceAddress(ctx context.Context, id string) (string, error)

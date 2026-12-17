@@ -3,7 +3,7 @@
 //
 // Every worker gets a socket of its own at [SocketPath], and talks to its agent
 // through it with HTTP. The agent identifies the worker behind a request by the
-// socket it arrived on and by the cgroup of the calling process, which the kernel
+// socket it arrived on and by the calling process's cgroup, which the kernel
 // reports. Nothing a request says about its sender is trusted. The socket never
 // leaves the instance, so the protocol uses no TLS and no credentials.
 //

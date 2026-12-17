@@ -23,7 +23,7 @@ const DefaultPort = 2789
 // [net/http.ServeMux] accepts. Servers route on them, and clients build
 // concrete paths from them with the path functions below.
 const (
-	PatternHealth               = "/health"                                            // Health of the agent.
+	PatternHealth               = "/health"                                            // The agent's health.
 	PatternHandshake            = "/handshake"                                         // Compatibility check and agent identity.
 	PatternEnroll               = "/enroll"                                            // Agent key and proof of identity.
 	PatternCertify              = "/certify"                                           // Installation of the agent certificate.
@@ -34,7 +34,7 @@ const (
 	PatternImage                = "/images/{image}"                                    // One image.
 	PatternImageArchive         = "/images/{image}/archive"                            // OCI archive of an image.
 	PatternImageFiles           = "/images/{image}/files"                              // Files in an image.
-	PatternImageConfig          = "/images/{image}/config"                             // Config of an image.
+	PatternImageConfig          = "/images/{image}/config"                             // An image's config.
 	PatternContainer            = "/containers/{container}"                            // One container.
 	PatternContainerStart       = "/containers/{container}/start"                      // Start of a container.
 	PatternContainerStop        = "/containers/{container}/stop"                       // Stop of a container.
@@ -52,19 +52,19 @@ const (
 
 // Names of the variable segments in the path patterns.
 const (
-	ParamLease     = "lease"     // Identity of a lease.
-	ParamImage     = "image"     // Identity of an image.
-	ParamContainer = "container" // Identity of a container.
-	ParamNamespace = "namespace" // Namespace of a blueprint.
-	ParamResource  = "resource"  // Name of a blueprint in its namespace.
-	ParamVersion   = "version"   // Version of a blueprint.
-	ParamDigest    = "digest"    // Digest of a package archive.
+	ParamLease     = "lease"     // A lease's identity.
+	ParamImage     = "image"     // An image's identity.
+	ParamContainer = "container" // A container's identity.
+	ParamNamespace = "namespace" // A blueprint's namespace.
+	ParamResource  = "resource"  // A blueprint's name in its namespace.
+	ParamVersion   = "version"   // A blueprint's version.
+	ParamDigest    = "digest"    // A package archive's digest.
 )
 
 // Name of the query parameter that holds the path of the files to read.
 const QueryPath = "path"
 
-// Returns the path of the health of the agent.
+// Returns the path of the agent's health.
 func HealthPath() string {
 	return PatternHealth
 }

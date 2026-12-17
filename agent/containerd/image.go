@@ -19,14 +19,12 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Imports an OCI image archive into the agent's image store, held by the
-// lease.
+// Imports an OCI image archive into the agent's image store, held by the lease.
 //
-// The archive must be in OCI tar format, as [Agent.ExportImage] writes it.
-// When the archive holds several images, only the first is kept. The image is
-// named by the digest of its manifest and unpacked so all layer snapshots
-// exist. Fails with an error wrapping [agent.ErrLeaseNotFound] when there is
-// no such lease.
+// The archive must be in OCI tar format, as [Agent.ExportImage] writes it. When
+// the archive holds several images, only the first is kept. The image is named
+// by its manifest's digest and unpacked so all layer snapshots exist. Fails
+// with [agent.ErrLeaseNotFound] when there is no such lease.
 func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reader) (_ agent.ImageID, err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -52,9 +50,9 @@ func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reade
 
 // Writes the image as an OCI tar archive to w.
 //
-// The archive holds all layer blobs, manifests, and config descriptors, and
-// can be imported again with [Agent.ImportImage]. Fails with an error wrapping
-// [agent.ErrImageNotFound] when the store has no such image.
+// The archive holds all layer blobs, manifests, and descriptors, and can be
+// imported again with [Agent.ImportImage]. Fails with [agent.ErrImageNotFound]
+// when the store has no such image.
 func (a *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Writer) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -81,9 +79,9 @@ func (a *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Write
 // Returns the directory at path in the image as an uncompressed tar stream.
 //
 // path is passed through [path.Clean] and matched against the merged view of
-// all image layers. Fails with an error wrapping [agent.ErrImageNotFound] when
-// the store has no such image, and [agent.ErrPathNotFound] when no layer holds
-// path. The caller must close the returned [io.ReadCloser].
+// all image layers. Fails with [agent.ErrImageNotFound] when the store has no
+// such image, and [agent.ErrPathNotFound] when no layer holds path. The caller
+// must close the returned [io.ReadCloser].
 func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path string) (_ io.ReadCloser, err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -116,10 +114,10 @@ func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path 
 	return pr, nil
 }
 
-// Returns the config of the image.
+// Returns the image's config.
 //
 // The config holds the execution defaults baked into the image, which
-// [agent.ExecOptions] can override. Fails with an error wrapping
+// [agent.ExecOptions] can override. Fails with
 // [agent.ErrImageNotFound] when the store has no such image.
 func (a *Agent) ReadImageConfig(ctx context.Context, image agent.ImageID) (_ agent.ImageConfig, err error) {
 	defer tagUnavailable(&err)
@@ -141,7 +139,7 @@ func (a *Agent) ReadImageConfig(ctx context.Context, image agent.ImageID) (_ age
 
 // Returns the image named id in the namespace of ctx.
 //
-// Fails with an error wrapping [agent.ErrImageNotFound] when the namespace
+// Fails with [agent.ErrImageNotFound] when the namespace
 // has no such image.
 func (a *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, error) {
 	img, err := a.conn.GetImage(ctx, string(id))
@@ -155,7 +153,7 @@ func (a *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, 
 }
 
 // Imports the OCI image archive r into the namespace of ctx and returns its
-// first image, named by the digest of its manifest.
+// first image, named by its manifest's digest.
 //
 // When the archive names its image by an index, the manifest for the
 // platform of the instance is used. The names the archive gives its images
@@ -199,7 +197,7 @@ func (a *Agent) removeImageNames(ctx context.Context, imgs []images.Image, kept 
 // Returns the descriptor of the image manifest desc names.
 //
 // desc is returned when it is a manifest. For an index, the first manifest
-// for the platform of the instance is resolved in turn.
+// for the instance's platform is resolved in turn.
 func manifestDescriptor(ctx context.Context, cs content.Store, desc ocispec.Descriptor) (ocispec.Descriptor, error) {
 	if !images.IsIndexType(desc.MediaType) {
 		return desc, nil

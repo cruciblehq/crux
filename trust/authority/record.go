@@ -13,10 +13,10 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Reason of a failure to find the record of an instance, with %q for its name.
+// Reason of a failure to find an instance's record, with %q for its name.
 const reasonRecordNotFound = "no record for instance %q"
 
-// Extension of the file of each instance record, after the instance name.
+// Extension of each instance record's file, after the instance name.
 const recordExt = ".json"
 
 // What the authority knows about one instance.
@@ -37,7 +37,7 @@ func (r record) enrolled() bool {
 
 // Creates the record for a new instance name in dir.
 //
-// The record gets a fresh identifier and token. Returns [ErrRecordExists]
+// The record gets a new identifier and token. Returns [ErrRecordExists]
 // when dir already holds a record for name.
 func createRecord(dir, name string) (record, error) {
 	exists, err := xos.PathExists(recordPath(dir, name))

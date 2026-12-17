@@ -37,7 +37,7 @@ func (f Format) String() string {
 	return string(f)
 }
 
-// Returns the format named by the extension of a file name.
+// Returns the format named by a file name's extension.
 //
 // The check ignores letter case. Returns [ErrUnsupportedFormat] if the
 // extension is not one of the extensions listed in [Format].
@@ -55,7 +55,7 @@ func FormatOfName(name string) (Format, error) {
 	}
 }
 
-// Finds the format of a stream from its leading bytes.
+// Finds a stream's format from its leading bytes.
 //
 // Returns the format and a reader that yields the whole stream, including the
 // bytes inspected. A stream that is not Gzip or Zstandard is reported as [Tar].

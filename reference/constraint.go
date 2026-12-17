@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Comparison operators of a version constraint.
+// A version constraint's comparison operators.
 const (
 	opEqual        = "="  // Exact match.
 	opNotEqual     = "!=" // Negated exact match.
@@ -42,7 +42,7 @@ type constraint struct {
 	patch      int    // The patch version (only valid if patchSet is true).
 	minorSet   bool   // Whether the minor version is set.
 	patchSet   bool   // Whether the patch version is set.
-	prerelease string // Prerelease of an exact version, or empty.
+	prerelease string // An exact version's prerelease, or empty.
 }
 
 // Whether a version satisfies this constraint.
@@ -218,7 +218,7 @@ func (c constraint) compare(v *Version) int {
 	return 0
 }
 
-// Returns the canonical string representation of the constraint.
+// Returns the constraint's canonical string representation.
 func (c constraint) String() string {
 	var b strings.Builder
 

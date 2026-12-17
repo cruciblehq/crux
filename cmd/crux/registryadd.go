@@ -52,7 +52,7 @@ func (c *RegistryAddCmd) Run(_ context.Context) error {
 	return nil
 }
 
-// Reads the credential of the registry from standard input, without echo on a
+// Reads the registry's credential from standard input, without echo on a
 // terminal. The user must enter one.
 func (c *RegistryAddCmd) askCredential() (string, error) {
 	credential, err := readCredential(fmt.Sprintf("Credential for %s: ", c.Name))

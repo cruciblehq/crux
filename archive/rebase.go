@@ -53,8 +53,8 @@ func Rebase(w io.Writer, r io.Reader, from, to string) error {
 	return nil
 }
 
-// Renames the entry of hdr, and the target of a hard link, as [rebaseName]
-// does. Returns false for the entry of the archive root, which is dropped.
+// Renames hdr's entry, and a hard link's target, as [rebaseName] does. Returns
+// false for the archive root's entry, which is dropped.
 func rebaseHeader(hdr *tar.Header, from, to string) bool {
 	name := rebaseName(cleanName(hdr.Name), from, to)
 	if name == "" {

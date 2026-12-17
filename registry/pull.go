@@ -18,7 +18,7 @@ import (
 type PullResult struct {
 	Reference string // Reference frozen to the pulled archive: version and digest for a registry, digest for a local file.
 	Version   string // Version pulled; empty for a local file.
-	Digest    string // Digest of the archive.
+	Digest    string // The archive's digest.
 	Size      int64  // Size of the archive in bytes.
 	Extracted string // Local directory holding the extracted archive.
 }
@@ -32,10 +32,10 @@ type PullResult struct {
 // stored otherwise. For a local package archive, client is not used and may be
 // nil. When ref is frozen and c holds its digest, the cached archive is used.
 // Otherwise the file is copied into c. A frozen ref whose release or file has
-// another digest is refused with an error wrapping [cache.ErrInvalidArchive].
-// Returns an error wrapping [ErrMissingClient], a defect of the caller, when
+// another digest is refused with [cache.ErrInvalidArchive].
+// Fails with [ErrMissingClient], a defect of the caller, when
 // ref names a resource in a registry and client is nil, and [ErrInvalidRelease],
-// the fault of the registry, when the release it resolves has an invalid
+// the registry's fault, when the release it resolves has an invalid
 // digest or version.
 func Pull(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	var result *PullResult
@@ -83,12 +83,11 @@ func pullRegistry(ctx context.Context, client *Client, c *cache.Cache, ref *refe
 }
 
 // Returns ref frozen to rel, the release it resolves to: the version of rel
-// and the digest of its build.
+// and its build's digest.
 //
-// A ref frozen to another build is refused with an error wrapping
-// [cache.ErrInvalidArchive]. A release with an invalid digest or
-// version is the fault of the registry, and fails with an error
-// wrapping [ErrInvalidRelease].
+// A ref frozen to another build is refused with [cache.ErrInvalidArchive]. A
+// release with an invalid digest or version is the registry's fault, and fails
+// with [ErrInvalidRelease].
 func freeze(ref *reference.Reference, rel *Release) (*reference.Reference, error) {
 	digest, err := reference.ParseDigest(rel.Digest)
 	if err != nil {

@@ -11,13 +11,13 @@ type ImageConfig = ocispec.ImageConfig
 
 // Identifies an image in the agent's store.
 //
-// The agent names each image by the digest of its manifest, such as
-// "sha256:...", so the identity is a single path segment.
+// The agent names each image by its manifest's digest so the identity is a
+// single path segment.
 type ImageID string
 
 // An image in the agent's store.
 //
 // Returned when the agent imports an image or commits a container.
 type Image struct {
-	ID ImageID `codec:"id"` // Identity of the image.
+	ID ImageID `codec:"id"` // The image's identity.
 }

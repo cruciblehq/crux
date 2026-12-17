@@ -11,7 +11,7 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Descriptions of failures of the manifest of a project.
+// Descriptions of failures of a project's manifest.
 const (
 	descReadManifest  = "cannot read manifest"
 	descWriteManifest = "cannot write manifest"
@@ -39,7 +39,7 @@ func PackagePath(dir string) string {
 
 // Reads the manifest in dir.
 //
-// Returns an error that wraps [os.ErrNotExist] when dir has no manifest, and
+// Fails with [os.ErrNotExist] when dir has no manifest, and
 // [manifest.ErrInvalidManifest] when the manifest is malformed.
 func ReadManifest(dir string) (*manifest.Manifest, error) {
 	f, err := os.Open(filepath.Join(dir, manifest.ManifestFile))

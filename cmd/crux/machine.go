@@ -142,7 +142,7 @@ func machineReference(reg reference.Registry) (*reference.Reference, error) {
 	return ref, nil
 }
 
-// Returns the machine architecture of this platform.
+// Returns this platform's machine architecture.
 func machineArch() manifest.MachineArch {
 	switch runtime.GOARCH {
 	case goarchARM64:

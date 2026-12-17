@@ -9,7 +9,7 @@ import (
 
 // Imports the package archive in the request body.
 //
-// Answers 201 with the path of the archive in the Location header, built from
+// Answers 201 with the archive's path in the Location header, built from
 // the digest the agent keeps it under.
 func (s *Server) importPackage(w http.ResponseWriter, r *http.Request) {
 	if err := xhttp.CheckContentType(r.Header.Get(xhttp.HeaderContentType), agent.MediaTypePackageArchive.String()); err != nil {

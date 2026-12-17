@@ -26,7 +26,7 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 	_ = xhttp.Write(w, agent.MediaTypeContainer, agent.BodyFormat, http.StatusCreated, agent.Container{ID: id})
 }
 
-// Starts the main process of the container.
+// Starts the container's main process.
 func (s *Server) startContainer(w http.ResponseWriter, r *http.Request) {
 	if err := s.agent.StartContainer(r.Context(), containerID(r)); err != nil {
 		fail(w, err)
@@ -35,7 +35,7 @@ func (s *Server) startContainer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Stops the main process of the container.
+// Stops the container's main process.
 func (s *Server) stopContainer(w http.ResponseWriter, r *http.Request) {
 	if err := s.agent.StopContainer(r.Context(), containerID(r)); err != nil {
 		fail(w, err)
@@ -44,8 +44,8 @@ func (s *Server) stopContainer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Applies the tar of files in the request body to the writable snapshot of
-// the container.
+// Applies the tar of files in the request body to the container's writable
+// snapshot.
 func (s *Server) importContainerFiles(w http.ResponseWriter, r *http.Request) {
 	if err := xhttp.CheckContentType(r.Header.Get(xhttp.HeaderContentType), agent.MediaTypeFileTree.String()); err != nil {
 		fail(w, err)
@@ -82,7 +82,7 @@ func (s *Server) updateContainerImageConfig(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Creates an image from the current state of the container.
+// Creates an image from the container's current state.
 //
 // Answers 201 with the image and its path in the Location header.
 func (s *Server) commitContainer(w http.ResponseWriter, r *http.Request) {

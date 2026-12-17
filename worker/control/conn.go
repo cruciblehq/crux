@@ -97,8 +97,8 @@ func (c *Conn) send(msg []byte) error {
 	return nil
 }
 
-// Returns a copy of the file descriptor of this end, to pass to a server.
-// The caller closes it.
+// Returns a copy of this end's file descriptor, to pass to a server. The
+// caller closes it.
 func (c *Conn) File() (*os.File, error) {
 	f, err := c.conn.File()
 	if err != nil {

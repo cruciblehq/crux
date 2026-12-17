@@ -12,8 +12,8 @@ import (
 // Number of hexadecimal digits of a report fingerprint.
 const fingerprintLength = 16
 
-// What the developers of a program need to know about a failure, without data
-// of its user.
+// What a program's developers need to know about a failure, without its user's
+// data.
 //
 // Arguments of messages, values of details, and names in positions are
 // replaced by a marker unless they are marked [Safe]. Source files are
@@ -24,7 +24,7 @@ type Report struct {
 	Fingerprint string            `codec:"fingerprint"` // Same for reports of the same failure, to group them.
 	Blame       Blame             `codec:"blame"`       // Who is at fault, empty when nobody knew.
 	Transient   bool              `codec:"transient"`   // Whether trying again may succeed.
-	Errors      []ReportedError   `codec:"errors"`      // Crex errors of the chain, outermost first.
+	Errors      []ReportedError   `codec:"errors"`      // The chain's crex errors, outermost first.
 	Cause       string            `codec:"cause"`       // Type of the error from outside code that ends the chain, if any.
 	Stack       []Frame           `codec:"stack"`       // Calls on the stack where the chain started, innermost first.
 	Secondary   []Report          `codec:"secondary"`   // Failures that happened while handling this one.
@@ -33,7 +33,7 @@ type Report struct {
 
 // One error of a [Report]: what one function added about the failure.
 type ReportedError struct {
-	Identities  []string          `codec:"identities"`  // Texts of the sentinels of the error.
+	Identities  []string          `codec:"identities"`  // Texts of the error's sentinels.
 	Blame       Blame             `codec:"blame"`       // Who the error blames, empty when it does not say.
 	Description string            `codec:"description"` // What failed, with private values left out.
 	Reason      string            `codec:"reason"`      // Why it failed, with private values left out.
@@ -43,7 +43,7 @@ type ReportedError struct {
 	Origin      Frame             `codec:"origin"`      // Where in the code the error was made.
 }
 
-// Returns the report of err.
+// Returns err's report.
 //
 // A nil err returns an empty report.
 func ReportOf(err error) Report {
@@ -92,8 +92,8 @@ func reportedError(e *Error) ReportedError {
 	return out
 }
 
-// Returns the type of root, followed by the text of the system error code it
-// holds, if any, since neither can hold data of the user.
+// Returns root's type, followed by the text of the system error code it holds,
+// if any, since neither can hold the user's data.
 func causeType(root error) string {
 	if root == nil {
 		return ""
@@ -108,9 +108,9 @@ func causeType(root error) string {
 
 // Returns a fingerprint that is the same for reports of the same failure.
 //
-// It covers the identities of the errors, where in the code the chain started,
-// and the type of the error that ends it, but not the values involved, so the
-// same failure with other values has the same fingerprint.
+// It covers the errors' identities, where in the code the chain started, and
+// the type of the error that ends it, but not the values involved, so the same
+// failure with other values has the same fingerprint.
 func fingerprint(r Report) string {
 	h := sha256.New()
 	for _, e := range r.Errors {

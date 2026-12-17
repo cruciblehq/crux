@@ -51,7 +51,7 @@ func (e Enrollment) Verify() (*x509.Certificate, *x509.RevocationList, error) {
 // request is the agent's DER encoded certificate request, and proof is its
 // token proof. The request must be signed by the Ed25519 key the agent
 // presented in TLS, and the proof must match token on this session. Returns
-// the parsed request for the client to sign. Returns an error wrapping
+// the parsed request for the client to sign. Fails with
 // [ErrInvalidEnrollment] when the request fails a check, [ErrInvalidSession]
 // when state has no channel binding, and [ErrInvalidProof] when the proof
 // does not match.

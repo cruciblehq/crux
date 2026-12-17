@@ -14,7 +14,7 @@ type ErrorCode string
 
 // Known error codes.
 const (
-	ErrorCodeWorkerNotIdentified ErrorCode = "worker_not_identified" // The calling process is not the worker of the socket.
+	ErrorCodeWorkerNotIdentified ErrorCode = "worker_not_identified" // The calling process is not the socket's worker.
 	ErrorCodeEndpointNotFound    ErrorCode = "endpoint_not_found"    // The agent serves no such method and path.
 	ErrorCodeInternalError       ErrorCode = "internal_error"        // Unexpected failure in the agent.
 )
@@ -28,7 +28,7 @@ var errorCodeStatus = map[ErrorCode]int{
 
 // Checks that the error code is a known value.
 //
-// Returns an error wrapping [ErrInvalidErrorCode] when it is not.
+// Fails with [ErrInvalidErrorCode] when it is not.
 func validateErrorCode(code ErrorCode) error {
 	if _, ok := errorCodeStatus[code]; !ok {
 		return crex.Newf(ErrInvalidErrorCode, "error code %q is not a known worker error code", code)

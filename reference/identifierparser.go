@@ -115,8 +115,8 @@ func (p *identifierParser) parseLocation(id *Identifier) error {
 	return parseResourceLocation(id, tok)
 }
 
-// Parses tok, the location of a resource that is not a local file, into the
-// registry, namespace, and name of id.
+// Parses tok, the location of a resource that is not a local file, into id's
+// registry, namespace, and name.
 func parseResourceLocation(id *Identifier, tok string) error {
 	parts := strings.Split(tok, "/")
 	n := len(parts)

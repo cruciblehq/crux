@@ -77,7 +77,7 @@ func IsInside(path, root string) bool {
 	return err == nil && rel != "." && filepath.IsLocal(rel)
 }
 
-// Lists the names of immediate subdirectories of dir.
+// Lists the names of dir's immediate subdirectories.
 //
 // Entries that are not directories, including symlinks to directories, are
 // ignored. The returned slice is nil when dir contains no subdirectories, and

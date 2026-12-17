@@ -9,7 +9,7 @@ import (
 // The spec holds everything specific to the worker's container, such as its
 // arguments, user, working directory, and limits.
 type Worker struct {
-	Name string        `codec:"name"` // Name of the worker, unique within the replica.
+	Name string        `codec:"name"` // The worker's name, unique within the replica.
 	Spec ContainerSpec `codec:"spec"` // Spec of the worker's container.
 }
 

@@ -12,7 +12,7 @@ import (
 // Number of random bytes in an instance identifier.
 const instanceIDSize = 16
 
-// DNS suffix of every instance name.
+// Every instance name's DNS suffix.
 const instanceDomain = "instance.crucible"
 
 // Identifier the client assigns to an instance when it creates it.

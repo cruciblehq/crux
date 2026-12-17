@@ -12,7 +12,7 @@ type Identity struct {
 	Blueprint manifest.BlueprintID `codec:"blueprint"` // Blueprint the worker belongs to.
 	Service   string               `codec:"service"`   // ID of the service the worker runs.
 	Replica   string               `codec:"replica"`   // ID of the replica the worker belongs to.
-	Worker    string               `codec:"worker"`    // Name of the worker in its replica.
+	Worker    string               `codec:"worker"`    // The worker's name in its replica.
 }
 
 // Validates the identity.

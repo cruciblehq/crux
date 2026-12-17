@@ -16,21 +16,21 @@ import (
 // Media type of a body made of a message part followed by a data part.
 const multipartRelated = "multipart/related"
 
-// Parameters of the multipart media type.
+// The multipart media type's parameters.
 const (
 	boundaryParam = "boundary" // Separator between the parts.
-	typeParam     = "type"     // Media type of the message part.
+	typeParam     = "type"     // The message part's media type.
 )
 
 // Writes a body made of a message part followed by a data part.
 //
 // The body is multipart/related (RFC 2387). The message part comes first and
-// holds a value encoded in a codec format. Its media type is also the type
-// parameter of the body, so the Content-Type alone names the message. The data
-// part holds a stream, such as an archive.
+// holds a value encoded in a codec format. Its media type is also the body's
+// type parameter, so the Content-Type alone names the message. The data part
+// holds a stream, such as an archive.
 type MultipartWriter struct {
 	w  *multipart.Writer // Writer of the parts, holding the boundary.
-	mt xmime.MediaType   // Media type of the message part.
+	mt xmime.MediaType   // The message part's media type.
 	f  codec.Format      // Format the message part is encoded in.
 }
 
@@ -44,7 +44,7 @@ func NewMultipartWriter(w io.Writer, mt xmime.MediaType, f codec.Format) *Multip
 	}
 }
 
-// Returns the Content-Type of the body, with its message type and boundary.
+// Returns the body's Content-Type, with its message type and boundary.
 func (m *MultipartWriter) ContentType() string {
 	return mime.FormatMediaType(multipartRelated, map[string]string{
 		typeParam:     m.mt.With(m.f),
@@ -87,16 +87,15 @@ func (m *MultipartWriter) Write(v any, dataType xmime.MediaType, data io.Reader)
 	return m.w.Close()
 }
 
-// Decodes the message part of a multipart body into v and returns the data
-// part.
+// Decodes a multipart body's message part into v and returns the data part.
 //
-// contentType is the Content-Type of the body. Its type parameter and the
-// message part must both have media type mt with the suffix of f, and the data
-// part must have media type dataType. Returns [ErrUnexpectedContentType] when
-// contentType is not multipart/related or a media type does not match, and
-// [ErrInvalidBody] when the body is not a valid multipart body or the message
-// cannot be decoded. The returned reader reads the data part from body, so
-// body must stay open until the data part is read.
+// contentType is the body's Content-Type. Its type parameter and the message
+// part must both have media type mt with f's suffix, and the data part must
+// have media type dataType. Returns [ErrUnexpectedContentType] when contentType
+// is not multipart/related or a media type does not match, and [ErrInvalidBody]
+// when the body is not a valid multipart body or the message cannot be decoded.
+// The returned reader reads the data part from body, so body must stay open
+// until the data part is read.
 func ReadMultipart(contentType string, body io.Reader, mt xmime.MediaType, f codec.Format, v any, dataType xmime.MediaType) (io.Reader, error) {
 	expected := mt.With(f)
 	r, err := multipartReader(contentType, body, expected)
@@ -116,8 +115,8 @@ func ReadMultipart(contentType string, body io.Reader, mt xmime.MediaType, f cod
 	return part, nil
 }
 
-// Returns a reader of the parts of body, a multipart/related body with
-// Content-Type contentType, whose message parts have media type expected.
+// Returns a reader of body's parts, a multipart/related body with Content-Type
+// contentType, whose message parts have media type expected.
 func multipartReader(contentType string, body io.Reader, expected string) (*multipart.Reader, error) {
 	bodyType, params, err := mime.ParseMediaType(contentType)
 	if err != nil || bodyType != multipartRelated || params[boundaryParam] == "" {

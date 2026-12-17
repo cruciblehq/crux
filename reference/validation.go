@@ -19,8 +19,8 @@ var (
 
 // Checks that typ is a valid resource type.
 //
-// A resource type contains only lowercase letters. Returns an error wrapping
-// [ErrInvalidType] when it does not.
+// A resource type contains only lowercase letters. Fails with [ErrInvalidType]
+// when it does not.
 func ValidateType(typ string) error {
 	if !typePattern.MatchString(typ) {
 		return crex.Newf(ErrInvalidType, "resource type %q must contain only lowercase letters", typ)
@@ -30,7 +30,7 @@ func ValidateType(typ string) error {
 
 // Checks that namespace is a valid namespace.
 //
-// Returns an error wrapping [ErrInvalidNamespace] when it is not.
+// Fails with [ErrInvalidNamespace] when it is not.
 func ValidateNamespace(namespace string) error {
 	if len(namespace) > maxNameLength || !namePattern.MatchString(namespace) {
 		return crex.Newf(ErrInvalidNamespace, "namespace %q must be %s", namespace, nameRule)
@@ -40,7 +40,7 @@ func ValidateNamespace(namespace string) error {
 
 // Checks that name is a valid resource name.
 //
-// Returns an error wrapping [ErrInvalidName] when it is not.
+// Fails with [ErrInvalidName] when it is not.
 func ValidateName(name string) error {
 	if len(name) > maxNameLength || !namePattern.MatchString(name) {
 		return crex.Newf(ErrInvalidName, "resource name %q must be %s", name, nameRule)
