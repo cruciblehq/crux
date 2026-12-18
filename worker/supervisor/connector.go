@@ -82,13 +82,13 @@ func resetDir(dir string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descCreateConnector).
-			Reason("the directory %s could not be removed", dir).
+			Reason("directory %s could not be removed", dir).
 			Err()
 	}
 	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descCreateConnector).
-			Reason("the directory %s could not be created", dir).
+			Reason("directory %s could not be created", dir).
 			Err()
 	}
 	return nil

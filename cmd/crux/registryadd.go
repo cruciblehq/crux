@@ -81,7 +81,7 @@ func (c *RegistryAddCmd) validateURL() error {
 		if c.URL != "" {
 			return crex.Fail(nil).
 				Description("unexpected registry URL").
-				Reason("the %q registry is built in and has a fixed URL", crex.Safe(builtinRegistry)).
+				Reason("registry %q is built in and has a fixed URL", crex.Safe(builtinRegistry)).
 				Recovery("Run 'crux registry add %s' without a URL.", crex.Safe(builtinRegistry)).
 				Blame(crex.BlameUser).
 				Err()

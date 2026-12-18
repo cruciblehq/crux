@@ -22,7 +22,7 @@ func ParseRevocations(der []byte, root *x509.Certificate) (*x509.RevocationList,
 		return nil, crex.Wrap(ErrInvalidRevocations, err)
 	}
 	if crl.Number == nil {
-		return nil, crex.Newf(ErrInvalidRevocations, "list from %q has no CRL number", crl.Issuer.CommonName)
+		return nil, crex.Newf(ErrInvalidRevocations, "the list from %q has no CRL number", crl.Issuer.CommonName)
 	}
 	return crl, nil
 }

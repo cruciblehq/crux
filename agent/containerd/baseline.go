@@ -278,7 +278,7 @@ func withNewNamespaces() oci.SpecOpts {
 	}
 }
 
-// Sets a seccomp filter that kills the process at its first system call.
+// Sets a seccomp filter that kills the process at its first syscall.
 func withSeccompKillingEveryCall() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		s.Linux.Seccomp = &specs.LinuxSeccomp{

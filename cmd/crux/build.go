@@ -112,7 +112,7 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 		return nil, crex.From(crex.Explain(err)).
 			Is(resource.ErrFileSystemOperation).
 			Description("cannot prepare build output").
-			Reason("the build directory %s could not be created", output).
+			Reason("build directory %s could not be created", output).
 			Err()
 	}
 

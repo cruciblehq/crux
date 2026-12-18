@@ -72,7 +72,7 @@ func TestExplainUnknownHost(t *testing.T) {
 		Name:       "example.invalid",
 		IsNotFound: true,
 	})
-	if got, want := Reason(err), `the host name "example.invalid" does not exist`; got != want {
+	if got, want := Reason(err), `host name "example.invalid" does not exist`; got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 	if IsTransient(err) {

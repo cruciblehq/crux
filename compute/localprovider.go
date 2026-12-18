@@ -44,7 +44,7 @@ type localProvider struct {
 // Fails with [ErrInvalidDirectory] when one is not.
 func NewLocalProvider(dataDir, cacheDir string) (Provider, error) {
 	if !filepath.IsAbs(cacheDir) {
-		return nil, crex.Newf(ErrInvalidDirectory, "the cache directory %q is not an absolute path", cacheDir)
+		return nil, crex.Newf(ErrInvalidDirectory, "cache directory %q is not an absolute path", cacheDir)
 	}
 	vm, err := lima.New(filepath.Join(dataDir, limaDirName), filepath.Join(dataDir, limaHomeDirName))
 	if err != nil {

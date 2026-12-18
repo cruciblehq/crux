@@ -82,7 +82,7 @@ func removeDir(dir string) error {
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descRemove).
-			Reason("the cgroup %s could not be read", dir).
+			Reason("cgroup %s could not be read", dir).
 			Err()
 	}
 	for _, e := range entries {
@@ -96,7 +96,7 @@ func removeDir(dir string) error {
 	if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return crex.From(crex.Explain(err)).
 			Description(descRemove).
-			Reason("the cgroup %s could not be removed", dir).
+			Reason("cgroup %s could not be removed", dir).
 			Err()
 	}
 	return nil
@@ -118,7 +118,7 @@ func Start(cmd *exec.Cmd, cgroup string) error {
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descStart).
-			Reason("the cgroup %s could not be opened", cgroup).
+			Reason("cgroup %s could not be opened", cgroup).
 			Err()
 	}
 	defer f.Close()
@@ -170,7 +170,7 @@ func writeKill(cgroup string) error {
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descKill).
-			Reason("the cgroup %s has no %s file that can be written", cgroup, crex.Safe(killFile)).
+			Reason("cgroup %s has no %s file that can be written", cgroup, crex.Safe(killFile)).
 			Err()
 	}
 	_, err = f.WriteString(killValue)
@@ -209,7 +209,7 @@ func awaitEmpty(ctx context.Context, cgroup string) error {
 	case <-ctx.Done():
 		return crex.From(ctx.Err()).
 			Description(descKill).
-			Reason("the processes of the cgroup %s did not exit in time", cgroup).
+			Reason("the processes of cgroup %s did not exit in time", cgroup).
 			Err()
 	}
 }
@@ -226,7 +226,7 @@ func watchEvents(cgroup string, empty chan<- struct{}) (*watch.Watcher, error) {
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description(descKill).
-			Reason("the events of the cgroup %s could not be watched", cgroup).
+			Reason("the events of cgroup %s could not be watched", cgroup).
 			Err()
 	}
 	return w, nil
@@ -255,7 +255,7 @@ func populated(cgroup string) (bool, error) {
 	if err != nil {
 		return false, crex.From(crex.Explain(err)).
 			Description(descKill).
-			Reason("the events of the cgroup %s could not be read", cgroup).
+			Reason("the events of cgroup %s could not be read", cgroup).
 			Err()
 	}
 	scanner := bufio.NewScanner(bytes.NewReader(data))
@@ -266,6 +266,6 @@ func populated(cgroup string) (bool, error) {
 	}
 	return false, crex.Fail(nil).
 		Description(descKill).
-		Reason("the events of the cgroup %s do not say whether it has processes", cgroup).
+		Reason("the events of cgroup %s do not say whether it has processes", cgroup).
 		Err()
 }

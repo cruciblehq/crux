@@ -70,7 +70,7 @@ func (c Config) Validate() error {
 func checkPath(role, path string) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return crex.Fail(ErrInvalidConfig).
-			Reason("the %s %q is not a clean absolute path", crex.Safe(role), path).
+			Reason("%s %q is not a clean absolute path", crex.Safe(role), path).
 			Err()
 	}
 	return nil

@@ -97,7 +97,7 @@ func Create(path string) error {
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descCreate).
-			Reason("the file %s could not be created", path).
+			Reason("file %s could not be created", path).
 			Err()
 	}
 	if err := f.Close(); err != nil {
@@ -144,7 +144,7 @@ func writeSysctl(name, value string) error {
 	if err := os.WriteFile(filepath.Join(sysctlDir, name), []byte(value), 0); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descWriteSysctl).
-			Reason("the setting %s could not be written", name).
+			Reason("setting %s could not be written", name).
 			Err()
 	}
 	return nil
@@ -270,7 +270,7 @@ func Remove(path string) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return crex.From(crex.Explain(err)).
 			Description(descRemove).
-			Reason("the file %s could not be removed", path).
+			Reason("file %s could not be removed", path).
 			Err()
 	}
 	return nil
@@ -285,7 +285,7 @@ func RemoveAll(dir string) error {
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descRemove).
-			Reason("the directory %s could not be read", dir).
+			Reason("directory %s could not be read", dir).
 			Err()
 	}
 	var errs []error

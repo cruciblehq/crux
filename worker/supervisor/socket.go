@@ -148,7 +148,7 @@ func listen(dir string) (*net.UnixListener, error) {
 	if err := os.Mkdir(dir, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description(descOpenSocket).
-			Reason("the directory %s could not be created", dir).
+			Reason("directory %s could not be created", dir).
 			Err()
 	}
 	path := filepath.Join(dir, worker.SocketName)
@@ -165,7 +165,7 @@ func listen(dir string) (*net.UnixListener, error) {
 		_ = os.RemoveAll(dir)
 		return nil, crex.From(crex.Explain(err)).
 			Description(descOpenSocket).
-			Reason("the socket %s could not be created", path).
+			Reason("socket %s could not be created", path).
 			Err()
 	}
 	return listener, nil
@@ -197,7 +197,7 @@ func (s *Socket) Close() error {
 	errs = append(errs, killLeftovers(context.Background(), s.serverCgroup), s.listener.Close())
 	if err := os.RemoveAll(s.dir); err != nil {
 		errs = append(errs, crex.From(crex.Explain(err)).
-			Reason("the directory %s could not be removed", s.dir).
+			Reason("directory %s could not be removed", s.dir).
 			Err())
 	}
 	return crex.From(errors.Join(errs...)).

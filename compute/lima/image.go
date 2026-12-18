@@ -20,7 +20,7 @@ func ImportMachineImage(_ context.Context, path string) (string, error) {
 		return "", crex.From(crex.Explain(err)).
 			Is(ErrMachineImageNotFound).
 			Description("cannot access machine image").
-			Reason("the machine image file %s is missing or unreadable", path).
+			Reason("machine image file %s is missing or unreadable", path).
 			Err()
 	}
 	return path, nil

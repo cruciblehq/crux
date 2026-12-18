@@ -115,7 +115,7 @@ func prepareLimaHome(home string) error {
 	if err := os.MkdirAll(home, xos.OwnerDirMode); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descConfigureLima).
-			Reason("the configuration directory %s could not be created", home).
+			Reason("configuration directory %s could not be created", home).
 			Err()
 	}
 	if err := os.Chmod(home, xos.OwnerDirMode); err != nil {

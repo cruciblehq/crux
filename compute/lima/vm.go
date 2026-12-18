@@ -22,10 +22,10 @@ type VM struct {
 // [ErrInvalidDirectory] when a path is not absolute.
 func New(dir, home string) (*VM, error) {
 	if !filepath.IsAbs(dir) {
-		return nil, crex.Newf(ErrInvalidDirectory, "the Lima install directory %q is not an absolute path", dir)
+		return nil, crex.Newf(ErrInvalidDirectory, "Lima install directory %q is not an absolute path", dir)
 	}
 	if !filepath.IsAbs(home) {
-		return nil, crex.Newf(ErrInvalidDirectory, "the Lima home %q is not an absolute path", home)
+		return nil, crex.Newf(ErrInvalidDirectory, "Lima home %q is not an absolute path", home)
 	}
 	return &VM{
 		dir:  dir,

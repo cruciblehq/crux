@@ -106,7 +106,7 @@ func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 		return nil, crex.Wrap(ErrPull, err)
 	}
 	if !pulled.Equal(ref.Digest()) {
-		return nil, crex.Newf(agent.ErrInvalidDigest, "archive of %q has digest %q where %q is expected", ref, pulled, ref.Digest())
+		return nil, crex.Newf(agent.ErrInvalidDigest, "the archive of %q has digest %q where %q is expected", ref, pulled, ref.Digest())
 	}
 	img, err := a.importImageFile(ctx, filepath.Join(result.Extracted, manifest.ImageFile))
 	if err != nil {

@@ -345,7 +345,7 @@ func (i *Identity) checkCertificate(der []byte) (*x509.Certificate, error) {
 		return nil, crex.Wrap(ErrInvalidCertificate, err)
 	}
 	if !i.key.Public().(ed25519.PublicKey).Equal(cert.PublicKey) {
-		return nil, crex.Newf(ErrInvalidCertificate, "certificate key does not match the agent key on instance %q", i.instance)
+		return nil, crex.Newf(ErrInvalidCertificate, "the certificate key does not match the agent key on instance %q", i.instance)
 	}
 	roots := x509.NewCertPool()
 	roots.AddCert(i.root)

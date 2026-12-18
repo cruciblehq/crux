@@ -44,8 +44,7 @@ func (c *container) writeDiff(ctx context.Context) (ocispec.Descriptor, digest.D
 	return layer, diffID, err
 }
 
-// Returns the directory on the instance that holds the files the container
-// changed.
+// Returns the directory on the instance that holds the files the container changed.
 func (c *container) upperDir(ctx context.Context) (string, error) {
 	mounts, err := c.conn.SnapshotService(c.snapshotter).Mounts(ctx, c.snapshotID)
 	if err != nil {

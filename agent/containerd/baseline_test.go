@@ -66,7 +66,7 @@ func TestBaselineSetsNoNewPrivileges(t *testing.T) {
 func TestBaselineSeccompKillsEveryCall(t *testing.T) {
 	sc := baselineSpec(t).Linux.Seccomp
 	if sc == nil || sc.DefaultAction != specs.ActKillProcess || len(sc.Syscalls) != 0 {
-		t.Errorf("seccomp = %+v, want kill on every system call", sc)
+		t.Errorf("seccomp = %+v, want kill on every syscall", sc)
 	}
 }
 

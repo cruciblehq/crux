@@ -248,6 +248,6 @@ func outputError(dir string, err error) error {
 	return crex.From(crex.Explain(err)).
 		Is(ErrFileSystemOperation).
 		Description("cannot write build output").
-		Reason("the build directory %s could not be written", dir).
+		Reason("build directory %s could not be written", dir).
 		Err()
 }

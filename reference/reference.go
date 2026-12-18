@@ -84,7 +84,7 @@ func (r *Reference) Validate() error {
 	case r.IsLocal() && r.version != nil:
 		return crex.Newf(ErrInvalidReference, "local file %q takes no version but has version %q", r.LocalPath(), r.version)
 	case !r.IsLocal() && r.version == nil:
-		return crex.Newf(ErrInvalidReference, "reference to %q has no version", r.Identifier.String())
+		return crex.Newf(ErrInvalidReference, "the reference to %q has no version", r.Identifier.String())
 	}
 	if r.digest != nil {
 		if err := r.digest.Validate(); err != nil {

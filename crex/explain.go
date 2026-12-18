@@ -102,10 +102,10 @@ func explainOther(err error) *Builder {
 	case errors.Is(err, fs.ErrPermission):
 		return From(err).Reason("permission was denied")
 	case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
-		return From(err).Reason("the host name %q does not exist", dnsErr.Name)
+		return From(err).Reason("host name %q does not exist", dnsErr.Name)
 	case errors.As(err, &dnsErr):
 		return From(err).
-			Reason("the host name %q could not be resolved", dnsErr.Name).
+			Reason("host name %q could not be resolved", dnsErr.Name).
 			Transient()
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
 		return From(err).

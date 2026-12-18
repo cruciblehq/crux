@@ -82,11 +82,11 @@ func (a *Agent) startWorkers(ctx context.Context, b *blueprint) error {
 // another's namespace.
 func (a *Agent) startWorker(ctx context.Context, b *blueprint, rp *replica, w *worker) error {
 	if err := a.openSocket(b, rp, w); err != nil {
-		return atWorker(crex.Wrapf(ErrBlueprint, err, "the socket of the worker could not be opened"), rp.desc, w.desc)
+		return atWorker(crex.Wrapf(ErrBlueprint, err, "the worker's socket could not be opened"), rp.desc, w.desc)
 	}
 	path := filepath.Join(a.netnsDir, rand.Text())
 	if err := createNetns(path); err != nil {
-		return atWorker(crex.Wrapf(ErrBlueprint, err, "the network namespace of the worker could not be created"), rp.desc, w.desc)
+		return atWorker(crex.Wrapf(ErrBlueprint, err, "the worker's network namespace could not be created"), rp.desc, w.desc)
 	}
 	ctr, err := a.runWorker(ctx, b, rp, w, path)
 	if err != nil {
@@ -143,12 +143,12 @@ func (a *Agent) runWorker(ctx context.Context, b *blueprint, rp *replica, w *wor
 	mounts := []specs.Mount{w.socket.Mount()}
 	ctr, err := a.createContainer(ctx, b.namespace, w.cgroup, b.images[rp.desc.Service], w.opts, mounts, w.ids)
 	if err != nil {
-		return nil, atWorker(crex.Wrapf(ErrBlueprint, err, "the container of the worker could not be created"), rp.desc, w.desc)
+		return nil, atWorker(crex.Wrapf(ErrBlueprint, err, "the worker's container could not be created"), rp.desc, w.desc)
 	}
 	ctr.netns = netnsPath
 	if err := ctr.start(ctx); err != nil {
 		_ = ctr.remove(context.WithoutCancel(ctx))
-		return nil, atWorker(crex.Wrapf(ErrBlueprint, err, "the container of the worker could not be started"), rp.desc, w.desc)
+		return nil, atWorker(crex.Wrapf(ErrBlueprint, err, "the worker's container could not be started"), rp.desc, w.desc)
 	}
 	return ctr, nil
 }

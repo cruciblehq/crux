@@ -301,7 +301,7 @@ func unknownRegistryError(name string) error {
 func registryConfigError(err error) error {
 	return crex.From(crex.Explain(err)).
 		Description(descRegistrySettings).
-		Reason("the registry settings file %s could not be read or written", registryConfigPath()).
+		Reason("registry settings file %s could not be read or written", registryConfigPath()).
 		Err()
 }
 

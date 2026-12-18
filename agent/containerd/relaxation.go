@@ -87,9 +87,9 @@ func withRelaxationsToRun(img containerd.Image) oci.SpecOpts {
 	)
 }
 
-// Replaces the seccomp filter that kills at the first system call with one
-// that allows the calls ordinary programs make ([ordinarySeccompFilter]),
-// since no list of the system calls each container needs exists.
+// Replaces the seccomp filter that kills at the first syscall with one that
+// allows the calls ordinary programs make ([ordinarySeccompFilter]), since no
+// list of the syscalls each container needs exists.
 func withSeccompAllowingOrdinaryCalls() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		filter, err := instanceSeccompFilter()
