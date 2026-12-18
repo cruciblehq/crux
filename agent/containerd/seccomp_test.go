@@ -141,3 +141,26 @@ func TestOrdinarySeccompFilterOtherNetlinkProtocolsUnsupported(t *testing.T) {
 		t.Errorf("conditions = %+v, want netlink with any protocol but %d", r.Args, netlinkRoute)
 	}
 }
+
+func TestOrdinarySeccompFilterIoctlOnlyOrdinaryRequests(t *testing.T) {
+	rules := rulesFor(filterFor(t, "arm64"), "ioctl")
+	if len(rules) != len(ordinaryIoctls) {
+		t.Fatalf("ioctl rules = %d, want one for each of the %d ordinary requests", len(rules), len(ordinaryIoctls))
+	}
+	for _, rule := range rules {
+		if rule.Action != specs.ActAllow || len(rule.Args) != 1 {
+			t.Fatalf("ioctl rule = %+v, want an allow with one condition", rule)
+		}
+		arg := rule.Args[0]
+		if arg.Index != ioctlRequestArg || arg.Op != specs.OpMaskedEqual || arg.Value != ioctlRequestBits || !slices.Contains(ordinaryIoctls, arg.ValueTwo) {
+			t.Errorf("ioctl condition = %+v, want the low 32 bits of the request to be an ordinary one", arg)
+		}
+	}
+}
+
+func TestOrdinarySeccompFilterRefusesTerminalInjection(t *testing.T) {
+	const tiocsti = 0x5412
+	if slices.Contains(ordinaryIoctls, tiocsti) {
+		t.Error("TIOCSTI is allowed, want it refused")
+	}
+}
