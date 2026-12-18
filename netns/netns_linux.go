@@ -14,17 +14,22 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Descriptions of errors from [ResetDir], [Create], [EnableLoopback], and
-// [Remove].
+// Descriptions of errors from [ResetDir], [Create], [EnableLoopback],
+// [WriteSysctl], and [Remove].
 const (
 	descReset          = "cannot reset the directory of network namespaces"
 	descCreate         = "cannot create a network namespace"
 	descEnableLoopback = "cannot bring loopback up in a network namespace"
+	descWriteSysctl    = "cannot change a setting of a network namespace"
 	descRemove         = "cannot remove a network namespace"
 )
 
 // File of the calling thread that refers to its network namespace.
 const threadNamespace = "/proc/thread-self/ns/net"
+
+// Directory of the kernel's settings. The settings below its net directory
+// are those of the calling thread's network namespace.
+const sysctlDir = "/proc/sys"
 
 // Name of the loopback interface, which every network namespace has.
 const loopback = "lo"
@@ -114,11 +119,35 @@ func Create(path string) error {
 // Brings loopback up in the network namespace mounted at path.
 func EnableLoopback(path string) error {
 	return onThread(descEnableLoopback, func() error {
-		if err := join(path); err != nil {
+		if err := join(descEnableLoopback, path); err != nil {
 			return err
 		}
 		return upLoopback()
 	})
+}
+
+// Writes value to the setting name of the network namespace mounted at path.
+//
+// name is the setting's path below /proc/sys, such as
+// "net/ipv4/ip_unprivileged_port_start".
+func WriteSysctl(path, name, value string) error {
+	return onThread(descWriteSysctl, func() error {
+		if err := join(descWriteSysctl, path); err != nil {
+			return err
+		}
+		return writeSysctl(name, value)
+	})
+}
+
+// Writes value to the setting name of the calling thread's network namespace.
+func writeSysctl(name, value string) error {
+	if err := os.WriteFile(filepath.Join(sysctlDir, name), []byte(value), 0); err != nil {
+		return crex.From(crex.Explain(err)).
+			Description(descWriteSysctl).
+			Reason("the setting %s could not be written", name).
+			Err()
+	}
+	return nil
 }
 
 // Runs fn on a thread locked to a goroutine of its own, then moves the thread
@@ -159,19 +188,20 @@ func returning(desc string, fn func() error) error {
 	return err
 }
 
-// Moves the calling thread into the network namespace mounted at path.
-func join(path string) error {
+// Moves the calling thread into the network namespace mounted at path, and
+// describes its failures with desc.
+func join(desc, path string) error {
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Description(descEnableLoopback).
+			Description(desc).
 			Reason("the namespace at %s could not be opened", path).
 			Err()
 	}
 	defer unix.Close(fd)
 	if err := unix.Setns(fd, unix.CLONE_NEWNET); err != nil {
 		return crex.From(crex.Explain(err)).
-			Description(descEnableLoopback).
+			Description(desc).
 			Reason("the namespace at %s could not be joined", path).
 			Err()
 	}

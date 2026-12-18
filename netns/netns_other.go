@@ -35,6 +35,12 @@ func EnableLoopback(_ string) error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
 }
 
+// Writes a setting of a network namespace. Only Linux has network namespaces,
+// so this fails with [ErrUnsupportedPlatform].
+func WriteSysctl(_, _, _ string) error {
+	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
+}
+
 // Removes every network namespace in a directory. Only Linux has network
 // namespaces, so this fails with [ErrUnsupportedPlatform].
 func RemoveAll(_ string) error {

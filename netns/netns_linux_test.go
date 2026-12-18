@@ -49,44 +49,59 @@ func inode(t *testing.T, path string) uint64 {
 
 func loopbackFlags(t *testing.T, path string) uint16 {
 	t.Helper()
-	type result struct {
-		flags uint16
-		err   error
-	}
-	results := make(chan result, 1)
-	go func() {
-		runtime.LockOSThread()
-		flags, err := joinAndReadLoopback(path)
-		results <- result{flags, err}
-	}()
-	r := <-results
-	if r.err != nil {
-		t.Fatalf("reading the flags of loopback = %v", r.err)
-	}
-	return r.flags
+	var flags uint16
+	inNamespace(t, path, func() error {
+		var err error
+		flags, err = readLoopback()
+		return err
+	})
+	return flags
 }
 
-func joinAndReadLoopback(path string) (uint16, error) {
+func sysctlValue(t *testing.T, path, name string) string {
+	t.Helper()
+	var value []byte
+	inNamespace(t, path, func() error {
+		var err error
+		value, err = os.ReadFile(filepath.Join(sysctlDir, name))
+		return err
+	})
+	return strings.TrimSpace(string(value))
+}
+
+func inNamespace(t *testing.T, path string, fn func() error) {
+	t.Helper()
+	errs := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		errs <- joinAndRun(path, fn)
+	}()
+	if err := <-errs; err != nil {
+		t.Fatalf("running in the namespace = %v", err)
+	}
+}
+
+func joinAndRun(path string, fn func() error) error {
 	own, err := unix.Open(threadNamespace, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer unix.Close(own)
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer unix.Close(fd)
 	if err := unix.Setns(fd, unix.CLONE_NEWNET); err != nil {
-		return 0, err
+		return err
 	}
-	flags, err := readLoopback()
+	err = fn()
 	// A thread that cannot move back stays locked, so no other goroutine runs on it.
 	if err := unix.Setns(own, unix.CLONE_NEWNET); err != nil {
-		return 0, err
+		return err
 	}
 	runtime.UnlockOSThread()
-	return flags, err
+	return err
 }
 
 func readLoopback() (uint16, error) {
@@ -168,6 +183,36 @@ func TestEnableLoopback(t *testing.T) {
 	}
 	if flags := loopbackFlags(t, path); flags&unix.IFF_UP == 0 {
 		t.Errorf("loopback flags = %#x, want IFF_UP", flags)
+	}
+}
+
+func TestWriteSysctl(t *testing.T) {
+	requireRoot(t)
+	path := filepath.Join(resetDir(t), "a")
+	if err := Create(path); err != nil {
+		t.Fatalf("Create() = %v", err)
+	}
+	const name = "net/ipv4/ip_unprivileged_port_start"
+	before := sysctlValue(t, "/proc/self/ns/net", name)
+	if err := WriteSysctl(path, name, "0"); err != nil {
+		t.Fatalf("WriteSysctl() = %v", err)
+	}
+	if got := sysctlValue(t, path, name); got != "0" {
+		t.Errorf("%s in the namespace = %q, want %q", name, got, "0")
+	}
+	if got := sysctlValue(t, "/proc/self/ns/net", name); got != before {
+		t.Errorf("%s of the test = %q, want %q", name, got, before)
+	}
+}
+
+func TestWriteSysctlMissingSetting(t *testing.T) {
+	requireRoot(t)
+	path := filepath.Join(resetDir(t), "a")
+	if err := Create(path); err != nil {
+		t.Fatalf("Create() = %v", err)
+	}
+	if err := WriteSysctl(path, "net/ipv4/missing", "0"); err == nil {
+		t.Error("WriteSysctl() = nil, want an error")
 	}
 }
 
