@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/archive"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/trust"
@@ -118,6 +119,8 @@ func classify(err error) agent.ErrorCode {
 		return agent.ErrorCodeBlueprintNotRunning
 	case errors.Is(err, agent.ErrUnsupportedLocalResource):
 		return agent.ErrorCodeUnsupportedLocalResource
+	case errors.Is(err, agent.ErrUnsupportedFile):
+		return agent.ErrorCodeUnsupportedFile
 	case errors.Is(err, agent.ErrInvalidDigest):
 		return agent.ErrorCodeInvalidDigest
 	case errors.Is(err, agent.ErrEndpointNotFound):
@@ -130,6 +133,7 @@ func classify(err error) agent.ErrorCode {
 		errors.Is(err, manifest.ErrInvalidBlueprintID),
 		errors.Is(err, xhttp.ErrUnexpectedContentType),
 		errors.Is(err, xhttp.ErrInvalidBody),
+		errors.Is(err, archive.ErrInvalidArchive),
 		errors.Is(err, ErrInvalidCertificate),
 		errors.Is(err, trust.ErrInvalidChain),
 		errors.Is(err, trust.ErrRevoked),

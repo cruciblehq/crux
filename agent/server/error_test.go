@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/archive"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/trust"
@@ -37,6 +38,18 @@ func TestClassifyPathNotFound(t *testing.T) {
 func TestClassifyUnsupportedLocalResource(t *testing.T) {
 	if got := classify(agent.ErrUnsupportedLocalResource); got != agent.ErrorCodeUnsupportedLocalResource {
 		t.Errorf("classify = %q, want %q", got, agent.ErrorCodeUnsupportedLocalResource)
+	}
+}
+
+func TestClassifyUnsupportedFile(t *testing.T) {
+	if got := classify(agent.ErrUnsupportedFile); got != agent.ErrorCodeUnsupportedFile {
+		t.Errorf("classify = %q, want %q", got, agent.ErrorCodeUnsupportedFile)
+	}
+}
+
+func TestClassifyInvalidArchive(t *testing.T) {
+	if got := classify(archive.ErrInvalidArchive); got != agent.ErrorCodeBadRequest {
+		t.Errorf("classify = %q, want %q", got, agent.ErrorCodeBadRequest)
 	}
 }
 

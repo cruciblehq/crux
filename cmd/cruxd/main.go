@@ -139,16 +139,16 @@ func agentConfig(opts options) containerd.Config {
 	}
 }
 
-// Checks that the user and group IDs of the servers of the workers' sockets are
-// free, and returns those sockets' opener. The servers log to journald, with
-// cruxd's flags, and their failures go to logger.
-func openSockets(opts options, logger *slog.Logger) (*supervisor.Opener, error) {
-	if err := supervisor.CheckIDs(); err != nil {
+// Checks that the user and group IDs the agent assigns are free, and returns
+// the connector of the workers' sockets. The servers log to journald, with cruxd's
+// flags, and their failures go to logger.
+func openSockets(opts options, logger *slog.Logger) (*supervisor.Connector, error) {
+	if err := containerd.CheckIDs(); err != nil {
 		return nil, crex.From(err).
 			Description(descStartAgent).
 			Err()
 	}
-	sockets, err := supervisor.NewOpener(socketDir(), opts.Cruxw, opts.Log.args(), logger)
+	sockets, err := supervisor.NewConnector(socketDir(), opts.Cruxw, opts.Log.args(), logger)
 	if err != nil {
 		return nil, crex.From(err).
 			Recovery("Make sure that %s can be written, then restart cruxd.", socketDir()).

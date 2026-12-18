@@ -40,6 +40,7 @@ func TestErrorCodeHTTPStatus(t *testing.T) {
 		{ErrorCodeBlueprintRunning, http.StatusConflict},
 		{ErrorCodeBlueprintNotRunning, http.StatusConflict},
 		{ErrorCodeUnsupportedLocalResource, http.StatusForbidden},
+		{ErrorCodeUnsupportedFile, http.StatusUnprocessableEntity},
 		{ErrorCodeInvalidDigest, http.StatusConflict},
 		{ErrorCodeAgentNotEnrolled, http.StatusForbidden},
 		{ErrorCodeAgentEnrolled, http.StatusConflict},

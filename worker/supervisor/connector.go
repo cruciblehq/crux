@@ -15,46 +15,48 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Description of errors from [NewOpener].
-const descCreateOpener = "cannot prepare the sockets of the workers"
+// Description of errors from [NewConnector].
+const descCreateConnector = "cannot prepare the sockets of the workers"
+
+// User ID of root.
+const rootID = 0
 
 // Datagram socket journald takes native entries on.
 const journalSocket = "/run/systemd/journal/socket"
 
-// Opens each worker's socket on the instance.
+// Connects each worker on the instance to the agent, through a socket of its own.
 //
-// Each worker's socket lives in a directory of its own under dir, and the
-// worker's server, the program cruxw, serves it. Each server gets a user and
-// group ID of its own from the pool, and a socket connected to journald for
-// its log. Sockets do not outlive the agent, so whatever an earlier run left
-// in dir is removed when the opener is created.
-type Opener struct {
+// Each worker's socket lives in a directory under dir, and the worker's server,
+// cruxw, serves it. Each server runs as the user and group ID its caller gives,
+// and gets a socket connected to journald for its log. Sockets do not outlive
+// the agent, so whatever an earlier run left in dir is removed when the
+// connector is created.
+type Connector struct {
 	dir      string         // Directory that holds each socket's directory.
 	program  string         // Path of the program that serves each socket.
 	args     []string       // Arguments the program is started with, after its path.
 	journal  string         // Path of journald's datagram socket.
-	ids      *idPool        // User and group IDs of the servers.
 	restarts retry.Strategy // Delay before each restart of a server that exits.
-	logger   *slog.Logger   // Receives the servers' failures.
+	logger   *slog.Logger   // Server logger.
 }
 
-// Creates the opener, with the workers' sockets under dir, each served by the
+// Creates the connector, with the workers' sockets under dir, each served by the
 // program at program, started with args, and writing its log to journald.
 //
 // dir is reset: created again, empty, and reachable only by the current user.
 // A server that exits on its own is started again, and its exit goes to logger.
 // A nil logger discards it.
-func NewOpener(dir, program string, args []string, logger *slog.Logger) (*Opener, error) {
-	return newJournaledOpener(dir, program, args, journalSocket, logger)
+func NewConnector(dir, program string, args []string, logger *slog.Logger) (*Connector, error) {
+	return newJournaledConnector(dir, program, args, journalSocket, logger)
 }
 
-// Creates the opener as [NewOpener] does, with the servers writing their log
+// Creates the connector as [NewConnector] does, with the servers writing their log
 // to the journald socket at journal.
-func newJournaledOpener(dir, program string, args []string, journal string, logger *slog.Logger) (*Opener, error) {
+func newJournaledConnector(dir, program string, args []string, journal string, logger *slog.Logger) (*Connector, error) {
 	restarts, err := retry.NewExponential(minRestartDelay, 2, maxRestartDelay)
 	if err != nil {
 		return nil, crex.From(err).
-			Description(descCreateOpener).
+			Description(descCreateConnector).
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
@@ -64,12 +66,11 @@ func newJournaledOpener(dir, program string, args []string, journal string, logg
 	if err := resetDir(dir); err != nil {
 		return nil, err
 	}
-	return &Opener{
+	return &Connector{
 		dir:      dir,
 		program:  program,
 		args:     args,
 		journal:  journal,
-		ids:      newIDPool(),
 		restarts: restarts,
 		logger:   logger,
 	}, nil
@@ -80,13 +81,13 @@ func newJournaledOpener(dir, program string, args []string, journal string, logg
 func resetDir(dir string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return crex.From(crex.Explain(err)).
-			Description(descCreateOpener).
+			Description(descCreateConnector).
 			Reason("the directory %s could not be removed", dir).
 			Err()
 	}
 	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
 		return crex.From(crex.Explain(err)).
-			Description(descCreateOpener).
+			Description(descCreateConnector).
 			Reason("the directory %s could not be created", dir).
 			Err()
 	}
@@ -94,13 +95,13 @@ func resetDir(dir string) error {
 }
 
 // Returns the directory that holds each socket's directory.
-func (o *Opener) Dir() string {
+func (o *Connector) Dir() string {
 	return o.dir
 }
 
 // Returns a new socket connected to journald, for a server's log. The caller
 // closes it.
-func (o *Opener) dialJournal() (*os.File, error) {
+func (o *Connector) dialJournal() (*os.File, error) {
 	conn, err := net.DialUnix("unixgram", nil, &net.UnixAddr{
 		Name: o.journal,
 		Net:  "unixgram",
@@ -125,10 +126,17 @@ func (o *Opener) dialJournal() (*os.File, error) {
 // server that serves it.
 //
 // cgroupPath is the worker's cgroup, as a path from the root of the cgroup
-// hierarchy, and holds a cgroup for each container of the worker. The server
-// runs in a cgroup of its own below it ([control.ServerCgroup]), and answers
-// only processes in the other cgroups below it.
-func (o *Opener) Open(id manifest.BlueprintID, replica manifest.Replica, w manifest.Worker, cgroupPath string) (*Socket, error) {
+// hierarchy, and holds a cgroup for each worker. The server runs in a cgroup
+// of its own below it ([control.ServerCgroup]), and answers only processes in
+// the other cgroups below it. It runs as serverID, which no other process may
+// use. Fails with [ErrInvalidUserID] when serverID is root's.
+func (o *Connector) Open(id manifest.BlueprintID, replica manifest.Replica, w manifest.Worker, cgroupPath string, serverID uint32) (*Socket, error) {
+	if serverID == rootID {
+		return nil, crex.Fail(ErrInvalidUserID).
+			Description(descOpenSocket).
+			Reason("the server of a socket would run as root").
+			Err()
+	}
 	a := control.Assignment{
 		Identity: worker.Identity{
 			Blueprint: id,
@@ -138,5 +146,5 @@ func (o *Opener) Open(id manifest.BlueprintID, replica manifest.Replica, w manif
 		},
 		Cgroup: cgroupPath,
 	}
-	return openSocket(filepath.Join(o.dir, rand.Text()), o, a)
+	return openSocket(filepath.Join(o.dir, rand.Text()), o, a, serverID)
 }

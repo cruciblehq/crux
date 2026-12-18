@@ -42,6 +42,7 @@ var errorCodes = map[agent.ErrorCode]struct {
 	agent.ErrorCodeBlueprintRunning:         {agent.ErrBlueprintRunning, subject.blueprintName, "blueprint %s is already running"},
 	agent.ErrorCodeBlueprintNotRunning:      {agent.ErrBlueprintNotRunning, subject.blueprintName, "blueprint %s is not running"},
 	agent.ErrorCodeUnsupportedLocalResource: {agent.ErrUnsupportedLocalResource, nil, "the instance does not accept local resources"},
+	agent.ErrorCodeUnsupportedFile:          {agent.ErrUnsupportedFile, nil, "a file in the container cannot be stored in an image"},
 	agent.ErrorCodeInvalidDigest:            {agent.ErrInvalidDigest, nil, "a package does not have the digest its reference names"},
 	agent.ErrorCodeAgentNotEnrolled:         {agent.ErrNotEnrolled, nil, "the instance is not enrolled"},
 	agent.ErrorCodeAgentEnrolled:            {nil, nil, "the instance is already enrolled"},

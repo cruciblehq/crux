@@ -25,6 +25,13 @@ const (
 	restartReset    = time.Minute // Time a worker keeps running after which the delay starts over.
 )
 
+// Setting of a network namespace, given as a path below /proc/sys, that holds
+// the lowest port that takes privilege to listen on.
+const unprivilegedPortStart = "net/ipv4/ip_unprivileged_port_start"
+
+// Value of [unprivilegedPortStart] that lets processes listen on every port.
+const everyPortUnprivileged = "0"
+
 // One worker of a replica and the container it runs in.
 //
 // The worker has a cgroup of its own, under its slice's cgroup, which outlives
@@ -42,6 +49,7 @@ type worker struct {
 	ctr      *container         // Container the worker runs in; nil when it has none.
 	netns    string             // Path of ctr's network namespace; empty when the worker has no container.
 	socket   *supervisor.Socket // Socket through which the worker talks to the agent; nil until the worker first starts.
+	ids      idBlock            // Block of IDs of the worker's containers and of its socket's server, held while socket is open.
 	started  time.Time          // When the current container started.
 	mu       sync.Mutex         // Protects running and restarts.
 	running  bool               // Whether the worker's main process is running.
@@ -96,14 +104,15 @@ func (a *Agent) startWorker(ctx context.Context, b *blueprint, rp *replica, w *w
 }
 
 // Creates a network namespace at path, with the relaxation every container's
-// network gets ([bringLoopbackUp]).
+// network gets ([bringLoopbackUp]), and every port open to every process
+// ([allowEveryPort]).
 //
 // Nothing is left at path when creating fails.
 func createNetns(path string) error {
 	if err := netns.Create(path); err != nil {
 		return err
 	}
-	if err := bringLoopbackUp(path); err != nil {
+	if err := prepareNetns(path); err != nil {
 		// RemoveAll removes what is left when the agent starts again.
 		_ = netns.Remove(path)
 		return err
@@ -111,10 +120,28 @@ func createNetns(path string) error {
 	return nil
 }
 
+// Brings loopback up in the network namespace at path, and opens every port
+// in it to every process.
+func prepareNetns(path string) error {
+	if err := bringLoopbackUp(path); err != nil {
+		return err
+	}
+	return allowEveryPort(path)
+}
+
+// Lets every process in the network namespace at path listen on any port.
+//
+// Ports below 1024 take privilege so that no user can pose as a service of
+// the system. The namespace holds one container and nothing else, so there
+// is no one to pose as.
+func allowEveryPort(path string) error {
+	return netns.WriteSysctl(path, unprivilegedPortStart, everyPortUnprivileged)
+}
+
 // Creates and starts a container for w, in the network namespace at netnsPath.
 func (a *Agent) runWorker(ctx context.Context, b *blueprint, rp *replica, w *worker, netnsPath string) (*container, error) {
 	mounts := []specs.Mount{w.socket.Mount()}
-	ctr, err := a.createContainer(ctx, b.namespace, w.cgroup, b.images[rp.desc.Service], w.opts, mounts)
+	ctr, err := a.createContainer(ctx, b.namespace, w.cgroup, b.images[rp.desc.Service], w.opts, mounts, w.ids)
 	if err != nil {
 		return nil, atWorker(crex.Wrapf(ErrBlueprint, err, "the container of the worker could not be created"), rp.desc, w.desc)
 	}
@@ -126,35 +153,50 @@ func (a *Agent) runWorker(ctx context.Context, b *blueprint, rp *replica, w *wor
 	return ctr, nil
 }
 
-// Opens the socket of w, unless w has one.
+// Opens the socket of w, unless w has one, with a block of IDs that w holds
+// until the socket closes. The socket's server runs as the block's last ID.
 func (a *Agent) openSocket(b *blueprint, rp *replica, w *worker) error {
 	if w.socket != nil {
 		return nil
 	}
-	s, err := a.sockets.Open(b.id, rp.desc, w.desc, w.cgroup)
+	ids, err := a.ids.take()
 	if err != nil {
 		return err
 	}
+	s, err := a.sockets.Open(b.id, rp.desc, w.desc, w.cgroup, ids.serverID())
+	if err != nil {
+		a.ids.release(ids)
+		return err
+	}
 	w.socket = s
+	w.ids = ids
 	return nil
 }
 
-// Closes the socket of w, if it has one.
-func closeSocket(w *worker) error {
+// Closes the socket of w, if it has one, and returns w's block of IDs to the
+// pool once the socket is closed.
+//
+// The caller removes w's containers first, or is closing the agent, whose
+// pool goes with it. A socket that fails to close may leave its server
+// running, so its block is not used again until the agent starts again.
+func (a *Agent) closeSocket(w *worker) error {
 	if w.socket == nil {
 		return nil
 	}
 	err := w.socket.Close()
 	w.socket = nil
+	if err == nil {
+		a.ids.release(w.ids)
+	}
 	return err
 }
 
 // Closes the sockets of b's workers, logging the sockets that fail to close,
 // since the agent is closing.
-func closeSockets(b *blueprint) {
+func (a *Agent) closeSockets(b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
-			if err := closeSocket(w); err != nil {
+			if err := a.closeSocket(w); err != nil {
 				logFailure("cannot close the socket of a worker", "cruxd removes what the socket left the next time it starts.", atWorker(err, rp.desc, w.desc), "blueprint", b.id)
 			}
 		}
@@ -256,7 +298,7 @@ func (a *Agent) stopWorkers(ctx context.Context, b *blueprint) error {
 			if err := a.discardWorker(ctx, w); err != nil {
 				return atWorker(err, rp.desc, w.desc)
 			}
-			if err := closeSocket(w); err != nil {
+			if err := a.closeSocket(w); err != nil {
 				return atWorker(err, rp.desc, w.desc)
 			}
 		}

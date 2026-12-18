@@ -54,7 +54,8 @@ type Agent struct {
 	namespace      string                              // Containerd namespace for images and the containers created with [Agent.CreateContainer].
 	blueprintDir   string                              // Directory holding each blueprint's record.
 	netnsDir       string                              // Directory holding each worker run's network namespace.
-	sockets        *supervisor.Opener                  // Opens each worker's socket.
+	sockets        *supervisor.Connector               // Connects each worker to the agent through a socket of its own.
+	ids            *idBlocks                           // Blocks of user and group IDs of workers and of the containers of leases.
 	cacheDir       string                              // The archive cache's directory.
 	cache          *cache.Cache                        // Archive cache used when pulling services.
 	localResources bool                                // Whether services may be local resources.
@@ -77,7 +78,7 @@ type Agent struct {
 // sockets opens each worker's socket. The cache is locked until [Agent.Close].
 // Fails with [ErrInvalidConfig] when cfg is not valid. Gives up connecting
 // after [connectTimeout] and returns [agent.ErrUnavailable] on failure.
-func New(cfg Config, sockets *supervisor.Opener) (*Agent, error) {
+func New(cfg Config, sockets *supervisor.Connector) (*Agent, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -103,6 +104,7 @@ func New(cfg Config, sockets *supervisor.Opener) (*Agent, error) {
 		blueprintDir:   blueprintDir,
 		netnsDir:       netnsDir,
 		sockets:        sockets,
+		ids:            newIDBlocks(),
 		cacheDir:       cacheDir,
 		cache:          archives,
 		localResources: cfg.LocalResources,
@@ -202,7 +204,7 @@ func (a *Agent) endSupervision() {
 			b.cancel()
 		}
 		b.done.Wait()
-		closeSockets(b)
+		a.closeSockets(b)
 	}
 }
 

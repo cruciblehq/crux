@@ -22,30 +22,20 @@ func relaxedSpec(t *testing.T, opts ...oci.SpecOpts) *specs.Spec {
 	return s
 }
 
-func TestWithoutUserNamespace(t *testing.T) {
-	for _, ns := range relaxedSpec(t, withoutUserNamespace()).Linux.Namespaces {
-		if ns.Type == specs.UserNamespace {
-			t.Error("namespaces hold the user namespace, want it removed")
-		}
-	}
-}
-
-func TestWithoutUserNamespaceKeepsOthers(t *testing.T) {
-	if n := len(relaxedSpec(t, withoutUserNamespace()).Linux.Namespaces); n != len(baselineNamespaceTypes)-1 {
-		t.Errorf("namespaces = %d, want %d", n, len(baselineNamespaceTypes)-1)
-	}
-}
-
-func TestWithoutSeccompFilter(t *testing.T) {
-	if sc := relaxedSpec(t, withoutSeccompFilter()).Linux.Seccomp; sc != nil {
-		t.Errorf("seccomp = %+v, want none", sc)
+func TestWithSeccompAllowingOrdinaryCalls(t *testing.T) {
+	sc := relaxedSpec(t, withSeccompAllowingOrdinaryCalls()).Linux.Seccomp
+	if sc == nil || sc.DefaultAction != specs.ActErrno {
+		t.Errorf("seccomp = %+v, want an allowlist that refuses every other call", sc)
 	}
 }
 
 func TestWithMaskedProc(t *testing.T) {
 	s := relaxedSpec(t, withMaskedProc())
-	if len(s.Mounts) != 1 || s.Mounts[0].Destination != "/proc" || !slices.Contains(s.Mounts[0].Options, "ro") {
-		t.Errorf("mounts = %v, want only /proc, read only", s.Mounts)
+	if len(s.Mounts) != 1 || s.Mounts[0].Destination != "/proc" {
+		t.Errorf("mounts = %v, want only /proc", s.Mounts)
+	}
+	if !slices.Equal(s.Linux.ReadonlyPaths, []string{"/proc"}) {
+		t.Errorf("read only paths = %v, want [/proc]", s.Linux.ReadonlyPaths)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/archive"
 	"github.com/cruciblehq/crux/crex"
 )
 
@@ -32,11 +33,14 @@ func (a *Agent) ImportContainerFiles(ctx context.Context, id agent.ContainerID, 
 // Applies an uncompressed tar archive to the container's writable snapshot.
 //
 // r must be an uncompressed tar archive. Entries are applied as absolute paths
-// within the container filesystem, preserving all permissions, ownership, and
-// timestamps. OCI whiteout entries follow standard layer semantics. Changes
-// accumulate in the snapshot. The container's main process is not affected.
-// The tar is written to the content store and applied by the containerd diff
-// service, which mounts the snapshot itself. The agent never mounts the snapshot.
+// within the container filesystem, preserving all permissions, timestamps, and
+// ownership, which moves from image IDs to the IDs of the container's block
+// ([archive.ShiftIDs]). OCI whiteout entries follow standard layer semantics.
+// Changes accumulate in the snapshot. The container's main process is not
+// affected. The tar is written to the content store and applied by the
+// containerd diff service, which mounts the snapshot itself. The agent never
+// mounts the snapshot. Fails with [archive.ErrInvalidArchive] when an entry
+// belongs to an ID the container does not map.
 func (c *container) importFiles(ctx context.Context, r io.Reader) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -54,7 +58,9 @@ func (c *container) importFiles(ctx context.Context, r io.Reader) error {
 		return crex.Wrapf(ErrContainer, err, "could not get snapshot mounts")
 	}
 
-	desc, err := writeLayerBlob(leaseCtx, c.conn.ContentStore(), r)
+	desc, err := writeLayerBlob(leaseCtx, c.conn.ContentStore(), ocispec.MediaTypeImageLayer, func(w io.Writer) error {
+		return archive.ShiftIDs(w, r, 0, uint32(c.ids), mappedIDs)
+	})
 	if err != nil {
 		return err
 	}
@@ -66,33 +72,34 @@ func (c *container) importFiles(ctx context.Context, r io.Reader) error {
 	return nil
 }
 
-// Writes an uncompressed tar stream into the content store and returns a layer
-// descriptor referencing it.
+// Writes the layer write produces into the content store, and returns a
+// descriptor of it with mediaType.
 //
-// The digest and size are computed while the stream is written, so the caller
-// need not know them in advance. The descriptor uses the uncompressed OCI layer
-// media type, so the diff service can apply it. An existing blob with the
-// same digest is treated as success.
-func writeLayerBlob(ctx context.Context, cs content.Store, r io.Reader) (ocispec.Descriptor, error) {
-	ref := fmt.Sprintf("copy-layer-%s", rand.Text())
+// The digest and size are computed while the layer is written, so the caller
+// need not know them in advance. An existing blob with the same digest is
+// treated as success.
+func writeLayerBlob(ctx context.Context, cs content.Store, mediaType string, write func(io.Writer) error) (ocispec.Descriptor, error) {
+	ref := fmt.Sprintf("layer-%s", rand.Text())
 	w, err := content.OpenWriter(ctx, cs, content.WithRef(ref))
 	if err != nil {
 		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not open content writer")
 	}
 	defer w.Close()
 
-	n, err := io.Copy(w, r)
-	if err != nil {
+	if err := write(w); err != nil {
 		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not write layer blob")
 	}
-
-	if err := w.Commit(ctx, n, ""); err != nil && !errdefs.IsAlreadyExists(err) {
+	st, err := w.Status()
+	if err != nil {
+		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not read the size of the layer blob")
+	}
+	if err := w.Commit(ctx, st.Offset, ""); err != nil && !errdefs.IsAlreadyExists(err) {
 		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not commit layer blob")
 	}
 
 	return ocispec.Descriptor{
-		MediaType: ocispec.MediaTypeImageLayer,
+		MediaType: mediaType,
 		Digest:    w.Digest(),
-		Size:      n,
+		Size:      st.Offset,
 	}, nil
 }

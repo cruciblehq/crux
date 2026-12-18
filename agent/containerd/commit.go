@@ -5,13 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"time"
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/content"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
-	"github.com/containerd/containerd/v2/pkg/rootfs"
 	"github.com/opencontainers/go-digest"
 	imgspecs "github.com/opencontainers/image-spec/specs-go"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -136,7 +134,7 @@ func (c *container) commit(ctx context.Context, createdBy string) (agent.ImageID
 		}
 		return configureImage(ctx, c.conn, c.img, *c.config, createdBy)
 	}
-	return commitSnapshotDiff(ctx, c.conn, c.img, c.snapshotID, c.snapshotter, c.config, createdBy)
+	return c.commitDiff(ctx, createdBy)
 }
 
 // Returns a new image identical to img but with cfg as its image configuration.
@@ -160,48 +158,29 @@ func configureImage(ctx context.Context, conn *containerd.Client, img containerd
 	return writeNewImage(ctx, conn, mfst, imgCfg, nil)
 }
 
-// Commits the diff of snapshotID as a new image layer appended to img.
+// Commits the diff of the container's snapshot as a new image layer appended
+// to its image.
 //
-// Creates a temporary lease to protect the new blob from GC until the
-// manifest's GC labels are written. When cfgOverride is not nil it replaces
-// the image config. The history entry holds createdBy. Returns the new image.
-func commitSnapshotDiff(ctx context.Context, conn *containerd.Client, img containerd.Image, snapshotID, snapshotterName string, cfgOverride *ocispec.ImageConfig, createdBy string) (agent.ImageID, error) {
-	leaseCtx, doneLease, err := conn.WithLease(ctx)
+// Creates a lease to protect the new blobs from GC until the manifest's GC
+// labels are written. The config set with [container.setImageConfig], if any,
+// replaces the image config. The history entry holds createdBy. Fails with
+// [agent.ErrUnsupportedFile] when a file the container changed has an access
+// control list ([container.refuseACLs]). Returns the new image.
+func (c *container) commitDiff(ctx context.Context, createdBy string) (agent.ImageID, error) {
+	if err := c.refuseACLs(ctx); err != nil {
+		return "", err
+	}
+	leaseCtx, doneLease, err := c.conn.WithLease(ctx)
 	if err != nil {
 		return "", crex.Wrapf(ErrContainer, err, "create lease")
 	}
 	defer doneLease(ctx)
 
-	snapshotter := conn.SnapshotService(snapshotterName)
-	layerDesc, err := rootfs.CreateDiff(leaseCtx, snapshotID, snapshotter, conn.DiffService())
-	if err != nil {
-		return "", crex.Wrapf(ErrContainer, err, "create diff")
-	}
-
-	diffID, err := uncompressedDigest(leaseCtx, conn, layerDesc)
-	if err != nil {
-		return "", crex.Wrapf(ErrContainer, err, "compute diff ID")
-	}
-
-	return appendLayerToImage(leaseCtx, conn, img, layerDesc, diffID, cfgOverride, createdBy)
-}
-
-// Computes the digest of the uncompressed content behind desc.
-//
-// Reads the compressed blob from the content store, decompresses it, and
-// returns the sha256 digest of the resulting stream.
-func uncompressedDigest(ctx context.Context, conn *containerd.Client, desc ocispec.Descriptor) (digest.Digest, error) {
-	lr, err := openLayerReader(ctx, conn.ContentStore(), desc)
+	layer, diffID, err := c.writeDiff(leaseCtx)
 	if err != nil {
 		return "", err
 	}
-	defer lr.Close()
-
-	digester := digest.SHA256.Digester()
-	if _, err := io.Copy(digester.Hash(), lr); err != nil {
-		return "", err
-	}
-	return digester.Digest(), nil
+	return appendLayerToImage(leaseCtx, c.conn, c.img, layer, diffID, c.config, createdBy)
 }
 
 // Creates a new image by appending a layer to img's manifest.

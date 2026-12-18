@@ -92,9 +92,10 @@ type Agent interface {
 
 	// Applies an uncompressed tar archive to the container's writable snapshot.
 	//
-	// Entries are applied as absolute paths in the container, keeping
-	// permissions, ownership, and timestamps. OCI whiteout entries follow the
-	// rules of image layers. The main process is not affected.
+	// Entries are applied as absolute paths in the container, keeping ownership,
+	// permissions, and timestamps. OCI whiteout entries follow the rules of
+	// image layers. The main process is not affected. Entries must belong to
+	// user and group IDs from 0 to 65534, which every container maps.
 	ImportContainerFiles(ctx context.Context, id ContainerID, r io.Reader) error
 
 	// Returns the config of the image [Agent.CommitContainer] will create.
@@ -112,8 +113,9 @@ type Agent interface {
 	//
 	// The image holds the changes in the writable snapshot and the config of
 	// [Agent.ReadContainerImageConfig], with a history entry with createdBy,
-	// which says how the image was made. The container's lease holds the
-	// image. The container is not affected.
+	// which says how the image was made. The container's lease holds the image.
+	// The container is not affected. Fails with [ErrUnsupportedFile] when a
+	// changed file has something an image cannot store, such as an ACL.
 	CommitContainer(ctx context.Context, id ContainerID, createdBy string) (ImageID, error)
 
 	// Removes the container and its writable snapshot.

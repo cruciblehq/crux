@@ -61,12 +61,14 @@ var procKept = []string{
 	"sys/kernel/cap_last_cap", // The highest capability, so runc can drop every capability.
 }
 
-// Mount of /proc, read only.
+// Mount of /proc, writable so runc can write the container's settings below
+// /proc/sys, which it does through this mount in a user namespace. runc makes
+// it read only afterwards ([withMaskedProc]).
 var procMount = specs.Mount{
 	Destination: procDir,
 	Type:        "proc",
 	Source:      "proc",
-	Options:     []string{"ro", "nosuid", "noexec", "nodev"},
+	Options:     []string{"nosuid", "noexec", "nodev"},
 }
 
 // Relaxes the baseline for every container, with the user of img.
@@ -76,8 +78,7 @@ var procMount = specs.Mount{
 // mechanism that expresses it exists, as the composition plan plans.
 func withRelaxationsToRun(img containerd.Image) oci.SpecOpts {
 	return oci.Compose(
-		withoutUserNamespace(),
-		withoutSeccompFilter(),
+		withSeccompAllowingOrdinaryCalls(),
 		withMaskedProc(),
 		withImageUser(img),
 		withReadableNewFiles(),
@@ -86,28 +87,23 @@ func withRelaxationsToRun(img containerd.Image) oci.SpecOpts {
 	)
 }
 
-// Removes the user namespace, which runc cannot start without ID mappings
-// and a root filesystem owned by the mapped IDs.
-func withoutUserNamespace() oci.SpecOpts {
+// Replaces the seccomp filter that kills at the first system call with one
+// that allows the calls ordinary programs make ([ordinarySeccompFilter]),
+// since no list of the system calls each container needs exists.
+func withSeccompAllowingOrdinaryCalls() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
-		s.Linux.Namespaces = slices.DeleteFunc(s.Linux.Namespaces, func(ns specs.LinuxNamespace) bool {
-			return ns.Type == specs.UserNamespace
-		})
+		filter, err := instanceSeccompFilter()
+		if err != nil {
+			return err
+		}
+		s.Linux.Seccomp = filter
 		return nil
 	}
 }
 
-// Removes the seccomp filter, since no list of the system calls each
-// container needs exists.
-func withoutSeccompFilter() oci.SpecOpts {
-	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
-		s.Linux.Seccomp = nil
-		return nil
-	}
-}
-
-// Mounts /proc read only, with every entry masked but [procKept], the
-// container's own processes, and the links into them.
+// Mounts /proc, made read only once runc has written the container's settings,
+// with every entry masked but [procKept], the container's own processes, and
+// the links into them.
 //
 // runc's init process reads /proc inside the container before it starts the
 // main process, and the mount stays. The entries come from the instance's
@@ -122,6 +118,7 @@ func withMaskedProc() oci.SpecOpts {
 		proc := procMount
 		proc.Options = slices.Clone(procMount.Options)
 		s.Mounts = append(s.Mounts, proc)
+		s.Linux.ReadonlyPaths = append(s.Linux.ReadonlyPaths, procDir)
 		s.Linux.MaskedPaths = masked
 		return nil
 	}

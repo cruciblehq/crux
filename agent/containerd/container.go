@@ -11,6 +11,7 @@ import (
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/leases"
+	"github.com/containerd/containerd/v2/core/snapshots"
 	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
@@ -26,8 +27,9 @@ import (
 // Suffixes appended to random IDs when naming container records and writable
 // snapshots.
 const (
-	containerIDSuffix = "container" // Suffix appended to random IDs when naming container records.
-	snapshotIDSuffix  = "snapshot"  // Suffix appended to random IDs when naming writable snapshots.
+	containerIDSuffix   = "container" // Suffix appended to random IDs when naming container records.
+	snapshotIDSuffix    = "snapshot"  // Suffix appended to random IDs when naming writable snapshots.
+	emptySnapshotSuffix = "empty"     // Suffix appended to random IDs when naming the empty parents of snapshots.
 )
 
 // Grace period for SIGTERM before SIGKILL is sent when a container stops.
@@ -54,6 +56,8 @@ type container struct {
 	config       *ocispec.ImageConfig         // Config of the image a commit creates; nil means use img's config.
 	snapshotID   string                       // Key of the active writable snapshot in the store.
 	snapshotter  string                       // Snapshotter name ("overlayfs").
+	ids          idBlock                      // Block of IDs the container's IDs map onto.
+	pool         *idBlocks                    // Pool ids goes back to when the container is removed; nil when ids belongs to a worker.
 	opts         agent.ExecOptions            // Process settings and network the main process starts with.
 	mounts       []specs.Mount                // Mounts added to the main process's spec; nil for none.
 	netns        string                       // Path of the network namespace the main process joins; empty for a new one.
@@ -65,13 +69,14 @@ type container struct {
 
 // Creates a container from the image in the agent's namespace.
 //
-// The container gets a persistent writable snapshot with the image as its
-// parent. Its main process starts from the baseline spec, with opts applied.
-// The container is not running. The lease also holds the image, so the image
-// stays while the container exists. Fails with [agent.ErrInvalidExecOptions]
-// when opts asks for a capability the agent does not grant,
-// [agent.ErrLeaseNotFound] when there is no such lease, and
-// [agent.ErrImageNotFound] when the store has no such image.
+// The container gets a persistent writable snapshot with the image as parent,
+// and a block of IDs of its own, which goes back to the pool when it removed.
+// Its main process starts from the baseline spec, with opts applied. The lease
+// also holds the image, so the image stays while the container exists. Fails
+// with [agent.ErrInvalidExecOptions] when opts asks for a capability the agent
+// does not grant, [agent.ErrLeaseNotFound] when there is no such lease,
+// [agent.ErrImageNotFound] when the store has no such image, and [ErrContainer]
+// when every block of IDs is held.
 func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (_ agent.ContainerID, err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
@@ -85,10 +90,16 @@ func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 		return "", err
 	}
 	defer release()
-	ctr, err := a.createContainer(ctx, a.namespace, namespaceCgroup(a.namespace), image, opts, nil)
+	ids, err := a.ids.take()
 	if err != nil {
 		return "", err
 	}
+	ctr, err := a.createContainer(ctx, a.namespace, namespaceCgroup(a.namespace), image, opts, nil, ids)
+	if err != nil {
+		a.ids.release(ids)
+		return "", err
+	}
+	ctr.pool = a.ids
 	ctr.lease = lease
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -206,18 +217,18 @@ func (a *Agent) container(id agent.ContainerID) (*container, func(), error) {
 	}, nil
 }
 
-// Creates a container from the image in namespace.
+// Creates a container from the image in namespace, with its IDs mapped onto ids.
 //
 // The container's cgroup is created under cgroupParent when it starts. Its
 // main process starts from the baseline spec, with opts applied and mounts
 // added. See [Agent.CreateContainer] for the rest.
-func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, opts agent.ExecOptions, mounts []specs.Mount) (*container, error) {
+func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, opts agent.ExecOptions, mounts []specs.Mount, ids idBlock) (*container, error) {
 	ctx = namespaces.WithNamespace(ctx, namespace)
 	img, err := a.unpackedImage(ctx, image)
 	if err != nil {
 		return nil, err
 	}
-	lease, snapshotID, err := a.leasedSnapshot(ctx, img)
+	lease, snapshotID, err := a.leasedSnapshot(ctx, img, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -230,6 +241,7 @@ func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent str
 		img:          img,
 		snapshotID:   snapshotID,
 		snapshotter:  overlayfsSnapshotter,
+		ids:          ids,
 		opts:         opts,
 		mounts:       mounts,
 	}, nil
@@ -248,19 +260,19 @@ func (a *Agent) unpackedImage(ctx context.Context, image agent.ImageID) (contain
 	return img, nil
 }
 
-// Prepares a writable snapshot for img under a new lease, and returns the
-// lease and the snapshot's key.
+// Prepares a writable snapshot for img under a new lease, with its files
+// mapped onto ids, and returns the lease and the snapshot's key.
 //
 // The lease keeps the snapshot and its content alive for the container's
 // lifetime. No container record references the snapshot until the container
 // starts, so without a lease the garbage collector can remove it (and with it
 // its directory on disk), which later breaks layer application.
-func (a *Agent) leasedSnapshot(ctx context.Context, img containerd.Image) (leases.Lease, string, error) {
+func (a *Agent) leasedSnapshot(ctx context.Context, img containerd.Image, ids idBlock) (leases.Lease, string, error) {
 	lease, err := a.conn.LeasesService().Create(ctx, leases.WithRandomID())
 	if err != nil {
 		return leases.Lease{}, "", crex.Wrapf(ErrContainer, err, "could not create lease")
 	}
-	snapshotID, err := a.prepareSnapshot(leases.WithLease(ctx, lease.ID), img)
+	snapshotID, err := a.prepareSnapshot(leases.WithLease(ctx, lease.ID), img, ids)
 	if err != nil {
 		_ = a.conn.LeasesService().Delete(ctx, lease)
 		return leases.Lease{}, "", err
@@ -268,23 +280,54 @@ func (a *Agent) leasedSnapshot(ctx context.Context, img containerd.Image) (lease
 	return lease, snapshotID, nil
 }
 
-// Prepares a new writable snapshot for img and returns its key.
+// Prepares a new writable snapshot for img, with its files mapped onto ids,
+// and returns its key.
 //
 // Computes the chain ID from img's diff IDs, then calls Prepare on the
-// overlayfs snapshotter with that chain ID as parent. The container keeps the
-// returned key, and [container.remove] removes the snapshot.
-func (a *Agent) prepareSnapshot(ctx context.Context, img containerd.Image) (string, error) {
+// overlayfs snapshotter with that chain ID as parent. The snapshotter mounts
+// the image's layers with the image's IDs mapped onto ids, so no file is
+// changed and the layers stay shared. The container keeps the returned key,
+// and [container.remove] removes the snapshot.
+func (a *Agent) prepareSnapshot(ctx context.Context, img containerd.Image, ids idBlock) (string, error) {
 	diffIDs, err := img.RootFS(ctx)
 	if err != nil {
 		return "", crex.Wrapf(ErrContainer, err, "could not read image rootfs")
 	}
 	parent := identity.ChainID(diffIDs).String()
+	if parent == "" {
+		if parent, err = a.prepareEmptyParent(ctx); err != nil {
+			return "", err
+		}
+	}
 
 	snapshotID := fmt.Sprintf("%s-%s", rand.Text(), snapshotIDSuffix)
-	if _, err := a.conn.SnapshotService(overlayfsSnapshotter).Prepare(ctx, snapshotID, parent); err != nil {
+	mapped := snapshots.WithLabels(ids.snapshotLabels())
+	if _, err := a.conn.SnapshotService(overlayfsSnapshotter).Prepare(ctx, snapshotID, parent, mapped); err != nil {
 		return "", crex.Wrap(ErrContainer, err)
 	}
 	return snapshotID, nil
+}
+
+// Commits an empty snapshot, held by the lease of ctx, and returns its key.
+//
+// Works as a parent of the snapshot for a container whose image has no layers.
+// A snapshot without a parent is bound to its directory with the container's
+// IDs mapped, which the instance's root cannot create files through. With a
+// parent, the snapshotter uses an overlay, as for every other container. The
+// container's own files are then in its upper directory, with the IDs of its
+// block, and the instance's root writes there directly.
+func (a *Agent) prepareEmptyParent(ctx context.Context) (string, error) {
+	sn := a.conn.SnapshotService(overlayfsSnapshotter)
+	key := fmt.Sprintf("%s-%s", rand.Text(), emptySnapshotSuffix)
+	active := fmt.Sprintf("%s-%s", key, snapshotIDSuffix)
+	if _, err := sn.Prepare(ctx, active, ""); err != nil {
+		return "", crex.Wrap(ErrContainer, err)
+	}
+	if err := sn.Commit(ctx, key, active); err != nil {
+		_ = sn.Remove(ctx, active)
+		return "", crex.Wrap(ErrContainer, err)
+	}
+	return key, nil
 }
 
 // Starts the container's main process.
@@ -334,8 +377,8 @@ func (c *container) start(ctx context.Context) error {
 //
 //   - the baseline ([withNothingAllowed]), which allows nothing;
 //   - the image's command, environment, and working directory, the rootfs and
-//     cgroup paths, and a process that keeps the container alive when the
-//     image has no command;
+//     cgroup paths, the mapping of the container's IDs onto its block, and a
+//     process that keeps the container alive when the image has no command;
 //   - the relaxations every container gets ([withRelaxationsToRun]);
 //   - the network namespace the agent created for the container, if any;
 //   - what the container's options ask for ([container.grants]);
@@ -345,6 +388,7 @@ func (c *container) specOpts(id string) []oci.SpecOpts {
 		withNothingAllowed(),
 		withImageCommand(c.img),
 		withRootfsAndCgroupPaths(containerCgroup(c.cgroupParent, id)),
+		withIDsMappedOnto(c.ids),
 		withKeepAliveCommand(),
 		withRelaxationsToRun(c.img),
 	}
@@ -457,15 +501,21 @@ func terminate(ctx context.Context, task containerd.Task, exitCh <-chan containe
 	return nil
 }
 
-// Removes the container's writable snapshot and its lease.
+// Removes the container's writable snapshot and its lease, and returns its
+// block of IDs to the pool when the block is the container's own.
 //
-// A snapshot or lease that no longer exists is not an error. Fails with
-// [agent.ErrContainerRunning] when the container is running.
+// No process runs as the block's IDs once the container is not running, so the
+// block goes back first. A snapshot or lease that no longer exists is not an
+// error. Fails with [agent.ErrContainerRunning] when the container is running.
 func (c *container) remove(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.task != nil {
 		return crex.Newf(agent.ErrContainerRunning, "container %q is running", c.id)
+	}
+	if c.pool != nil {
+		c.pool.release(c.ids)
+		c.pool = nil
 	}
 	ctx = namespaces.WithNamespace(ctx, c.namespace)
 	if err := c.conn.SnapshotService(c.snapshotter).Remove(ctx, c.snapshotID); err != nil && !errdefs.IsNotFound(err) {

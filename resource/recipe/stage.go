@@ -42,7 +42,6 @@ func buildOptions() agent.ExecOptions {
 			agent.SystemMountShm,
 		},
 		Capabilities: []agent.Capability{
-			agent.CapabilityAuditWrite,
 			agent.CapabilityChown,
 			agent.CapabilityDACOverride,
 			agent.CapabilityFowner,

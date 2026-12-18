@@ -48,7 +48,7 @@ type Socket struct {
 	serverCgroup string             // The server's cgroup, as a path from the root of the cgroup hierarchy.
 	id           uint32             // User and group ID of the server.
 	listener     *net.UnixListener  // Listening socket.
-	opener       *Opener            // Opener of the socket, which holds the program, its arguments, and its restart delays.
+	connector    *Connector         // Connector that opened the socket, which holds the program, its arguments, and its restart delays.
 	logger       *slog.Logger       // Receives the server's failures, naming the worker.
 	process      *process           // Server process that serves the socket; nil while none runs.
 	cancel       context.CancelFunc // Ends the server's supervision.
@@ -56,11 +56,11 @@ type Socket struct {
 }
 
 // Opens a socket in dir, a directory that must not exist, for a's worker, and
-// starts o's program to serve it.
+// starts o's program to serve it as serverID.
 //
 // Whatever an earlier run of the agent left in the server's cgroup is
 // killed first.
-func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
+func openSocket(dir string, o *Connector, a control.Assignment, serverID uint32) (*Socket, error) {
 	if err := a.Validate(); err != nil {
 		return nil, err
 	}
@@ -71,7 +71,7 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
-	s, err := newSocket(dir, o, a)
+	s, err := newSocket(dir, o, a, serverID)
 	if err != nil {
 		return nil, err
 	}
@@ -82,9 +82,9 @@ func openSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 }
 
 // Kills whatever an earlier run left in the cgroup of a's server, listens in
-// dir, and returns the socket with an ID for its server. Nothing serves the
+// dir, and returns the socket, to be served as serverID. Nothing serves the
 // socket yet.
-func newSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
+func newSocket(dir string, o *Connector, a control.Assignment, serverID uint32) (*Socket, error) {
 	serverCgroup := control.ServerCgroup(a.Cgroup)
 	if err := killLeftovers(context.Background(), serverCgroup); err != nil {
 		return nil, crex.From(err).
@@ -99,9 +99,9 @@ func newSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 		dir:          dir,
 		assigned:     a,
 		serverCgroup: serverCgroup,
-		id:           o.ids.take(),
+		id:           serverID,
 		listener:     listener,
-		opener:       o,
+		connector:    o,
 		logger:       o.logger.With("worker", a.Identity),
 		supervised:   make(chan struct{}),
 	}, nil
@@ -109,12 +109,10 @@ func newSocket(dir string, o *Opener, a control.Assignment) (*Socket, error) {
 
 // Starts the server of s and supervises it, restarting it after delays.
 //
-// When the server cannot start, the ID, the listener, and the directory of s
-// are released.
+// When the server cannot start, the listener and directory of s are released.
 func (s *Socket) serve(delays *retry.Backoff) error {
 	p, err := s.startProcess()
 	if err != nil {
-		s.opener.ids.release(s.id)
 		_ = s.listener.Close()
 		_ = os.RemoveAll(s.dir)
 		return err
@@ -185,8 +183,8 @@ func (s *Socket) Mount() specs.Mount {
 }
 
 // Stops supervising the server and stops it, kills whatever is left in its
-// cgroup and removes the cgroup, closes the socket, removes the socket's
-// directory, and frees the server's user ID.
+// cgroup and removes the cgroup, closes the socket, and removes the socket's
+// directory. No process runs as the server's ID afterwards.
 //
 // Every step runs even when an earlier one fails, and the failures are joined.
 func (s *Socket) Close() error {
@@ -202,7 +200,6 @@ func (s *Socket) Close() error {
 			Reason("the directory %s could not be removed", s.dir).
 			Err())
 	}
-	s.opener.ids.release(s.id)
 	return crex.From(errors.Join(errs...)).
 		Description("cannot close the socket of a worker").
 		Err()

@@ -10,4 +10,5 @@ var (
 	ErrBlueprint     = crex.New("blueprint operation failed")
 	ErrPull          = crex.New("pull failed")
 	ErrInvalidConfig = crex.New("invalid config")
+	ErrIDExists      = crex.New("user or group ID exists")
 )

@@ -200,3 +200,13 @@ func withRootfsAndCgroupPaths(cgroupsPath string) oci.SpecOpts {
 		return nil
 	}
 }
+
+// Maps the user and group IDs of the container's user namespace onto ids, so
+// its root is an unprivileged user of the instance.
+func withIDsMappedOnto(ids idBlock) oci.SpecOpts {
+	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
+		s.Linux.UIDMappings = ids.mappings()
+		s.Linux.GIDMappings = ids.mappings()
+		return nil
+	}
+}

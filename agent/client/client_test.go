@@ -250,6 +250,7 @@ func TestErrorCodeSentinels(t *testing.T) {
 		{agent.ErrorCodeBlueprintRunning, agent.ErrBlueprintRunning},
 		{agent.ErrorCodeBlueprintNotRunning, agent.ErrBlueprintNotRunning},
 		{agent.ErrorCodeUnsupportedLocalResource, agent.ErrUnsupportedLocalResource},
+		{agent.ErrorCodeUnsupportedFile, agent.ErrUnsupportedFile},
 		{agent.ErrorCodeInvalidDigest, agent.ErrInvalidDigest},
 		{agent.ErrorCodeAgentNotEnrolled, agent.ErrNotEnrolled},
 		{agent.ErrorCodeEndpointNotFound, agent.ErrEndpointNotFound},

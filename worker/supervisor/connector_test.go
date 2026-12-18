@@ -21,6 +21,9 @@ var (
 	testWorker    = manifest.Worker{Name: "main"}
 )
 
+// The last ID of the first block the agent assigns.
+const testServerID uint32 = 131071
+
 func testIdentity() worker.Identity {
 	return worker.Identity{
 		Blueprint: testBlueprint,
@@ -61,7 +64,7 @@ func testJournal(t *testing.T) (string, <-chan []byte) {
 	return path, entries
 }
 
-func newOpenerWithJournal(t *testing.T, program string) (*Opener, <-chan []byte) {
+func newConnectorWithJournal(t *testing.T, program string) (*Connector, <-chan []byte) {
 	t.Helper()
 	// Socket paths are limited to about 100 bytes, which t.TempDir can exceed.
 	base, err := os.MkdirTemp("/tmp", "wl")
@@ -70,7 +73,7 @@ func newOpenerWithJournal(t *testing.T, program string) (*Opener, <-chan []byte)
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
 	journal, entries := testJournal(t)
-	o, err := newJournaledOpener(base, program, nil, journal, slog.New(slog.NewTextHandler(testLog{t}, nil)))
+	o, err := newJournaledConnector(base, program, nil, journal, slog.New(slog.NewTextHandler(testLog{t}, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,18 +89,18 @@ func (l testLog) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func newOpener(t *testing.T, program string) *Opener {
+func newConnector(t *testing.T, program string) *Connector {
 	t.Helper()
-	o, _ := newOpenerWithJournal(t, program)
+	o, _ := newConnectorWithJournal(t, program)
 	return o
 }
 
-func TestNewOpenerEmptiesDir(t *testing.T) {
+func TestNewConnectorEmptiesDir(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(dir+"/left", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o, err := NewOpener(dir, "/usr/local/bin/cruxw", nil, nil)
+	o, err := NewConnector(dir, "/usr/local/bin/cruxw", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,9 +113,9 @@ func TestNewOpenerEmptiesDir(t *testing.T) {
 	}
 }
 
-func TestOpenerOpen(t *testing.T) {
+func TestConnectorOpen(t *testing.T) {
 	cg := workerCgroup(t)
-	sock, err := newOpener(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cg)
+	sock, err := newConnector(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cg, testServerID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,20 +125,26 @@ func TestOpenerOpen(t *testing.T) {
 	}
 }
 
-func TestOpenerOpen_InvalidIdentity(t *testing.T) {
-	if _, err := newOpener(t, "/usr/local/bin/cruxw").Open(manifest.BlueprintID{}, testReplica, testWorker, "/crux/worker"); !errors.Is(err, control.ErrInvalidAssignment) {
+func TestConnectorOpen_Root(t *testing.T) {
+	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "/crux/worker", 0); !errors.Is(err, ErrInvalidUserID) {
+		t.Errorf("Open() = %v, want %v", err, ErrInvalidUserID)
+	}
+}
+
+func TestConnectorOpen_InvalidIdentity(t *testing.T) {
+	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(manifest.BlueprintID{}, testReplica, testWorker, "/crux/worker", testServerID); !errors.Is(err, control.ErrInvalidAssignment) {
 		t.Errorf("Open() = %v, want %v", err, control.ErrInvalidAssignment)
 	}
 }
 
-func TestOpenerOpen_InvalidCgroup(t *testing.T) {
-	if _, err := newOpener(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "crux/worker"); !errors.Is(err, control.ErrInvalidAssignment) {
+func TestConnectorOpen_InvalidCgroup(t *testing.T) {
+	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "crux/worker", testServerID); !errors.Is(err, control.ErrInvalidAssignment) {
 		t.Errorf("Open() = %v, want %v", err, control.ErrInvalidAssignment)
 	}
 }
 
 func TestDialJournal(t *testing.T) {
-	o, entries := newOpenerWithJournal(t, "/usr/local/bin/cruxw")
+	o, entries := newConnectorWithJournal(t, "/usr/local/bin/cruxw")
 	f, err := o.dialJournal()
 	if err != nil {
 		t.Fatalf("dialJournal() = %v, want nil", err)
@@ -150,7 +159,7 @@ func TestDialJournal(t *testing.T) {
 }
 
 func TestDialJournalMissing(t *testing.T) {
-	o, err := newJournaledOpener(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"), nil)
+	o, err := newJournaledConnector(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

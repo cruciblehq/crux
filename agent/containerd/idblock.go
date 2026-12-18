@@ -1,9 +1,10 @@
-package supervisor
+package containerd
 
 import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -11,15 +12,35 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/containerd/containerd/v2/core/snapshots"
+	"github.com/opencontainers/runtime-spec/specs-go"
+
 	"github.com/cruciblehq/crux/crex"
 )
 
-// First user and group ID the agent assigns.
+// User and group IDs in a block, the full range of a user namespace.
+const blockSize = 65536
+
+// First user and group ID the agent assigns, the first ID of block 1.
 //
 // The IDs of the operating system are fixed when the machine image is built
-// and lie below it. The agent assigns every other one, so each user namespace
-// can take a block of 65536 IDs later.
-const firstID = 65536
+// and lie below it, in block 0. The agent assigns every other one.
+const firstID = blockSize
+
+// Index of the first block the agent assigns.
+const firstBlock = firstID / blockSize
+
+// Index of the last block the agent assigns. The block above it holds
+// 4294967295, which the kernel reads as no ID.
+const lastBlock = 65534
+
+// IDs a container maps from its ID 0. These are every ID of its block but the
+// last, which is the ID of the server of its worker's socket.
+const mappedIDs = blockSize - 1
+
+// containerd's form of an ID mapping in a snapshot label, with the first
+// container ID, the first host ID, and the number of IDs.
+const snapshotMappingFormat = "%d:%d:%d"
 
 // Description of errors from [CheckIDs].
 const descCheckIDs = "cannot take the user and group IDs of the agent"
@@ -27,42 +48,79 @@ const descCheckIDs = "cannot take the user and group IDs of the agent"
 // Directory of the files that give the instance's users and groups.
 const etcDir = "/etc"
 
-// User and group IDs the agent assigns to the sockets' servers, from [firstID]
-// up, one to each server, which is both its user and its group.
+// Block of [blockSize] user and group IDs, identified by its first ID.
 //
-// Released IDs are assigned again before new ones, so the IDs in use stay
-// below [firstID] plus the most servers that ran at once. The kernel's limit
-// on processes bounds that, far below the largest ID.
-type idPool struct {
+// A container maps its IDs 0 to [mappedIDs] - 1 onto the block, in order. The
+// server of a worker's socket runs as the block's last ID, which no process
+// in the worker's containers can become.
+type idBlock uint32
+
+// Returns the user and group ID of the server of the socket of the worker
+// that holds b.
+func (b idBlock) serverID() uint32 {
+	return uint32(b) + mappedIDs
+}
+
+// Returns the mapping of a container's IDs onto b.
+func (b idBlock) mappings() []specs.LinuxIDMapping {
+	return []specs.LinuxIDMapping{
+		{ContainerID: 0, HostID: uint32(b), Size: mappedIDs},
+	}
+}
+
+// Returns the labels that make the overlay snapshotter mount a snapshot with
+// a container's IDs mapped onto b, as [idBlock.mappings] maps them.
+func (b idBlock) snapshotLabels() map[string]string {
+	mapping := fmt.Sprintf(snapshotMappingFormat, 0, uint32(b), mappedIDs)
+	return map[string]string{
+		snapshots.LabelSnapshotUIDMapping: mapping,
+		snapshots.LabelSnapshotGIDMapping: mapping,
+	}
+}
+
+// Blocks of user and group IDs the agent assigns, from [firstBlock] to
+// [lastBlock], each to one worker or to one container of a lease.
+//
+// Released blocks are assigned again before new ones.
+type idBlocks struct {
 	mu   sync.Mutex // Protects next and free.
-	next uint32     // Lowest ID never assigned.
-	free []uint32   // IDs released, assigned again last released first.
+	next uint32     // Index of the lowest block never assigned.
+	free []idBlock  // Blocks released, assigned again last released first.
 }
 
-// Returns a new pool with every ID free.
-func newIDPool() *idPool {
-	return &idPool{next: firstID}
+// Returns a new pool with every block free.
+func newIDBlocks() *idBlocks {
+	return &idBlocks{next: firstBlock}
 }
 
-// Assigns a free ID and returns it.
-func (p *idPool) take() uint32 {
+// Assigns a free block and returns it.
+//
+// Fails with [ErrContainer] when every block is assigned.
+func (p *idBlocks) take() (idBlock, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if n := len(p.free); n > 0 {
-		id := p.free[n-1]
+		b := p.free[n-1]
 		p.free = p.free[:n-1]
-		return id
+		return b, nil
 	}
-	id := p.next
+	if p.next > lastBlock {
+		return 0, crex.Fail(ErrContainer).
+			Reason("each of the %d blocks of user and group IDs is held by a worker or a container", crex.Safe(lastBlock)).
+			Transient().
+			Err()
+	}
+	b := idBlock(p.next * blockSize)
 	p.next++
-	return id
+	return b, nil
 }
 
-// Frees id, which [idPool.take] returned, so it can be assigned again.
-func (p *idPool) release(id uint32) {
+// Frees b, which [idBlocks.take] returned, so it can be assigned again. No
+// process may run as any of its IDs.
+func (p *idBlocks) release(b idBlock) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.free = append(p.free, id)
+	p.free = append(p.free, b)
 }
 
 // Checks that no user, group, or subordinate ID range of the instance reaches

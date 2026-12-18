@@ -26,6 +26,7 @@ const (
 	ErrorCodeBlueprintRunning         ErrorCode = "blueprint_running"          // The blueprint is running.
 	ErrorCodeBlueprintNotRunning      ErrorCode = "blueprint_not_running"      // The blueprint is not running.
 	ErrorCodeUnsupportedLocalResource ErrorCode = "unsupported_local_resource" // The agent does not accept local resources.
+	ErrorCodeUnsupportedFile          ErrorCode = "unsupported_file"           // A file in the container cannot be stored in an image.
 	ErrorCodeInvalidDigest            ErrorCode = "invalid_digest"             // An archive does not have the digest its reference names.
 	ErrorCodeAgentNotEnrolled         ErrorCode = "agent_not_enrolled"         // The agent serves only enrollment until it is enrolled.
 	ErrorCodeAgentEnrolled            ErrorCode = "agent_enrolled"             // The agent is enrolled and refuses enrollment.
@@ -48,6 +49,7 @@ var errorCodeStatus = map[ErrorCode]int{
 	ErrorCodeBlueprintRunning:         http.StatusConflict,
 	ErrorCodeBlueprintNotRunning:      http.StatusConflict,
 	ErrorCodeUnsupportedLocalResource: http.StatusForbidden,
+	ErrorCodeUnsupportedFile:          http.StatusUnprocessableEntity,
 	ErrorCodeInvalidDigest:            http.StatusConflict,
 	ErrorCodeAgentNotEnrolled:         http.StatusForbidden,
 	ErrorCodeAgentEnrolled:            http.StatusConflict,

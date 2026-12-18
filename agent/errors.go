@@ -19,6 +19,7 @@ var (
 	ErrBlueprintRunning         = crex.New("blueprint running")
 	ErrBlueprintNotRunning      = crex.New("blueprint not running")
 	ErrUnsupportedLocalResource = crex.New("unsupported local resource")
+	ErrUnsupportedFile          = crex.New("unsupported file")
 	ErrInvalidDigest            = crex.New("invalid digest")
 	ErrEndpointNotFound         = crex.New("endpoint not found")
 	ErrUnavailable              = crex.New("agent is unavailable")

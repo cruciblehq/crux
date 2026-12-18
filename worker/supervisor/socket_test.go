@@ -135,8 +135,8 @@ func openTestSocket(t *testing.T, cgroupPath string) *Socket {
 
 func openJournaledSocket(t *testing.T, cgroupPath string) (*Socket, <-chan []byte) {
 	t.Helper()
-	o, entries := newOpenerWithJournal(t, serverProgram(t))
-	sock, err := o.Open(testBlueprint, testReplica, testWorker, cgroupPath)
+	o, entries := newConnectorWithJournal(t, serverProgram(t))
+	sock, err := o.Open(testBlueprint, testReplica, testWorker, cgroupPath, testServerID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,9 +271,6 @@ func TestSocketServerUser(t *testing.T) {
 			}
 		}
 	}
-	if sock.id < firstID {
-		t.Errorf("id = %d, want at least %d", sock.id, firstID)
-	}
 }
 
 func TestSocketServerNamespaces(t *testing.T) {
@@ -295,8 +292,8 @@ func TestSocketServerNamespaces(t *testing.T) {
 
 func TestSocketServerLogsToJournal(t *testing.T) {
 	cg := workerCgroup(t)
-	o, entries := newOpenerWithJournal(t, serverProgram(t))
-	sock, err := o.Open(testBlueprint, testReplica, testWorker, cg)
+	o, entries := newConnectorWithJournal(t, serverProgram(t))
+	sock, err := o.Open(testBlueprint, testReplica, testWorker, cg, testServerID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +347,7 @@ func TestSocketMount(t *testing.T) {
 
 func TestSocketCloseRemovesDirAndCgroup(t *testing.T) {
 	cg := workerCgroup(t)
-	sock, err := newOpener(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cg)
+	sock, err := newConnector(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cg, testServerID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -362,9 +359,6 @@ func TestSocketCloseRemovesDirAndCgroup(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(cgroup.Root, sock.serverCgroup)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Stat(cgroup) = %v, want %v", err, os.ErrNotExist)
-	}
-	if inUse := int(sock.opener.ids.next-firstID) - len(sock.opener.ids.free); inUse != 0 {
-		t.Errorf("IDs in use = %d, want 0 once the socket is closed", inUse)
 	}
 }
 
@@ -394,7 +388,7 @@ func TestSocketRestartsServer(t *testing.T) {
 
 func TestSocketMissingProgram(t *testing.T) {
 	cg := workerCgroup(t)
-	_, err := newOpener(t, "/nonexistent/cruxw").Open(testBlueprint, testReplica, testWorker, cg)
+	_, err := newConnector(t, "/nonexistent/cruxw").Open(testBlueprint, testReplica, testWorker, cg, testServerID)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Open() = %v, want %v", err, os.ErrNotExist)
 	}

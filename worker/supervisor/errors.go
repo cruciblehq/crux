@@ -2,4 +2,4 @@ package supervisor
 
 import "github.com/cruciblehq/crux/crex"
 
-var ErrIDExists = crex.New("user or group ID exists")
+var ErrInvalidUserID = crex.New("invalid user ID")

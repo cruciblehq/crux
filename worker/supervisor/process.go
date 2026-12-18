@@ -42,7 +42,7 @@ type process struct {
 	err     error         // Why the process exited; set before exited is closed.
 }
 
-// Starts the opener's program in the server's cgroup, and sends it the worker
+// Starts the connector's program in the server's cgroup, and sends it the worker
 // of s over a new control connection.
 //
 // The process is killed once the server's end of the control connection closes,
@@ -102,7 +102,7 @@ func newConn(a control.Assignment) (*control.Conn, *control.Conn, error) {
 	return ours, theirs, nil
 }
 
-// Starts the opener's program in the server's cgroup, as the user and group of
+// Starts the connector's program in the server's cgroup, as the user and group of
 // the server, with copies of the listening socket, of ctl, and of a new socket
 // connected to journald.
 func (s *Socket) spawn(ctl *control.Conn) (*exec.Cmd, error) {
@@ -116,10 +116,10 @@ func (s *Socket) spawn(ctl *control.Conn) (*exec.Cmd, error) {
 			Description(descStartServer).
 			Err()
 	}
-	program := s.opener.program
+	program := s.connector.program
 	cmd := &exec.Cmd{
 		Path:        program,
-		Args:        append([]string{program}, s.opener.args...),
+		Args:        append([]string{program}, s.connector.args...),
 		Env:         []string{},
 		Dir:         "/",
 		Stderr:      os.Stderr,
@@ -152,7 +152,7 @@ func (s *Socket) serverFiles(ctl *control.Conn) ([]*os.File, error) {
 			Description(descStartServer).
 			Err()
 	}
-	journal, err := s.opener.dialJournal()
+	journal, err := s.connector.dialJournal()
 	if err != nil {
 		closeFiles([]*os.File{listener, end})
 		return nil, err
