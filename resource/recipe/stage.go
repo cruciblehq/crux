@@ -28,34 +28,6 @@ type stageState struct {
 	env     map[string]string // Accumulated environment overrides for subsequent steps.
 }
 
-// Returns a build container's options: the instance's network, a writable root
-// filesystem, /dev, and the capabilities installing software takes as root,
-// such as changing the owners of files, the users of processes, and the
-// capabilities of files.
-func buildOptions() agent.ExecOptions {
-	return agent.ExecOptions{
-		HostNetwork:  true,
-		WritableRoot: true,
-		SystemMounts: []agent.SystemMount{
-			agent.SystemMountDev,
-			agent.SystemMountDevpts,
-			agent.SystemMountShm,
-		},
-		Capabilities: []agent.Capability{
-			agent.CapabilityChown,
-			agent.CapabilityDACOverride,
-			agent.CapabilityFowner,
-			agent.CapabilityFsetid,
-			agent.CapabilityKill,
-			agent.CapabilitySetfcap,
-			agent.CapabilitySetgid,
-			agent.CapabilitySetpcap,
-			agent.CapabilitySetuid,
-			agent.CapabilitySysChroot,
-		},
-	}
-}
-
 // Runs a single stage in the lease.
 //
 // Imports the base image and executes each step in order. stageImages is
@@ -63,9 +35,9 @@ func buildOptions() agent.ExecOptions {
 // stage has a name, making it available as a copy source for later stages.
 // The caller is responsible for removing the returned container.
 func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.ContainerID, error) {
-	// Build steps need network access, such as to fetch packages, and to act
-	// as root on the image's files, so the build asks for both.
-	ctr, err := b.importBase(ctx, lease, stage, buildOptions())
+	// The agent's build profile gives the steps what building takes, such as
+	// network access to fetch packages and acting as root on the image's files.
+	ctr, err := b.importBase(ctx, lease, stage)
 	if err != nil {
 		return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 	}
@@ -106,14 +78,14 @@ func stepError(err error, stage string, step *manifest.Step) error {
 }
 
 // Resolves and imports the base image for a stage into the lease, and creates
-// a container from it in the lease.
+// a container from it in the lease, with the agent's build profile.
 //
 // When stage.From is empty the stage starts from scratch and a minimal empty
 // OCI image is imported. When From is set, the referenced runtime is pulled
 // and its image archive ([manifest.ImageFile]) is imported through the agent.
-func (b *Builder) importBase(ctx context.Context, lease agent.LeaseID, stage *manifest.Stage, opts agent.ExecOptions) (agent.ContainerID, error) {
+func (b *Builder) importBase(ctx context.Context, lease agent.LeaseID, stage *manifest.Stage) (agent.ContainerID, error) {
 	if stage.From == "" {
-		return b.importScratch(ctx, lease, opts)
+		return b.importScratch(ctx, lease)
 	}
 
 	ref, err := b.src.Parse(string(manifest.TypeRuntime), stage.From)
@@ -136,14 +108,15 @@ func (b *Builder) importBase(ctx context.Context, lease agent.LeaseID, stage *ma
 	if err != nil {
 		return "", err
 	}
-	return b.agent.CreateContainer(ctx, lease, img, opts)
+	return b.agent.CreateContainer(ctx, lease, img, agent.ProfileBuild, agent.ExecOptions{})
 }
 
 // Creates and imports a minimal empty (scratch) OCI image into the lease.
 //
 // The image has no layers and an empty configuration. It is imported through
-// the agent and a container is created from it in the lease.
-func (b *Builder) importScratch(ctx context.Context, lease agent.LeaseID, opts agent.ExecOptions) (agent.ContainerID, error) {
+// the agent and a container is created from it in the lease, with the agent's
+// build profile.
+func (b *Builder) importScratch(ctx context.Context, lease agent.LeaseID) (agent.ContainerID, error) {
 	pr, pw := io.Pipe()
 	go func() {
 		pw.CloseWithError(writeScratchTar(pw, runtime.GOARCH))
@@ -152,5 +125,5 @@ func (b *Builder) importScratch(ctx context.Context, lease agent.LeaseID, opts a
 	if err != nil {
 		return "", err
 	}
-	return b.agent.CreateContainer(ctx, lease, img, opts)
+	return b.agent.CreateContainer(ctx, lease, img, agent.ProfileBuild, agent.ExecOptions{})
 }

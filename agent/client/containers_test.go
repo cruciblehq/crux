@@ -47,15 +47,15 @@ func TestCreateContainer(t *testing.T) {
 		if info.Image != "sha256:1" {
 			t.Errorf("Image = %q, want %q", info.Image, "sha256:1")
 		}
-		if !info.Options.HostNetwork {
-			t.Error("HostNetwork = false, want true")
+		if info.Profile != agent.ProfileBuild {
+			t.Errorf("Profile = %q, want %q", info.Profile, agent.ProfileBuild)
 		}
 		w.Header().Set(xhttp.HeaderLocation, agent.ContainerPath("c1"))
 		writeBody(t, w, http.StatusCreated, agent.MediaTypeContainer, agent.Container{ID: "c1"})
 	})
 	c := serveClient(t, mux)
 
-	id, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ExecOptions{HostNetwork: true})
+	id, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileBuild, agent.ExecOptions{})
 	if err != nil {
 		t.Fatalf("CreateContainer() = %v, want nil", err)
 	}
@@ -71,7 +71,7 @@ func TestCreateContainerImageNotFound(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ExecOptions{}); !errors.Is(err, agent.ErrImageNotFound) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrImageNotFound) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrImageNotFound)
 	}
 }

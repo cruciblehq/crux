@@ -42,14 +42,14 @@ func TestContainerNotFound(t *testing.T) {
 func TestCreateContainerClosed(t *testing.T) {
 	c := testAgent(t)
 	c.closed.Store(true)
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:def", agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:def", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrClosed)
 	}
 }
 
 func TestCreateContainerLeaseNotFound(t *testing.T) {
 	c := testAgent(t)
-	if _, err := c.CreateContainer(context.Background(), "missing", "sha256:def", agent.ExecOptions{}); !errors.Is(err, agent.ErrLeaseNotFound) {
+	if _, err := c.CreateContainer(context.Background(), "missing", "sha256:def", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrLeaseNotFound) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrLeaseNotFound)
 	}
 }

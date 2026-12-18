@@ -73,9 +73,6 @@ func TestNewBlueprintLayout(t *testing.T) {
 	if w.opts.Env["KEY"] != "value" {
 		t.Errorf("worker env KEY = %q, want %q", w.opts.Env["KEY"], "value")
 	}
-	if w.opts.HostNetwork {
-		t.Error("worker HostNetwork = true, want false")
-	}
 }
 
 func TestNewBlueprintKeepsImages(t *testing.T) {

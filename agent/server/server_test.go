@@ -27,6 +27,7 @@ type fakeAgent struct {
 	path      string
 	body      string
 	command   string
+	profile   agent.Profile
 	opts      agent.ExecOptions
 	createdBy string
 	config    agent.ImageConfig
@@ -88,9 +89,10 @@ func (f *fakeAgent) ReadImageConfig(_ context.Context, image agent.ImageID) (age
 	return agent.ImageConfig{User: "image"}, nil
 }
 
-func (f *fakeAgent) CreateContainer(_ context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (agent.ContainerID, error) {
+func (f *fakeAgent) CreateContainer(_ context.Context, lease agent.LeaseID, image agent.ImageID, profile agent.Profile, opts agent.ExecOptions) (agent.ContainerID, error) {
 	f.lease = lease
 	f.image = image
+	f.profile = profile
 	f.opts = opts
 	if f.err != nil {
 		return "", f.err

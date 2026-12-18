@@ -129,7 +129,7 @@ func classify(err error) agent.ErrorCode {
 		return agent.ErrorCodeUnavailable
 	case errors.Is(err, agent.ErrInvalidBlueprintInfo),
 		errors.Is(err, agent.ErrInvalidExecMessage),
-		errors.Is(err, agent.ErrInvalidExecOptions),
+		errors.Is(err, agent.ErrInvalidProfile),
 		errors.Is(err, manifest.ErrInvalidBlueprintID),
 		errors.Is(err, xhttp.ErrUnexpectedContentType),
 		errors.Is(err, xhttp.ErrInvalidBody),

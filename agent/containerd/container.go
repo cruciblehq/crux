@@ -58,7 +58,8 @@ type container struct {
 	snapshotter  string                       // Snapshotter name ("overlayfs").
 	ids          idBlock                      // Block of IDs the container's IDs map onto.
 	pool         *idBlocks                    // Pool ids goes back to when the container is removed; nil when ids belongs to a worker.
-	opts         agent.ExecOptions            // Process settings and network the main process starts with.
+	profile      agent.Profile                // What the container's baseline is relaxed for; none for workers.
+	opts         agent.ExecOptions            // Process settings the main process starts with.
 	mounts       []specs.Mount                // Mounts added to the main process's spec; nil for none.
 	netns        string                       // Path of the network namespace the main process joins; empty for a new one.
 	mu           sync.Mutex                   // Serializes operations on the container.
@@ -71,18 +72,18 @@ type container struct {
 //
 // The container gets a persistent writable snapshot with the image as parent,
 // and a block of IDs of its own, which goes back to the pool when it removed.
-// Its main process starts from the baseline spec, with opts applied. The lease
-// also holds the image, so the image stays while the container exists. Fails
-// with [agent.ErrInvalidExecOptions] when opts asks for a capability the agent
-// does not grant, [agent.ErrLeaseNotFound] when there is no such lease,
+// Its main process starts from the baseline spec, relaxed by profile, with opts
+// applied. The lease also holds the image, so the image stays while the
+// container exists. Fails with [agent.ErrInvalidProfile] when the agent does
+// not define profile, [agent.ErrLeaseNotFound] when there is no such lease,
 // [agent.ErrImageNotFound] when the store has no such image, and [ErrContainer]
 // when every block of IDs is held.
-func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (_ agent.ContainerID, err error) {
+func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, profile agent.Profile, opts agent.ExecOptions) (_ agent.ContainerID, err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
-	if err := opts.Validate(); err != nil {
+	if err := profile.Validate(); err != nil {
 		return "", err
 	}
 	release, err := a.useLease(lease)
@@ -100,6 +101,7 @@ func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 		return "", err
 	}
 	ctr.pool = a.ids
+	ctr.profile = profile
 	ctr.lease = lease
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -381,7 +383,8 @@ func (c *container) start(ctx context.Context) error {
 //     process that keeps the container alive when the image has no command;
 //   - the relaxations every container gets ([withRelaxationsToRun]);
 //   - the network namespace the agent created for the container, if any;
-//   - what the container's options ask for ([container.grants]);
+//   - the main process's options, and what the container's profile grants
+//     ([container.grants]);
 //   - the mounts the container was created with, such as a worker's socket.
 func (c *container) specOpts(id string) []oci.SpecOpts {
 	opts := []oci.SpecOpts{
@@ -405,25 +408,10 @@ func (c *container) specOpts(id string) []oci.SpecOpts {
 	return opts
 }
 
-// Returns the options that grant what the container's options ask for, keeping
-// container management independent of what the container is used for.
+// Returns the options that set the main process's options and grant what the
+// container's profile grants ([profileGrants]).
 func (c *container) grants() []oci.SpecOpts {
-	opts := []oci.SpecOpts{
-		withProcessOptions(c.opts),
-	}
-	if c.opts.HostNetwork {
-		opts = append(opts, oci.WithHostNamespace(specs.NetworkNamespace), withInstanceResolvConf())
-	}
-	if len(c.opts.Capabilities) > 0 {
-		opts = append(opts, withCapabilities(c.opts.Capabilities))
-	}
-	if len(c.opts.SystemMounts) > 0 {
-		opts = append(opts, withSystemMounts(c.opts.SystemMounts))
-	}
-	if c.opts.WritableRoot {
-		opts = append(opts, withWritableRoot())
-	}
-	return opts
+	return append([]oci.SpecOpts{withProcessOptions(c.opts)}, profileGrants[c.profile].specOpts()...)
 }
 
 // Creates and starts the main task of ctn and returns it with its exit channel.

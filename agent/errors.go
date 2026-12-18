@@ -6,7 +6,7 @@ var (
 	ErrInvalidErrorCode         = crex.New("invalid error code")
 	ErrInvalidError             = crex.New("invalid error response")
 	ErrInvalidExecMessage       = crex.New("invalid exec message")
-	ErrInvalidExecOptions       = crex.New("invalid exec options")
+	ErrInvalidProfile           = crex.New("invalid profile")
 	ErrInvalidBlueprintInfo     = crex.New("invalid blueprint info")
 	ErrLeaseNotFound            = crex.New("lease not found")
 	ErrImageNotFound            = crex.New("image not found")

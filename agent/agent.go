@@ -63,8 +63,10 @@ type Agent interface {
 	// Creates a container from the image, held by the lease.
 	//
 	// The container gets a persistent writable snapshot with the image as its
-	// parent. opts apply to its main process. The container is not running.
-	CreateContainer(ctx context.Context, lease LeaseID, image ImageID, opts ExecOptions) (ContainerID, error)
+	// parent. profile relaxes its baseline, and opts apply to its main process.
+	// The container is not running. Fails with [ErrInvalidProfile] when the
+	// agent does not define profile.
+	CreateContainer(ctx context.Context, lease LeaseID, image ImageID, profile Profile, opts ExecOptions) (ContainerID, error)
 
 	// Starts the container's main process.
 	//

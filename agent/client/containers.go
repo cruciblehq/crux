@@ -11,10 +11,11 @@ import (
 )
 
 // Creates a container from the image, held by the lease.
-func (c *Client) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, opts agent.ExecOptions) (agent.ContainerID, error) {
+func (c *Client) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, profile agent.Profile, opts agent.ExecOptions) (agent.ContainerID, error) {
 	var ctr agent.Container
 	info := agent.ContainerInfo{
 		Image:   image,
+		Profile: profile,
 		Options: opts,
 	}
 	s := subject{

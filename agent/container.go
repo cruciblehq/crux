@@ -16,8 +16,9 @@ type Container struct {
 
 // Describes a container to create.
 type ContainerInfo struct {
-	Image   ImageID     `codec:"image"`   // Image the container is created from.
-	Options ExecOptions `codec:"options"` // The main process's options.
+	Image   ImageID     `codec:"image"`             // Image the container is created from.
+	Profile Profile     `codec:"profile,omitempty"` // What the container's baseline is relaxed for; none when empty.
+	Options ExecOptions `codec:"options"`           // The main process's options.
 }
 
 // Requests an image from a container's current state.

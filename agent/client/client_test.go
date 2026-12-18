@@ -141,7 +141,7 @@ func TestCloseLaterCallsFail(t *testing.T) {
 	if err := c.Health(context.Background()); !errors.Is(err, agent.ErrClosed) {
 		t.Errorf("Health() = %v, want %v", err, agent.ErrClosed)
 	}
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrClosed)
 	}
 }
@@ -352,7 +352,7 @@ func TestUnexpectedContentType(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ExecOptions{}); !errors.Is(err, ErrCruxd) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, ErrCruxd) {
 		t.Errorf("CreateContainer() = %v, want %v", err, ErrCruxd)
 	}
 }

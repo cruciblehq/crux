@@ -17,7 +17,7 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	id, err := s.agent.CreateContainer(r.Context(), leaseID(r), info.Image, info.Options)
+	id, err := s.agent.CreateContainer(r.Context(), leaseID(r), info.Image, info.Profile, info.Options)
 	if err != nil {
 		fail(w, err)
 		return

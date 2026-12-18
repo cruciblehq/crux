@@ -5,12 +5,47 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/opencontainers/runtime-spec/specs-go"
+
 	"github.com/cruciblehq/crux/agent"
 )
 
+func TestProfileGrantsCoverEveryProfile(t *testing.T) {
+	for _, p := range []agent.Profile{agent.ProfileNone, agent.ProfileBuild} {
+		if _, ok := profileGrants[p]; !ok {
+			t.Errorf("profile %q has no grants", p)
+		}
+	}
+}
+
+func TestProfileNoneGrantsNothing(t *testing.T) {
+	if opts := profileGrants[agent.ProfileNone].specOpts(); len(opts) != 0 {
+		t.Errorf("options = %d, want none", len(opts))
+	}
+}
+
+func TestProfileBuildGrantsNoInstanceCapability(t *testing.T) {
+	forbidden := []string{
+		"CAP_AUDIT_WRITE", "CAP_BPF", "CAP_MKNOD", "CAP_NET_ADMIN", "CAP_NET_BIND_SERVICE",
+		"CAP_NET_RAW", "CAP_SYS_ADMIN", "CAP_SYS_MODULE", "CAP_SYS_PTRACE",
+	}
+	for _, c := range profileGrants[agent.ProfileBuild].capabilities {
+		if slices.Contains(forbidden, c) {
+			t.Errorf("build grants %s, which acts beyond the container", c)
+		}
+	}
+}
+
+func TestProfileBuildGrants(t *testing.T) {
+	g := profileGrants[agent.ProfileBuild]
+	if !g.hostNetwork || !g.writableRoot || len(g.mounts) != 3 || len(g.capabilities) != 10 {
+		t.Errorf("build = %+v, want the instance's network, a writable root, 3 mounts, and 10 capabilities", g)
+	}
+}
+
 func TestWithCapabilities(t *testing.T) {
 	s := baselineSpec(t)
-	if err := withCapabilities([]agent.Capability{agent.CapabilityChown})(context.Background(), nil, nil, s); err != nil {
+	if err := withCapabilities([]string{"CAP_CHOWN"})(context.Background(), nil, nil, s); err != nil {
 		t.Fatalf("withCapabilities() = %v", err)
 	}
 	caps := s.Process.Capabilities
@@ -26,7 +61,7 @@ func TestWithCapabilities(t *testing.T) {
 
 func TestWithSystemMountsInOrder(t *testing.T) {
 	s := baselineSpec(t)
-	if err := withSystemMounts([]agent.SystemMount{agent.SystemMountShm, agent.SystemMountDev})(context.Background(), nil, nil, s); err != nil {
+	if err := withSystemMounts([]specs.Mount{devMount, shmMount})(context.Background(), nil, nil, s); err != nil {
 		t.Fatalf("withSystemMounts() = %v", err)
 	}
 	var got []string
@@ -35,6 +70,17 @@ func TestWithSystemMountsInOrder(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"/dev", "/dev/shm"}) {
 		t.Errorf("mounts = %v, want [/dev /dev/shm]", got)
+	}
+}
+
+func TestWithSystemMountsKeepsTable(t *testing.T) {
+	s := baselineSpec(t)
+	if err := withSystemMounts([]specs.Mount{devMount})(context.Background(), nil, nil, s); err != nil {
+		t.Fatalf("withSystemMounts() = %v", err)
+	}
+	s.Mounts[0].Options[0] = "changed"
+	if devMount.Options[0] == "changed" {
+		t.Error("changing the spec's mount changed the table's")
 	}
 }
 

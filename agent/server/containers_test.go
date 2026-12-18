@@ -12,7 +12,8 @@ func TestCreateContainer(t *testing.T) {
 	a := &fakeAgent{}
 
 	w := serveMessage(t, newServer(t, a), http.MethodPost, agent.LeaseContainerListPath("l1"), agent.MediaTypeContainerInfo, agent.ContainerInfo{
-		Image: "sha256:aaa",
+		Image:   "sha256:aaa",
+		Profile: agent.ProfileBuild,
 		Options: agent.ExecOptions{
 			Workdir: "/app",
 		},
@@ -36,6 +37,9 @@ func TestCreateContainer(t *testing.T) {
 	}
 	if a.opts.Workdir != "/app" {
 		t.Errorf("Workdir = %q, want %q", a.opts.Workdir, "/app")
+	}
+	if a.profile != agent.ProfileBuild {
+		t.Errorf("profile = %q, want %q", a.profile, agent.ProfileBuild)
 	}
 }
 
