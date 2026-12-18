@@ -20,7 +20,8 @@ const descConfine = "cannot confine cruxw"
 // privileges, even from file capabilities or the set-user-ID bit. Fails
 // with [errPrivileged] when cruxw runs as root or holds a capability,
 // since the agent starts it as a user of its own with none. Then denies
-// cruxw every file except those below /proc ([restrictAccess]).
+// cruxw every file except those below /proc ([restrictAccess]), and every
+// syscall it does not make ([restrictSyscalls]).
 func confine() error {
 	if err := setNoNewPrivs(); err != nil {
 		return err
@@ -28,7 +29,10 @@ func confine() error {
 	if err := checkUnprivileged(); err != nil {
 		return err
 	}
-	return restrictAccess()
+	if err := restrictAccess(); err != nil {
+		return err
+	}
+	return restrictSyscalls()
 }
 
 // Fails with [errPrivileged] when cruxw runs as root or holds a capability.

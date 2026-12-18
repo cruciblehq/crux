@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
-
-	"golang.org/x/sys/unix"
 )
 
 // Names the check that a child process of the test runs in place of the tests.
@@ -16,6 +15,7 @@ const childEnv = "CRUXW_TEST_CHILD"
 var children = map[string]func() string{
 	"confine":  confinedChild,
 	"restrict": restrictedChild,
+	"seccomp":  filteredChild,
 }
 
 func TestMain(m *testing.M) {
@@ -59,12 +59,13 @@ func confinedChild() string {
 	if !root && err != nil {
 		return fmt.Sprintf("confine() = %v, want nil", err)
 	}
-	set, err := unix.PrctlRetInt(unix.PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0)
+	// prctl is refused once cruxw is confined, so the flag is read from /proc.
+	status, err := os.ReadFile("/proc/self/status")
 	if err != nil {
 		return err.Error()
 	}
-	if set != 1 {
-		return fmt.Sprintf("no_new_privs = %d, want 1", set)
+	if !strings.Contains(string(status), "NoNewPrivs:\t1\n") {
+		return "no_new_privs is not set"
 	}
 	return ""
 }
