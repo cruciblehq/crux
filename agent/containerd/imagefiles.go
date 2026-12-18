@@ -71,12 +71,12 @@ func recordTarRef(hdr *tar.Header, tr *tar.Reader, layer ocispec.Descriptor, src
 	name := path.Join("/", hdr.Name)
 	base := path.Base(name)
 	if strings.HasPrefix(base, whiteoutPrefix) {
-		applyWhiteout(entries, name, base)
+		applyWhiteout(entries, layer, name, base)
 	} else if pathUnder(name, srcClean) {
 		entries[name] = layer
 	}
 	if _, err := io.Copy(io.Discard, tr); err != nil {
-		return err
+		return crex.Wrapf(ErrContainer, err, "the data of entry %q could not be read", name)
 	}
 	return nil
 }
@@ -95,21 +95,22 @@ func pathUnder(name, dir string) bool {
 	}
 }
 
-// Applies a whiteout tar entry to entries.
+// Applies a whiteout tar entry of layer to the entries of lower layers.
 //
-// An opaque whiteout (.wh..wh..opq) removes all entries under the same
-// directory. A regular whiteout (.wh.<name>) removes the named entry.
-func applyWhiteout(entries map[string]ocispec.Descriptor, name, base string) {
+// An opaque whiteout (.wh..wh..opq) removes everything below its directory,
+// but not the directory itself. A regular whiteout (.wh.<name>) removes the
+// named path and everything below it.
+func applyWhiteout(entries map[string]ocispec.Descriptor, layer ocispec.Descriptor, name, base string) {
+	hidden := path.Join(path.Dir(name), strings.TrimPrefix(base, whiteoutPrefix))
+	kept := ""
 	if base == whiteoutOpaque {
-		dir := path.Dir(name)
-		for k := range entries {
-			if pathUnder(k, dir) {
-				delete(entries, k)
-			}
+		hidden = path.Dir(name)
+		kept = hidden
+	}
+	for k, from := range entries {
+		if from.Digest != layer.Digest && k != kept && pathUnder(k, hidden) {
+			delete(entries, k)
 		}
-	} else {
-		whTarget := path.Join(path.Dir(name), strings.TrimPrefix(base, whiteoutPrefix))
-		delete(entries, whTarget)
 	}
 }
 
@@ -175,8 +176,10 @@ func streamLayerMatches(ctx context.Context, cs content.Store, layer ocispec.Des
 func streamTarEntry(hdr *tar.Header, tr *tar.Reader, names map[string]struct{}, tw *tar.Writer) error {
 	name := path.Join("/", hdr.Name)
 	if _, ok := names[name]; !ok {
-		_, err := io.Copy(io.Discard, tr)
-		return err
+		if _, err := io.Copy(io.Discard, tr); err != nil {
+			return crex.Wrapf(ErrContainer, err, "the data of entry %q could not be read", name)
+		}
+		return nil
 	}
 	hdr.Name = name
 	if err := tw.WriteHeader(hdr); err != nil {
