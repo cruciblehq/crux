@@ -57,7 +57,7 @@ func ParseDigest(s string) (*Digest, error) {
 
 // Reads r to the end and returns the SHA-256 digest of what it read.
 //
-// This is a package archive's digest, as registries report it.
+// This is a bundle's digest, as registries report it.
 func ComputeDigest(r io.Reader) (*Digest, error) {
 	h := sha256.New()
 	if _, err := io.Copy(h, r); err != nil {

@@ -14,7 +14,7 @@ import (
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
-func TestImportPackage(t *testing.T) {
+func TestImportBundle(t *testing.T) {
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "image.tar"), []byte("image"), 0o644); err != nil {
 		t.Fatal(err)
@@ -36,12 +36,12 @@ func TestImportPackage(t *testing.T) {
 	c.cache = archives
 	c.localResources = true
 
-	digest, err := c.ImportPackage(context.Background(), &buf)
+	digest, err := c.ImportBundle(context.Background(), &buf)
 	if err != nil {
-		t.Fatalf("ImportPackage() = %v", err)
+		t.Fatalf("ImportBundle() = %v", err)
 	}
 	if digest != expected.String() {
-		t.Errorf("ImportPackage() = %q, want %q", digest, expected)
+		t.Errorf("ImportBundle() = %q, want %q", digest, expected)
 	}
 	ok, err := archives.Has(expected.String())
 	if err != nil {
@@ -52,19 +52,19 @@ func TestImportPackage(t *testing.T) {
 	}
 }
 
-func TestImportPackageRefusesLocalResources(t *testing.T) {
+func TestImportBundleRefusesLocalResources(t *testing.T) {
 	c := testAgent(t)
-	_, err := c.ImportPackage(context.Background(), bytes.NewReader(nil))
+	_, err := c.ImportBundle(context.Background(), bytes.NewReader(nil))
 	if !errors.Is(err, agent.ErrUnsupportedLocalResource) {
-		t.Errorf("ImportPackage() = %v, want %v", err, agent.ErrUnsupportedLocalResource)
+		t.Errorf("ImportBundle() = %v, want %v", err, agent.ErrUnsupportedLocalResource)
 	}
 }
 
-func TestImportPackageClosed(t *testing.T) {
+func TestImportBundleClosed(t *testing.T) {
 	c := testAgent(t)
 	c.closed.Store(true)
-	_, err := c.ImportPackage(context.Background(), bytes.NewReader(nil))
+	_, err := c.ImportBundle(context.Background(), bytes.NewReader(nil))
 	if !errors.Is(err, agent.ErrClosed) {
-		t.Errorf("ImportPackage() = %v, want %v", err, agent.ErrClosed)
+		t.Errorf("ImportBundle() = %v, want %v", err, agent.ErrClosed)
 	}
 }

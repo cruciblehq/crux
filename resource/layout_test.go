@@ -16,9 +16,9 @@ func TestBuildDir(t *testing.T) {
 	}
 }
 
-func TestPackagePath(t *testing.T) {
-	if got, want := PackagePath("proj"), filepath.Join("proj", "dist", "package.tar.zst"); got != want {
-		t.Errorf("PackagePath() = %q, want %q", got, want)
+func TestBundlePath(t *testing.T) {
+	if got, want := BundlePath("proj"), filepath.Join("proj", "dist", "bundle.tar.zst"); got != want {
+		t.Errorf("BundlePath() = %q, want %q", got, want)
 	}
 }
 

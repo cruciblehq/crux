@@ -23,14 +23,14 @@ type logFlags struct {
 var rootCmd struct {
 	Context          string           `short:"C" help:"Run as if crux was started in the given directory." default:"."`
 	Log              logFlags         `embed:""`
-	NoLocalResources bool             `help:"Refuse local resources, whose packages are read from files on this machine."`
+	NoLocalResources bool             `help:"Refuse local resources, whose bundles are read from files on this machine."`
 	VersionFlag      kong.VersionFlag `name:"version" help:"Show version information."`
 
 	Init     InitCmd     `cmd:"" help:"Scaffold a new resource in the working directory."`
-	Build    BuildCmd    `cmd:"" help:"Build a Crucible resource and pack it into its package archive."`
+	Build    BuildCmd    `cmd:"" help:"Build a Crucible resource and pack it into its bundle."`
 	Deploy   DeployCmd   `cmd:"" help:"Deploy a built blueprint or service through a provider."`
 	Undeploy UndeployCmd `cmd:"" help:"Stop and remove a deployed blueprint or service."`
-	Push     PushCmd     `cmd:"" help:"Push a resource package to a registry."`
+	Push     PushCmd     `cmd:"" help:"Push a resource bundle to a registry."`
 	Unpush   UnpushCmd   `cmd:"" help:"Remove a private release from a registry."`
 	Pull     PullCmd     `cmd:"" help:"Pull a resource from a registry into the local cache."`
 	Import   ImportCmd   `cmd:"" help:"Pull a remote OCI image and save it as a local archive."`

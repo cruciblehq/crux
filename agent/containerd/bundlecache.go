@@ -12,25 +12,25 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// The package cache's limits.
+// The bundle cache's limits.
 const (
 	cacheHighWatermark = 0.85             // Disk usage at which unused cache entries start to be removed.
 	cacheLowWatermark  = 0.80             // Disk usage at which their removal stops.
 	cacheMinAge        = 10 * time.Minute // Time since its last use before an entry may be removed.
 )
 
-// Description and recovery of the failures of trimming the package cache.
+// Description and recovery of the failures of trimming the bundle cache.
 const (
-	descTrimCache = "cannot trim the package cache"
-	recoveryCache = "cruxd trims the cache again the next time it imports a package or creates a blueprint. If it keeps failing, check that the cache directory can be read and written."
+	descTrimCache = "cannot trim the bundle cache"
+	recoveryCache = "cruxd trims the cache again the next time it imports a bundle or creates a blueprint. If it keeps failing, check that the cache directory can be read and written."
 )
 
-// Removes unused entries from the package cache, least recently used first,
+// Removes unused entries from the bundle cache, least recently used first,
 // while the disk holding it is above [cacheHighWatermark], until it is below
 // [cacheLowWatermark].
 //
 // An entry is used when a blueprint on the instance names its digest, or when
-// it was stored or extracted within [cacheMinAge], which covers a package
+// it was stored or extracted within [cacheMinAge], which covers a bundle
 // imported for a blueprint about to be created. Failures are logged and not
 // returned, since the cache only saves downloads.
 func (a *Agent) trimCache() {
@@ -52,10 +52,10 @@ func (a *Agent) trimCache() {
 			return
 		}
 		if err := a.cache.Delete(e.Digest); err != nil {
-			logFailure("cannot remove a package from the cache", recoveryCache, err, "digest", e.Digest)
+			logFailure("cannot remove a bundle from the cache", recoveryCache, err, "digest", e.Digest)
 			continue
 		}
-		slog.Info("unused package removed from the cache",
+		slog.Info("unused bundle removed from the cache",
 			"digest", e.Digest,
 			"reference", e.Reference,
 		)
@@ -83,7 +83,7 @@ func (a *Agent) unusedEntries(entries []*cache.Entry, now time.Time) []*cache.En
 	return unused
 }
 
-// Returns the digests of the packages that the services of the instance's
+// Returns the digests of the bundles that the services of the instance's
 // blueprints name.
 func (a *Agent) namedDigests() map[string]bool {
 	a.mu.Lock()

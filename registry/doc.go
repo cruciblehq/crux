@@ -45,12 +45,12 @@
 // of a [Page].
 //
 // The package also provides that HTTP client ([Client]), release resolution
-// ([ResolveRelease]), and pulling through a local archive cache ([Pull], with
+// ([ResolveRelease]), and pulling through a local bundle cache ([Pull], with
 // the cache in package cache). Pull takes a resource in a registry or a local
-// package archive, and stores either in the cache under its digest. [Source]
-// applies a default registry and namespace to references, and pulls and pushes
-// resources through a local cache directory. Pushing creates the resource when
-// needed, and always creates the release.
+// bundle, and stores either in the cache under its digest. [Source] applies a
+// default registry and namespace to references, and pulls and pushes resources
+// through a local cache directory. Pushing creates the resource when needed,
+// and always creates the release.
 //
 // All wire types implement a Validate method that checks field constraints:
 // name format, version format, timestamp ordering, resource type (lowercase

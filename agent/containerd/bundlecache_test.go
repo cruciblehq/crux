@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
@@ -13,7 +13,7 @@ func TestUnusedEntries(t *testing.T) {
 	c := testAgent(t)
 	named := "sha256:" + "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
 	c.blueprints[testBlueprintID] = &blueprint{info: agent.BlueprintInfo{
-		Services: []manifest.Ref{
+		Services: []bundle.Service{
 			{ID: "api", Ref: "acme/api 1.0.0 " + named},
 		},
 	}}

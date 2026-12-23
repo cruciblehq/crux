@@ -53,7 +53,7 @@ type options struct {
 	// Whether the agent refuses local resources. Instances that serve requests
 	// Crucible does not fully trust set it, so no request can make the agent
 	// read files on the instance.
-	NoLocalResources bool `help:"Refuse local resources, whose packages are read from files on the instance."`
+	NoLocalResources bool `help:"Refuse local resources, whose bundles are read from files on the instance."`
 
 	// Flags that set how cruxd logs.
 	Log logFlags `embed:""`

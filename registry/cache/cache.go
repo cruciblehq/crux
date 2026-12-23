@@ -38,7 +38,7 @@ const (
 	minHashLength = 3
 )
 
-// Local cache of package archives, keyed by digest.
+// Local cache of bundles, keyed by digest.
 //
 // Each archive is stored under its digest, so identical content is stored
 // once. Operations are protected by a mutex within the process and by a file

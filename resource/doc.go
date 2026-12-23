@@ -2,10 +2,10 @@
 //
 // The package is organized in two layers. The manifest layer exposes three
 // operations that work from a manifest: [Build] compiles a resource, [Pack]
-// produces an archive, and [Push] uploads it to the registry. [Build] unwraps
+// produces its bundle, and [Push] uploads it to the registry. [Build] unwraps
 // the typed config from the manifest, dispatches to the matching type builder,
 // and writes the resolved manifest alongside the artifacts. Some resource types,
-// such as machine, participate only in packaging and registry operations and
+// such as machine, participate only in packing and registry operations and
 // have no builder. Container lifecycle operations (start, stop, exec, and so
 // on) go through the agent on the instance, not through this package.
 //
@@ -22,7 +22,7 @@
 //	man, err := resource.ReadManifest(".")
 //
 //	result, err := resource.Build(ctx, *man, src, dial, ".", "", resource.BuildDir("."))
-//	packed, err := resource.Pack(ctx, result.Output, resource.PackagePath("."))
+//	packed, err := resource.Pack(ctx, result.Output, resource.BundlePath("."))
 //	archive, err := os.Open(packed.Output)
 //	err = resource.Push(ctx, src, *man, archive)
 package resource

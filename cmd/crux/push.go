@@ -12,8 +12,8 @@ import (
 	"github.com/cruciblehq/crux/resource"
 )
 
-// Description of errors from pushing a package.
-const descPushPackage = "cannot push package"
+// Description of errors from pushing a bundle.
+const descPushBundle = "cannot push bundle"
 
 // Represents the 'crux push' command.
 type PushCmd struct {
@@ -25,30 +25,30 @@ func (c *PushCmd) Run(ctx context.Context) error {
 	src, err := openRegistrySource(c.Registry)
 	if err != nil {
 		return crex.From(err).
-			Description(descPushPackage).
+			Description(descPushBundle).
 			Err()
 	}
 
-	slog.Info("pushing package...", "registry", src.Registry())
+	slog.Info("pushing bundle...", "registry", src.Registry())
 
 	man, err := readProjectManifest()
 	if err != nil {
 		return err
 	}
 
-	pkg := resource.PackagePath(rootCmd.Context)
-	archive, err := os.Open(pkg)
+	path := resource.BundlePath(rootCmd.Context)
+	archive, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return crex.From(err).
-			Description(descPushPackage).
-			Reason("there is no package at %s", pkg).
+			Description(descPushBundle).
+			Reason("there is no bundle at %s", path).
 			Recovery("Run 'crux build' first.").
 			Blame(crex.BlameUser).
 			Err()
 	}
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Description(descPushPackage).
+			Description(descPushBundle).
 			Err()
 	}
 	defer archive.Close()
@@ -57,18 +57,18 @@ func (c *PushCmd) Run(ctx context.Context) error {
 		return pushError(err)
 	}
 
-	slog.Info("package pushed")
+	slog.Info("bundle pushed")
 
 	return nil
 }
 
-// Wraps err, a failure to push the package, with a description.
+// Wraps err, a failure to push the bundle, with a description.
 //
 // Everything the push sends comes from the project, so a refusal of the
 // registry, and a name or version the push rejects, are the user's fault.
 // Refusals that the manifest can fix get a recovery that says how.
 func pushError(err error) error {
-	b := crex.From(blameUserForRefusal(err)).Description(descPushPackage)
+	b := crex.From(blameUserForRefusal(err)).Description(descPushBundle)
 	switch {
 	case errors.Is(err, registry.ErrReleaseExists):
 		b.Recovery("Raise resource.version in crucible.yaml, then run 'crux build' and 'crux push' again.")

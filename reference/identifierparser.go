@@ -93,11 +93,11 @@ func (p *identifierParser) parseType(id *Identifier, contextType string) error {
 
 // Parses the resource location.
 //
-// A file URL names a local package archive. A location with a registry starts
-// with its URL, so everything before the namespace and name belongs to the
-// registry. Without a registry, the location is a name or a namespace and name.
-// Registry and namespace may be empty in the parsed result; callers are
-// expected to apply defaults when needed.
+// A file URL names a local bundle. A location with a registry starts with its
+// URL, so everything before the namespace and name belongs to the registry.
+// Without a registry, the location is a name or a namespace and name. Registry
+// and namespace may be empty in the parsed result; callers are expected to
+// apply defaults when needed.
 func (p *identifierParser) parseLocation(id *Identifier) error {
 	tok, ok := p.next()
 	if !ok {

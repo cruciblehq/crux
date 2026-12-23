@@ -9,10 +9,10 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Scheme of a location that names a local package archive.
+// Scheme of a location that names a local bundle.
 const fileScheme = "file"
 
-// Whether tok is a file URL, naming a local package archive.
+// Whether tok is a file URL, naming a local bundle.
 func isFileLocation(tok string) bool {
 	return strings.HasPrefix(strings.ToLower(tok), fmt.Sprintf("%s:", fileScheme))
 }

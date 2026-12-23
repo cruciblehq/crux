@@ -12,10 +12,10 @@ import (
 
 // Holds the output of a successful [Pack] call.
 type PackResult struct {
-	Output string // Path where the package archive was written.
+	Output string // Path where the bundle was written.
 }
 
-// Packages a built resource into a distributable archive.
+// Packs a built resource into a bundle.
 //
 // Archives the build directory, which holds the manifest and the build
 // artifacts, into output. The compression follows the output extension, which
@@ -32,7 +32,7 @@ func Pack(_ context.Context, buildDir, output string) (*PackResult, error) {
 	return &PackResult{Output: output}, nil
 }
 
-// Ensures the output directory exists for the package archive.
+// Ensures the output directory exists for the bundle.
 func ensureOutputDir(outputPath string) error {
 	outputDir := filepath.Dir(outputPath)
 	if outputDir == "." || outputDir == "" {
@@ -51,7 +51,7 @@ func ensureOutputDir(outputPath string) error {
 // output extension, and the archive appears at outputPath only once it is
 // complete.
 func createArchive(outputPath, buildDir string) error {
-	const description = "cannot create package archive"
+	const description = "cannot create bundle"
 
 	format, err := archive.FormatOfName(outputPath)
 	if err != nil {

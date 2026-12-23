@@ -18,7 +18,7 @@ import (
 // during the handshake.
 type Server struct {
 	mux             *http.ServeMux // Routes requests to their handlers.
-	agent           agent.Agent    // Agent that handles images, containers, blueprints, and packages.
+	agent           agent.Agent    // Agent that handles images, containers, blueprints, and bundles.
 	identity        *Identity      // Agent identity enrolled through the server.
 	build           Build          // Build identity reported during the handshake.
 	stopHolding     chan struct{}  // Closed to make every request that holds a lease end, which ends the lease.
@@ -27,7 +27,7 @@ type Server struct {
 
 // Creates a server for the agent protocol backed by a.
 //
-// a backs the routes of leases, images, containers, blueprints, and packages,
+// a backs the routes of leases, images, containers, blueprints, and bundles,
 // and identity backs enrollment, certification, and the handshake. Both must
 // be non-nil. build is reported during the handshake.
 func New(a agent.Agent, identity *Identity, build Build) *Server {
@@ -69,7 +69,7 @@ func New(a agent.Agent, identity *Identity, build Build) *Server {
 	s.handle(http.MethodPost, agent.PatternBlueprintStop, s.stopBlueprint)
 	s.handle(http.MethodDelete, agent.PatternBlueprint, s.removeBlueprint)
 
-	s.handle(http.MethodPost, agent.PatternPackageList, s.importPackage)
+	s.handle(http.MethodPost, agent.PatternBundleList, s.importBundle)
 
 	s.mux.HandleFunc("/", s.endpointNotFound)
 
@@ -100,7 +100,7 @@ func (s *Server) TLSConfig() *tls.Config {
 // Those requests last as long as their leases, so a graceful shutdown of the
 // HTTP server would wait for them. Call it when the shutdown starts
 // ([http.Server.RegisterOnShutdown]).
-func (s *Server) EndLeases() {
+func (s *Server) EndAllLeases() {
 	s.stopHoldingOnce.Do(func() {
 		close(s.stopHolding)
 	})

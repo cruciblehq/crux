@@ -13,7 +13,7 @@ type CacheListCmd struct{}
 
 // Executes the cache list command.
 //
-// Prints each cached archive's digest, followed by the reference it was stored
+// Prints each cached bundle's digest, followed by the reference it was stored
 // for when known.
 func (c *CacheListCmd) Run(_ context.Context) error {
 	const description = "cannot list cache entries"

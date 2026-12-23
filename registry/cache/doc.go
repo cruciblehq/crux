@@ -1,11 +1,10 @@
-// Package cache provides a local cache of package archives, keyed by digest
-// and guarded by a file lock.
+// Package cache provides a local cache of bundles, keyed by digest and guarded
+// by a file lock.
 //
-// The cache stores package archives locally, avoiding redundant downloads
-// from remote registries and holding local package archives a deployment
-// uses. Each archive is stored under its digest, so identical content is
-// stored once. All operations are protected by a file lock across processes
-// and a mutex within the process.
+// The cache stores bundles locally, avoiding redundant downloads from remote
+// registries and holding local bundles a deployment uses. Each archive is
+// stored under its digest, so identical content is stored once. All operations
+// are protected by a file lock across processes and a mutex within the process.
 //
 // The caller chooses the cache root (<cache-root> below) and passes it to
 // [Open]. A digest "<algorithm>:<hash>" is split into the algorithm, the first

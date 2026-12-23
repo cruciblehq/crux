@@ -15,7 +15,7 @@
 // that answers 204 with no body.
 //
 // The protocol is REST. Paths hold the identity of what a request acts on and
-// name five collections: leases, images, containers, blueprints, and packages.
+// name five collections: leases, images, containers, blueprints, and bundles.
 // The Pattern constants give the routes, and the Path functions build concrete
 // paths. GET reads or lists, PUT creates a blueprint the client names, POST on
 // a collection creates an entity the agent names, DELETE removes, and actions

@@ -3,7 +3,7 @@
 [![Build](https://github.com/cruciblehq/crux/actions/workflows/build.yml/badge.svg)](https://github.com/cruciblehq/crux/actions/workflows/build.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://cruciblehq.github.io/crux/badges/coverage.json)](https://cruciblehq.github.io/crux/coverage/coverage.html)
 
-Crux is a command-line tool for scaffolding, building, packaging, distributing,
+Crux is a command-line tool for scaffolding, building, bundling, distributing,
 and deploying Crucible resources.
 
 # A Heartfelt Welcoming
@@ -50,7 +50,7 @@ Crucible's foundations.
 
 1. **Scaffold** a service using `crux`
 2. **Explore and modify** the generated code
-3. **Test, build, and package** the service
+3. **Test, build, and bundle** the service
 4. **Submit it to Crucible Hub** with the required metadata
 5. **Answer a few questions** about your experience (see below)
 6. **Report issues** on GitHub
@@ -109,7 +109,7 @@ This creates a simple service on the working directory. See other scaffolding
 options with `crux init --help`.
 
 Once the service is created, refer to the included `README` file for additional
-instructions. It explains how to test, build, package, and distribute your service.
+instructions. It explains how to test, build, bundle, and distribute your service.
 
 ### 3. Create an Account on Crucible Hub
 
