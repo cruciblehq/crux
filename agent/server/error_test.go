@@ -10,7 +10,7 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/archive"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/trust"
 	"github.com/cruciblehq/crux/xhttp"
 )
@@ -77,6 +77,18 @@ func TestClassifyInvalidBlueprintInfo(t *testing.T) {
 	}
 }
 
+func TestClassifyInvalidContainerInfo(t *testing.T) {
+	if got := classify(agent.ErrInvalidContainerInfo); got != agent.ErrorCodeBadRequest {
+		t.Errorf("classify = %q, want %q", got, agent.ErrorCodeBadRequest)
+	}
+}
+
+func TestClassifyInvalidExecRequest(t *testing.T) {
+	if got := classify(agent.ErrInvalidExecRequest); got != agent.ErrorCodeBadRequest {
+		t.Errorf("classify = %q, want %q", got, agent.ErrorCodeBadRequest)
+	}
+}
+
 func TestClassifyInvalidExecMessage(t *testing.T) {
 	if got := classify(agent.ErrInvalidExecMessage); got != agent.ErrorCodeBadRequest {
 		t.Errorf("classify = %q, want %q", got, agent.ErrorCodeBadRequest)
@@ -84,7 +96,7 @@ func TestClassifyInvalidExecMessage(t *testing.T) {
 }
 
 func TestClassifyInvalidBlueprintID(t *testing.T) {
-	if got := classify(manifest.ErrInvalidBlueprintID); got != agent.ErrorCodeBadRequest {
+	if got := classify(bundle.ErrInvalidBlueprintID); got != agent.ErrorCodeBadRequest {
 		t.Errorf("classify = %q, want %q", got, agent.ErrorCodeBadRequest)
 	}
 }

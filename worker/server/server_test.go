@@ -18,7 +18,7 @@ import (
 
 	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/worker"
 	"github.com/cruciblehq/crux/worker/control"
 )
@@ -29,7 +29,7 @@ const testTimeout = time.Second
 
 func testIdentity() worker.Identity {
 	return worker.Identity{
-		Blueprint: manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"},
+		Blueprint: bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"},
 		Service:   "api",
 		Replica:   "api-1",
 		Worker:    "main",
@@ -178,7 +178,22 @@ func TestServeRefusesOtherCgroup(t *testing.T) {
 
 func TestServe_InvalidAssignment(t *testing.T) {
 	_, listener, agent, own := serverEnds(t)
-	assign(t, agent, "crux/worker")
+	// SendAssignment refuses an invalid assignment, so it is written to the socket directly.
+	msg, err := codec.Encode(control.Assignment{
+		Identity: testIdentity(),
+		Cgroup:   "crux/worker",
+	}, codec.JSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := agent.File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.Write(msg); err != nil {
+		t.Fatal(err)
+	}
 	if err := Serve(context.Background(), listener, own, testLogger, testTimeout); !errors.Is(err, control.ErrInvalidAssignment) {
 		t.Errorf("Serve() = %v, want %v", err, control.ErrInvalidAssignment)
 	}

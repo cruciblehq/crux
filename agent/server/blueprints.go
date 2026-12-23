@@ -5,7 +5,7 @@ import (
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xhttp"
 )
 
@@ -101,15 +101,15 @@ func (s *Server) removeBlueprint(w http.ResponseWriter, r *http.Request) {
 
 // Returns the identity of the blueprint the request path names.
 //
-// Fails with [manifest.ErrInvalidBlueprintID] when the
-// namespace, resource, and version do not form a valid identity.
-func blueprintID(r *http.Request) (manifest.BlueprintID, error) {
-	id := manifest.BlueprintID{
+// Fails with [bundle.ErrInvalidBlueprintID] when the namespace, resource, and
+// version do not form a valid identity.
+func blueprintID(r *http.Request) (bundle.BlueprintID, error) {
+	id := bundle.BlueprintID{
 		Name:    fmt.Sprintf("%s/%s", r.PathValue(agent.ParamNamespace), r.PathValue(agent.ParamResource)),
 		Version: r.PathValue(agent.ParamVersion),
 	}
 	if err := id.Validate(); err != nil {
-		return manifest.BlueprintID{}, err
+		return bundle.BlueprintID{}, err
 	}
 	return id, nil
 }

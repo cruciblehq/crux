@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 func TestServiceImageRefusesLocalResources(t *testing.T) {
@@ -15,7 +15,7 @@ func TestServiceImageRefusesLocalResources(t *testing.T) {
 		namespace: "crux.acme.shop.1.2.3",
 		images:    make(map[string]agent.ImageID),
 	}
-	s := manifest.Ref{
+	s := bundle.Service{
 		ID:  "api",
 		Ref: "file:///srv/api.tar.zst sha256:abc",
 	}

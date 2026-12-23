@@ -1,4 +1,4 @@
-package manifest
+package bundle
 
 import (
 	"github.com/cruciblehq/crux/codec"
@@ -96,7 +96,7 @@ func (c *Compute) Encode(cd *codec.Codec) (any, error) {
 		cfg = map[string]any{"type": c.Type}
 	} else {
 		var err error
-		cfg, err = encodeToMap(cd, c.Config)
+		cfg, err = cd.ToMap(c.Config)
 		if err != nil {
 			return nil, crex.Wrap(ErrInvalidCompute, err)
 		}

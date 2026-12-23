@@ -8,13 +8,13 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 func TestUndeployFrom(t *testing.T) {
-	shop := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
-	blog := manifest.BlueprintID{Name: "acme/blog", Version: "1.0.0"}
-	a := newFakeAgent(map[manifest.BlueprintID]bool{
+	shop := bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	blog := bundle.BlueprintID{Name: "acme/blog", Version: "1.0.0"}
+	a := newFakeAgent(map[bundle.BlueprintID]bool{
 		shop: true,
 		blog: true,
 	})

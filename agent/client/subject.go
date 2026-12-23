@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 // The subjects a request names: a lease, an image, a path in an image, a
@@ -12,11 +12,11 @@ import (
 //
 // Fields the request does not name are empty.
 type subject struct {
-	lease     agent.LeaseID        // Lease the request acts in.
-	image     agent.ImageID        // Image the request acts on.
-	path      string               // Path in the image the request reads.
-	container agent.ContainerID    // Container the request acts on.
-	blueprint manifest.BlueprintID // Blueprint the request acts on.
+	lease     agent.LeaseID      // Lease the request acts in.
+	image     agent.ImageID      // Image the request acts on.
+	path      string             // Path in the image the request reads.
+	container agent.ContainerID  // Container the request acts on.
+	blueprint bundle.BlueprintID // Blueprint the request acts on.
 }
 
 // Returns the request's lease, or "" when it names none.

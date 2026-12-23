@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 func TestLeasePath(t *testing.T) {
@@ -97,7 +97,7 @@ func TestContainerCommitPath(t *testing.T) {
 }
 
 func TestBlueprintPath(t *testing.T) {
-	id := manifest.BlueprintID{
+	id := bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "1.0.0",
 	}
@@ -107,7 +107,7 @@ func TestBlueprintPath(t *testing.T) {
 }
 
 func TestBlueprintPath_NoNamespace(t *testing.T) {
-	id := manifest.BlueprintID{
+	id := bundle.BlueprintID{
 		Name:    "shop",
 		Version: "1.0.0",
 	}
@@ -117,7 +117,7 @@ func TestBlueprintPath_NoNamespace(t *testing.T) {
 }
 
 func TestBlueprintStartPath(t *testing.T) {
-	id := manifest.BlueprintID{
+	id := bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "1.0.0",
 	}
@@ -127,7 +127,7 @@ func TestBlueprintStartPath(t *testing.T) {
 }
 
 func TestBlueprintStopPath(t *testing.T) {
-	id := manifest.BlueprintID{
+	id := bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "1.0.0",
 	}
@@ -136,8 +136,8 @@ func TestBlueprintStopPath(t *testing.T) {
 	}
 }
 
-func TestPackagePath(t *testing.T) {
-	if got := PackagePath("sha256:abc"); got != "/packages/sha256:abc" {
-		t.Errorf("PackagePath() = %q, want %q", got, "/packages/sha256:abc")
+func TestBundlePath(t *testing.T) {
+	if got := BundlePath("sha256:abc"); got != "/bundles/sha256:abc" {
+		t.Errorf("BundlePath() = %q, want %q", got, "/bundles/sha256:abc")
 	}
 }

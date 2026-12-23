@@ -1,10 +1,11 @@
-package manifest
+package bundle
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/reference"
 )
 
@@ -26,7 +27,7 @@ type BlueprintID struct {
 // build metadata. Instances use the identifier in containerd namespace names,
 // which cannot hold "+".
 func (b BlueprintID) Validate() error {
-	id, err := reference.ParseIdentifier(b.Name, string(TypeBlueprint))
+	id, err := reference.ParseIdentifier(b.Name, string(manifest.TypeBlueprint))
 	if err != nil {
 		return crex.Wrap(ErrInvalidBlueprintID, err)
 	}

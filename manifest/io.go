@@ -39,26 +39,6 @@ func Encode(w io.Writer, m *Manifest) error {
 	return encode(w, m, ErrInvalidManifest)
 }
 
-// Decodes a YAML plan from r.
-//
-// Returns [ErrInvalidPlan] when the data is not a plan. Errors from r are
-// returned as they are.
-func DecodePlan(r io.Reader) (*Plan, error) {
-	var p Plan
-	if err := decode(r, &p, ErrInvalidPlan); err != nil {
-		return nil, err
-	}
-	return &p, nil
-}
-
-// Encodes p as YAML to w.
-//
-// Returns [ErrInvalidPlan] when p cannot be encoded. Errors from w are
-// returned as they are.
-func EncodePlan(w io.Writer, p *Plan) error {
-	return encode(w, p, ErrInvalidPlan)
-}
-
 // Reads all of r and decodes it as YAML into v.
 //
 // A decoding failure is wrapped with sentinel, the sentinel of what v is.

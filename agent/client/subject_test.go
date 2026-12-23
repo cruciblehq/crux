@@ -3,7 +3,7 @@ package client
 import (
 	"testing"
 
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 func TestSubjectNames(t *testing.T) {
@@ -29,7 +29,7 @@ func TestSubjectNames(t *testing.T) {
 
 func TestSubjectBlueprintName(t *testing.T) {
 	s := subject{
-		blueprint: manifest.BlueprintID{
+		blueprint: bundle.BlueprintID{
 			Name:    "acme/shop",
 			Version: "1.0.0",
 		},

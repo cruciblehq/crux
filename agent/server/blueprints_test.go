@@ -5,11 +5,11 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xhttp"
 )
 
-var shop = manifest.BlueprintID{
+var shop = bundle.BlueprintID{
 	Name:    "acme/shop",
 	Version: "1.0.0",
 }
@@ -24,7 +24,7 @@ func TestListBlueprints(t *testing.T) {
 	if len(list.Blueprints) != 2 {
 		t.Fatalf("len(Blueprints) = %d, want 2", len(list.Blueprints))
 	}
-	if list.Blueprints[1] != (manifest.BlueprintID{
+	if list.Blueprints[1] != (bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "2.0.0",
 	}) {
@@ -58,12 +58,12 @@ func TestCreateBlueprintExists(t *testing.T) {
 func TestCreateBlueprintInvalidID(t *testing.T) {
 	a := &fakeAgent{}
 
-	w := serveMessage(t, newServer(t, a), http.MethodPut, agent.BlueprintPath(manifest.BlueprintID{
+	w := serveMessage(t, newServer(t, a), http.MethodPut, agent.BlueprintPath(bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "latest",
 	}), agent.MediaTypeBlueprintInfo, agent.BlueprintInfo{Compute: "main"})
 	checkError(t, w, agent.ErrorCodeBadRequest)
-	if a.blueprint != (manifest.BlueprintID{}) {
+	if a.blueprint != (bundle.BlueprintID{}) {
 		t.Errorf("blueprint = %v, want none", a.blueprint)
 	}
 }

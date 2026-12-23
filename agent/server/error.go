@@ -8,7 +8,7 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/archive"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/trust"
 	"github.com/cruciblehq/crux/xhttp"
 )
@@ -128,9 +128,11 @@ func classify(err error) agent.ErrorCode {
 	case errors.Is(err, agent.ErrClosed), errors.Is(err, agent.ErrUnavailable):
 		return agent.ErrorCodeUnavailable
 	case errors.Is(err, agent.ErrInvalidBlueprintInfo),
+		errors.Is(err, agent.ErrInvalidContainerInfo),
+		errors.Is(err, agent.ErrInvalidExecRequest),
 		errors.Is(err, agent.ErrInvalidExecMessage),
 		errors.Is(err, agent.ErrInvalidProfile),
-		errors.Is(err, manifest.ErrInvalidBlueprintID),
+		errors.Is(err, bundle.ErrInvalidBlueprintID),
 		errors.Is(err, xhttp.ErrUnexpectedContentType),
 		errors.Is(err, xhttp.ErrInvalidBody),
 		errors.Is(err, archive.ErrInvalidArchive),

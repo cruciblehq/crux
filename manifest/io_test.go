@@ -44,30 +44,3 @@ func TestManifestDecodeError(t *testing.T) {
 		t.Fatalf("Decode(malformed) = %v, want %v", err, ErrInvalidManifest)
 	}
 }
-
-func TestPlanEncodeDecodeRoundTrip(t *testing.T) {
-	p := validPlan()
-	var buf bytes.Buffer
-	if err := EncodePlan(&buf, &p); err != nil {
-		t.Fatalf("EncodePlan: %v", err)
-	}
-	got, err := DecodePlan(&buf)
-	if err != nil {
-		t.Fatalf("DecodePlan: %v", err)
-	}
-	if got.Version != p.Version {
-		t.Fatalf("round-tripped plan version = %d, want %d", got.Version, p.Version)
-	}
-	if len(got.Slices) != len(p.Slices) || len(got.Slices["s1"].Replicas) != len(p.Slices["s1"].Replicas) {
-		t.Fatalf("round-tripped plan has %d slices, want %d with their replicas", len(got.Slices), len(p.Slices))
-	}
-	if got.Resource != p.Resource {
-		t.Fatalf("round-tripped resource = %v, want %v", got.Resource, p.Resource)
-	}
-}
-
-func TestPlanDecodeError(t *testing.T) {
-	if _, err := DecodePlan(strings.NewReader("version: [")); !errors.Is(err, ErrInvalidPlan) {
-		t.Fatalf("DecodePlan(malformed) = %v, want %v", err, ErrInvalidPlan)
-	}
-}

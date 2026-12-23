@@ -1,30 +1,30 @@
-package manifest
+package bundle
 
 import (
 	"errors"
 	"testing"
+
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest"
 )
 
 func validPlan() Plan {
 	return Plan{
 		Version: PlanVersion,
-		Resource: Resource{
-			Type:    TypeBlueprint,
+		Blueprint: manifest.Resource{
+			Type:    manifest.TypeBlueprint,
 			Name:    "acme/shop",
 			Version: "1.0.0",
 		},
-		Services: []Ref{
+		Services: []Service{
 			{ID: "svc", Ref: "crucible/foo 1.0.0 sha256:abc"},
 		},
 		Infrastructure: Infrastructure{
 			Compute: map[string]Compute{
 				"c1": {Type: ComputeTypeLocal, Config: &ComputeLocal{Host: "h"}},
 			},
-			Networks: map[string]Network{
-				"c1": {},
-			},
 		},
-		Environments: map[string]Environment{
+		Envs: map[string]manifest.Env{
 			"prod": {ID: "prod"},
 		},
 		Slices: map[string]Slice{
@@ -40,6 +40,57 @@ func TestPlanValidate(t *testing.T) {
 	}
 }
 
+func planWithBinding() Plan {
+	p := validPlan()
+	p.Services[0].Bindings = map[string]Binding{
+		"store": {Service: "db", Ports: []string{"sql"}},
+	}
+	p.Services = append(p.Services, Service{
+		ID:  "db",
+		Ref: "crucible/db 1.0.0 sha256:def",
+		Ingress: manifest.Ingress{
+			"sql": {Number: 5432, Protocol: manifest.ProtocolTCP},
+		},
+	})
+	return p
+}
+
+func TestPlanValidate_Binding(t *testing.T) {
+	p := planWithBinding()
+	if err := p.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestPlanValidate_InvalidIngress(t *testing.T) {
+	p := planWithBinding()
+	p.Services[1].Ingress["sql"] = manifest.Port{Protocol: manifest.ProtocolTCP}
+	err := p.Validate()
+	if !errors.Is(err, ErrInvalidPlan) || !errors.Is(err, manifest.ErrInvalidIngress) {
+		t.Errorf("Validate() = %v, want %v and %v", err, ErrInvalidPlan, manifest.ErrInvalidIngress)
+	}
+}
+
+func TestPlanValidate_BindingToUnknownService(t *testing.T) {
+	p := planWithBinding()
+	p.Services[0].Bindings["store"] = Binding{Service: "cache"}
+	if err := p.Validate(); !errors.Is(err, ErrInvalidPlan) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPlan)
+	}
+}
+
+func TestPlanValidate_BindingToUnknownIngress(t *testing.T) {
+	p := planWithBinding()
+	p.Services[0].Bindings["store"] = Binding{Service: "db", Ports: []string{"admin"}}
+	err := p.Validate()
+	if !errors.Is(err, ErrInvalidPlan) {
+		t.Fatalf("Validate() = %v, want %v", err, ErrInvalidPlan)
+	}
+	if got, want := crex.Reason(err), `service "db" has no port "admin" (at service "svc" > dependency "store")`; got != want {
+		t.Errorf("reason = %q, want %q", got, want)
+	}
+}
+
 func TestPlanValidate_BadVersion(t *testing.T) {
 	p := validPlan()
 	p.Version = PlanVersion + 1
@@ -48,17 +99,17 @@ func TestPlanValidate_BadVersion(t *testing.T) {
 	}
 }
 
-func TestPlanValidate_InvalidResource(t *testing.T) {
+func TestPlanValidate_InvalidBlueprint(t *testing.T) {
 	p := validPlan()
-	p.Resource.Version = ""
-	if err := p.Validate(); !errors.Is(err, ErrInvalidResource) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidResource)
+	p.Blueprint.Version = ""
+	if err := p.Validate(); !errors.Is(err, manifest.ErrInvalidResource) {
+		t.Errorf("Validate() = %v, want %v", err, manifest.ErrInvalidResource)
 	}
 }
 
-func TestPlanValidate_ResourceNotBlueprint(t *testing.T) {
+func TestPlanValidate_BlueprintNotBlueprint(t *testing.T) {
 	p := validPlan()
-	p.Resource.Type = TypeService
+	p.Blueprint.Type = manifest.TypeService
 	if err := p.Validate(); !errors.Is(err, ErrInvalidPlan) {
 		t.Errorf("Validate() = %v, want %v", err, ErrInvalidPlan)
 	}
@@ -74,7 +125,7 @@ func TestPlanValidate_LocalFileService(t *testing.T) {
 
 func TestPlanValidate_RouteToUnknownService(t *testing.T) {
 	p := validPlan()
-	p.Gateway.Routes = []Route{
+	p.Gateway.Routes = []manifest.Route{
 		{Pattern: "/api", Service: "ghost"},
 	}
 	if err := p.Validate(); !errors.Is(err, ErrInvalidPlan) {

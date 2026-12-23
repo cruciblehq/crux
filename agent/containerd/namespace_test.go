@@ -4,12 +4,12 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 func TestBlueprintNamespace(t *testing.T) {
 	c := testAgent(t)
-	ns, err := c.blueprintNamespace(manifest.BlueprintID{
+	ns, err := c.blueprintNamespace(bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "1.2.3",
 	})
@@ -23,7 +23,7 @@ func TestBlueprintNamespace(t *testing.T) {
 
 func TestBlueprintNamespacePrerelease(t *testing.T) {
 	c := testAgent(t)
-	ns, err := c.blueprintNamespace(manifest.BlueprintID{
+	ns, err := c.blueprintNamespace(bundle.BlueprintID{
 		Name:    "acme/api",
 		Version: "1.2.3-rc.1",
 	})
@@ -37,19 +37,19 @@ func TestBlueprintNamespacePrerelease(t *testing.T) {
 
 func TestBlueprintNamespaceRejectsInvalidBlueprint(t *testing.T) {
 	c := testAgent(t)
-	_, err := c.blueprintNamespace(manifest.BlueprintID{
+	_, err := c.blueprintNamespace(bundle.BlueprintID{
 		Name:    "../escape",
 		Version: "1.0.0",
 	})
-	if !errors.Is(err, manifest.ErrInvalidBlueprintID) {
-		t.Errorf("blueprintNamespace() = %v, want %v", err, manifest.ErrInvalidBlueprintID)
+	if !errors.Is(err, bundle.ErrInvalidBlueprintID) {
+		t.Errorf("blueprintNamespace() = %v, want %v", err, bundle.ErrInvalidBlueprintID)
 	}
 }
 
 func TestBlueprintNamespaceRejectsLongName(t *testing.T) {
 	c := testAgent(t)
 	c.namespace = "a-namespace-long-enough-to-push-the-joined-name-past-the-limit"
-	_, err := c.blueprintNamespace(manifest.BlueprintID{
+	_, err := c.blueprintNamespace(bundle.BlueprintID{
 		Name:    "acme/a123456789b123456789c123456789",
 		Version: "1.0.0",
 	})

@@ -10,12 +10,12 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/codec"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xhttp"
 	"github.com/cruciblehq/crux/xmime"
 )
 
-const fakePackageDigest = "sha256:abc"
+const fakeBundleDigest = "sha256:abc"
 
 type fakeAgent struct {
 	err       error
@@ -23,7 +23,7 @@ type fakeAgent struct {
 	lease     agent.LeaseID
 	image     agent.ImageID
 	container agent.ContainerID
-	blueprint manifest.BlueprintID
+	blueprint bundle.BlueprintID
 	path      string
 	body      string
 	command   string
@@ -167,25 +167,25 @@ func (f *fakeAgent) RemoveContainer(_ context.Context, id agent.ContainerID) err
 	return f.err
 }
 
-func (f *fakeAgent) CreateBlueprint(_ context.Context, id manifest.BlueprintID, info agent.BlueprintInfo) error {
+func (f *fakeAgent) CreateBlueprint(_ context.Context, id bundle.BlueprintID, info agent.BlueprintInfo) error {
 	f.blueprint = id
 	f.info = info
 	return f.err
 }
 
-func (f *fakeAgent) StartBlueprint(_ context.Context, id manifest.BlueprintID) error {
+func (f *fakeAgent) StartBlueprint(_ context.Context, id bundle.BlueprintID) error {
 	f.called = "StartBlueprint"
 	f.blueprint = id
 	return f.err
 }
 
-func (f *fakeAgent) StopBlueprint(_ context.Context, id manifest.BlueprintID) error {
+func (f *fakeAgent) StopBlueprint(_ context.Context, id bundle.BlueprintID) error {
 	f.called = "StopBlueprint"
 	f.blueprint = id
 	return f.err
 }
 
-func (f *fakeAgent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (agent.Blueprint, error) {
+func (f *fakeAgent) ReadBlueprint(_ context.Context, id bundle.BlueprintID) (agent.Blueprint, error) {
 	f.blueprint = id
 	if f.err != nil {
 		return agent.Blueprint{}, f.err
@@ -196,23 +196,23 @@ func (f *fakeAgent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (a
 	}, nil
 }
 
-func (f *fakeAgent) ListBlueprints(context.Context) ([]manifest.BlueprintID, error) {
+func (f *fakeAgent) ListBlueprints(context.Context) ([]bundle.BlueprintID, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
-	return []manifest.BlueprintID{
+	return []bundle.BlueprintID{
 		{Name: "acme/shop", Version: "1.0.0"},
 		{Name: "acme/shop", Version: "2.0.0"},
 	}, nil
 }
 
-func (f *fakeAgent) RemoveBlueprint(_ context.Context, id manifest.BlueprintID) error {
+func (f *fakeAgent) RemoveBlueprint(_ context.Context, id bundle.BlueprintID) error {
 	f.called = "RemoveBlueprint"
 	f.blueprint = id
 	return f.err
 }
 
-func (f *fakeAgent) ImportPackage(_ context.Context, r io.Reader) (string, error) {
+func (f *fakeAgent) ImportBundle(_ context.Context, r io.Reader) (string, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return "", err
@@ -221,7 +221,7 @@ func (f *fakeAgent) ImportPackage(_ context.Context, r io.Reader) (string, error
 	if f.err != nil {
 		return "", f.err
 	}
-	return fakePackageDigest, nil
+	return fakeBundleDigest, nil
 }
 
 func (f *fakeAgent) Health(context.Context) error {

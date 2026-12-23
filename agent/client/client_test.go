@@ -12,7 +12,7 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xhttp"
 	"github.com/cruciblehq/crux/xmime"
 )
@@ -215,7 +215,7 @@ func TestBlueprintErrorNamesBlueprint(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	err := c.RemoveBlueprint(context.Background(), manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"})
+	err := c.RemoveBlueprint(context.Background(), bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"})
 	if got, want := crex.Reason(err), "blueprint acme/shop 1.0.0 is already running"; got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}

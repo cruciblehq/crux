@@ -1,4 +1,4 @@
-package manifest
+package bundle
 
 import (
 	"github.com/cruciblehq/crux/crex"
@@ -7,12 +7,12 @@ import (
 // One running copy of a service, in the slice that holds it.
 //
 // The replica's workers are the service's processes, each in its own container.
-// Every worker gets the values of the replica's environment.
+// Every worker gets the variables of the replica's environment.
 type Replica struct {
-	ID          string   `codec:"id"`                    // The replica's identifier, unique in the plan.
-	Service     string   `codec:"service"`               // ID of the service the replica runs.
-	Environment string   `codec:"environment,omitempty"` // ID of the environment the workers get; empty for none.
-	Workers     []Worker `codec:"workers"`               // The replica's processes, at least one.
+	ID      string   `codec:"id"`            // The replica's identifier, unique in the plan.
+	Service string   `codec:"service"`       // ID of the service the replica runs.
+	Env     string   `codec:"env,omitempty"` // ID of the environment the workers get; empty for none.
+	Workers []Worker `codec:"workers"`       // The replica's processes, at least one.
 }
 
 // Validates the replica on its own.

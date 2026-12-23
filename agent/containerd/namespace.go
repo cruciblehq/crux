@@ -13,7 +13,7 @@ import (
 	"github.com/containerd/errdefs"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 // Returns the containerd namespace of blueprint id.
@@ -21,7 +21,7 @@ import (
 // The name is the agent's namespace and the blueprint joined by a dot, so it
 // never equals the agent's namespace. Returns an error when the blueprint
 // identifier is not valid or the name is not a valid containerd namespace.
-func (a *Agent) blueprintNamespace(id manifest.BlueprintID) (string, error) {
+func (a *Agent) blueprintNamespace(id bundle.BlueprintID) (string, error) {
 	if err := id.Validate(); err != nil {
 		return "", err
 	}
@@ -47,7 +47,7 @@ func (a *Agent) pruneBlueprintNamespaces(ctx context.Context, kept map[string]bo
 			continue
 		}
 		if kept[ns] {
-			err = a.removeContainers(namespaces.WithNamespace(ctx, ns))
+			err = a.removeAllContainers(namespaces.WithNamespace(ctx, ns))
 		} else {
 			err = a.removeBlueprintNamespace(ctx, ns)
 		}
@@ -63,10 +63,10 @@ func (a *Agent) pruneBlueprintNamespaces(ctx context.Context, kept map[string]bo
 // Cleanup goes on when ctx ends.
 func (a *Agent) removeBlueprintNamespace(ctx context.Context, ns string) error {
 	ctx = namespaces.WithNamespace(context.WithoutCancel(ctx), ns)
-	if err := a.removeContainers(ctx); err != nil {
+	if err := a.removeAllContainers(ctx); err != nil {
 		return err
 	}
-	if err := a.removeImages(ctx); err != nil {
+	if err := a.removeAllImages(ctx); err != nil {
 		return err
 	}
 
@@ -81,7 +81,7 @@ func (a *Agent) removeBlueprintNamespace(ctx context.Context, ns string) error {
 
 // Removes every image in the namespace of ctx, waiting for the garbage
 // collector to release its content.
-func (a *Agent) removeImages(ctx context.Context) error {
+func (a *Agent) removeAllImages(ctx context.Context) error {
 	is := a.conn.ImageService()
 	imgs, err := is.List(ctx)
 	if err != nil {
@@ -97,19 +97,19 @@ func (a *Agent) removeImages(ctx context.Context) error {
 
 // Removes every container, writable snapshot, and lease in ctx's namespace,
 // killing running tasks.
-func (a *Agent) removeContainers(ctx context.Context) error {
-	if err := a.removeContainerRecords(ctx); err != nil {
+func (a *Agent) removeAllContainers(ctx context.Context) error {
+	if err := a.removeAllContainerRecords(ctx); err != nil {
 		return err
 	}
-	if err := a.removeLeases(ctx); err != nil {
+	if err := a.removeAllLeases(ctx); err != nil {
 		return err
 	}
-	return a.removeWritableSnapshots(ctx)
+	return a.removeAllWritableSnapshots(ctx)
 }
 
 // Kills the task of every container in ctx's namespace and removes the
 // container record.
-func (a *Agent) removeContainerRecords(ctx context.Context) error {
+func (a *Agent) removeAllContainerRecords(ctx context.Context) error {
 	ctrs, err := a.conn.Containers(ctx)
 	if err != nil {
 		return crex.Wrap(ErrContainer, err)
@@ -128,7 +128,7 @@ func (a *Agent) removeContainerRecords(ctx context.Context) error {
 }
 
 // Removes every lease in the namespace of ctx.
-func (a *Agent) removeLeases(ctx context.Context) error {
+func (a *Agent) removeAllLeases(ctx context.Context) error {
 	ls := a.conn.LeasesService()
 	all, err := ls.List(ctx)
 	if err != nil {
@@ -143,7 +143,7 @@ func (a *Agent) removeLeases(ctx context.Context) error {
 }
 
 // Removes every active (writable) snapshot in the namespace of ctx.
-func (a *Agent) removeWritableSnapshots(ctx context.Context) error {
+func (a *Agent) removeAllWritableSnapshots(ctx context.Context) error {
 	sn := a.conn.SnapshotService(overlayfsSnapshotter)
 	var active []string
 	err := sn.Walk(ctx, func(_ context.Context, info snapshots.Info) error {

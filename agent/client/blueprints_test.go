@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xhttp"
 )
 
-var shop = manifest.BlueprintID{
+var shop = bundle.BlueprintID{
 	Name:    "acme/shop",
 	Version: "1.0.0",
 }
@@ -139,7 +139,7 @@ func TestListBlueprints(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodGet, agent.PatternBlueprintList), func(w http.ResponseWriter, r *http.Request) {
 		list := agent.BlueprintList{
-			Blueprints: []manifest.BlueprintID{
+			Blueprints: []bundle.BlueprintID{
 				shop,
 				{Name: "acme/shop", Version: "2.0.0"},
 			},

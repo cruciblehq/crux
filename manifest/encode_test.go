@@ -38,11 +38,11 @@ func TestEncodeToMap(t *testing.T) {
 		t.Fatalf("encoded service missing entrypoint: %v", m)
 	}
 
-	m, err = encodeToMap(&codec.Codec{}, &ComputeLocal{Host: "h"})
+	m, err = encodeToMap(&codec.Codec{}, &Route{Pattern: "/", Service: "api"})
 	if err != nil {
-		t.Fatalf("encodeToMap(local): %v", err)
+		t.Fatalf("encodeToMap(route): %v", err)
 	}
-	if m["Host"] != "h" {
-		t.Fatalf("encoded local = %v, want Host=h", m)
+	if m["Pattern"] != "/" {
+		t.Fatalf("encoded route = %v, want Pattern=/", m)
 	}
 }

@@ -1,7 +1,8 @@
-package manifest
+package bundle
 
 import (
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest"
 )
 
 // Resources set aside on a compute, and the replicas that run in them.
@@ -17,7 +18,7 @@ type Slice struct {
 // Slice IDs must be labels, since instances name a slice's cgroup after its ID.
 // Every slice must name its compute and hold at least one replica. Replicas
 // must be valid, have unique IDs, and refer to existing services and environments.
-func ValidateSlices(slices map[string]Slice, services []Ref, environments map[string]Environment) error {
+func ValidateAllSlices(slices map[string]Slice, services []Service, envs map[string]manifest.Env) error {
 	serviceIDs := make(map[string]bool, len(services))
 	for _, s := range services {
 		serviceIDs[s.ID] = true
@@ -32,7 +33,7 @@ func ValidateSlices(slices map[string]Slice, services []Ref, environments map[st
 				return crex.Newf(ErrInvalidSlice, "replica ID %q appears more than once", r.ID)
 			}
 			replicaIDs[r.ID] = true
-			if err := validateReplicaRefs(id, r, serviceIDs, environments); err != nil {
+			if err := validateAllReplicaRefs(id, r, serviceIDs, envs); err != nil {
 				return crex.Wrap(ErrInvalidSlice, err)
 			}
 		}
@@ -44,15 +45,15 @@ func ValidateSlices(slices map[string]Slice, services []Ref, environments map[st
 // service and, when it names one, an existing environment.
 //
 // serviceIDs holds the existing services' IDs.
-func validateReplicaRefs(slice string, r Replica, serviceIDs map[string]bool, environments map[string]Environment) error {
+func validateAllReplicaRefs(slice string, r Replica, serviceIDs map[string]bool, envs map[string]manifest.Env) error {
 	if !serviceIDs[r.Service] {
 		return crex.Newf(ErrInvalidReplica, "replica %q in slice %q refers to service %q, which does not exist", r.ID, slice, r.Service)
 	}
-	if r.Environment == "" {
+	if r.Env == "" {
 		return nil
 	}
-	if _, ok := environments[r.Environment]; !ok {
-		return crex.Newf(ErrInvalidReplica, "replica %q of service %q uses environment %q, which does not exist", r.ID, r.Service, r.Environment)
+	if _, ok := envs[r.Env]; !ok {
+		return crex.Newf(ErrInvalidReplica, "replica %q of service %q uses environment %q, which does not exist", r.ID, r.Service, r.Env)
 	}
 	return nil
 }

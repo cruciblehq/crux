@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 // The interface for an agent on one instance.
@@ -64,8 +64,9 @@ type Agent interface {
 	//
 	// The container gets a persistent writable snapshot with the image as its
 	// parent. profile relaxes its baseline, and opts apply to its main process.
-	// The container is not running. Fails with [ErrInvalidProfile] when the
-	// agent does not define profile.
+	// The container is not running. Fails with [ErrInvalidContainerInfo] when
+	// image, profile, or opts is not valid ([ContainerInfo.Validate]), such as
+	// a profile the agent does not define.
 	CreateContainer(ctx context.Context, lease LeaseID, image ImageID, profile Profile, opts ExecOptions) (ContainerID, error)
 
 	// Starts the container's main process.
@@ -88,8 +89,9 @@ type Agent interface {
 	// default shell. Changes to the files accumulate in the writable snapshot.
 	// Output is written to stdout and stderr. A nonzero exit code is a normal
 	// result. The error is for a command that could not be executed or waited
-	// on, and is tagged [ErrContainerNotRunning] when the container is not
-	// running.
+	// on. It is tagged [ErrInvalidExecRequest] when command or opts is not
+	// valid ([ExecRequest.Validate]), and [ErrContainerNotRunning] when the
+	// container is not running.
 	ExecContainer(ctx context.Context, id ContainerID, stdout, stderr io.Writer, command string, opts ExecOptions) (int, error)
 
 	// Applies an uncompressed tar archive to the container's writable snapshot.
@@ -128,12 +130,12 @@ type Agent interface {
 	// Creates the blueprint id on the instance from info, without starting it.
 	//
 	// The agent gets every service's image: pulls a service in a registry, and
-	// finds a local resource imported with [Agent.ImportPackage]. It keeps the
+	// finds a local resource imported with [Agent.ImportBundle]. It keeps the
 	// blueprint, without its token, across restarts of the agent and instance.
-	// Fails with [ErrBlueprintExists] when the instance has the blueprint, since
-	// a blueprint never changes, and [ErrInvalidDigest] when an archive does
-	// not have the digest its reference names.
-	CreateBlueprint(ctx context.Context, id manifest.BlueprintID, info BlueprintInfo) error
+	// Fails with [ErrBlueprintExists] when the instance has the blueprint,
+	// since a blueprint never changes, and [ErrInvalidDigest] when an archive
+	// does not have the digest its reference names.
+	CreateBlueprint(ctx context.Context, id bundle.BlueprintID, info BlueprintInfo) error
 
 	// Starts the blueprint.
 	//
@@ -141,33 +143,33 @@ type Agent interface {
 	// image with a new writable layer. A worker that exits is started again.
 	// The blueprint keeps running across restarts of the agent and the instance.
 	// Fails with [ErrBlueprintRunning] when the blueprint is running.
-	StartBlueprint(ctx context.Context, id manifest.BlueprintID) error
+	StartBlueprint(ctx context.Context, id bundle.BlueprintID) error
 
 	// Stops the blueprint's workers.
 	//
 	// Keeps its images and its record. Fails with [ErrBlueprintNotRunning]
 	// when the blueprint is not running.
-	StopBlueprint(ctx context.Context, id manifest.BlueprintID) error
+	StopBlueprint(ctx context.Context, id bundle.BlueprintID) error
 
 	// Returns the blueprint's state.
-	ReadBlueprint(ctx context.Context, id manifest.BlueprintID) (Blueprint, error)
+	ReadBlueprint(ctx context.Context, id bundle.BlueprintID) (Blueprint, error)
 
 	// Returns the blueprints on the instance, ordered by name and version.
-	ListBlueprints(ctx context.Context) ([]manifest.BlueprintID, error)
+	ListBlueprints(ctx context.Context) ([]bundle.BlueprintID, error)
 
 	// Removes the slices, images, and record of the blueprint.
 	//
 	// Fails with [ErrBlueprintRunning] when the blueprint is running.
-	RemoveBlueprint(ctx context.Context, id manifest.BlueprintID) error
+	RemoveBlueprint(ctx context.Context, id bundle.BlueprintID) error
 
-	// Imports a package archive.
+	// Imports a bundle.
 	//
-	// r is a local resource's package archive. The agent keeps it and finds
-	// it by its digest when a blueprint names that local resource and digest,
-	// without reading the local file itself. Returns the digest the agent
-	// keeps the archive under. An agent that does not accept local resources
-	// refuses it with [ErrUnsupportedLocalResource].
-	ImportPackage(ctx context.Context, r io.Reader) (string, error)
+	// r is a local resource's bundle. The agent keeps it and finds it by its
+	// digest when a blueprint names that local resource and digest, without
+	// reading the local file itself. Returns the digest the agent keeps the
+	// bundle under. An agent that does not accept local resources refuses it
+	// with [ErrUnsupportedLocalResource].
+	ImportBundle(ctx context.Context, r io.Reader) (string, error)
 
 	// Checks that the agent can serve requests.
 	//

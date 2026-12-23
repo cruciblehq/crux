@@ -1,4 +1,4 @@
-package manifest
+package bundle
 
 import "github.com/cruciblehq/crux/crex"
 

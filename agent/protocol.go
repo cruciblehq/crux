@@ -3,7 +3,7 @@ package agent
 import (
 	"strings"
 
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xhttp"
 )
 
@@ -46,8 +46,8 @@ const (
 	PatternBlueprint            = "/blueprints/{namespace}/{resource}/{version}"       // One blueprint.
 	PatternBlueprintStart       = "/blueprints/{namespace}/{resource}/{version}/start" // Start of a blueprint.
 	PatternBlueprintStop        = "/blueprints/{namespace}/{resource}/{version}/stop"  // Stop of a blueprint.
-	PatternPackageList          = "/packages"                                          // Package archives the agent keeps.
-	PatternPackage              = "/packages/{digest}"                                 // One package archive.
+	PatternBundleList           = "/bundles"                                           // Bundles the agent keeps.
+	PatternBundle               = "/bundles/{digest}"                                  // One bundle.
 )
 
 // Names of the variable segments in the path patterns.
@@ -58,7 +58,7 @@ const (
 	ParamNamespace = "namespace" // A blueprint's namespace.
 	ParamResource  = "resource"  // A blueprint's name in its namespace.
 	ParamVersion   = "version"   // A blueprint's version.
-	ParamDigest    = "digest"    // A package archive's digest.
+	ParamDigest    = "digest"    // A bundle's digest.
 )
 
 // Name of the query parameter that holds the path of the files to read.
@@ -167,28 +167,28 @@ func BlueprintListPath() string {
 }
 
 // Returns the path of blueprint id.
-func BlueprintPath(id manifest.BlueprintID) string {
+func BlueprintPath(id bundle.BlueprintID) string {
 	return xhttp.ExpandPath(PatternBlueprint, blueprintSegments(id)...)
 }
 
 // Returns the path that starts blueprint id.
-func BlueprintStartPath(id manifest.BlueprintID) string {
+func BlueprintStartPath(id bundle.BlueprintID) string {
 	return xhttp.ExpandPath(PatternBlueprintStart, blueprintSegments(id)...)
 }
 
 // Returns the path that stops blueprint id.
-func BlueprintStopPath(id manifest.BlueprintID) string {
+func BlueprintStopPath(id bundle.BlueprintID) string {
 	return xhttp.ExpandPath(PatternBlueprintStop, blueprintSegments(id)...)
 }
 
-// Returns the path of the package archives the agent keeps.
-func PackageListPath() string {
-	return PatternPackageList
+// Returns the path of the bundles the agent keeps.
+func BundleListPath() string {
+	return PatternBundleList
 }
 
-// Returns the path of the package archive with digest.
-func PackagePath(digest string) string {
-	return xhttp.ExpandPath(PatternPackage, digest)
+// Returns the path of the bundle with digest.
+func BundlePath(digest string) string {
+	return xhttp.ExpandPath(PatternBundle, digest)
 }
 
 // Returns the namespace, the name, and the version of blueprint id, the
@@ -196,7 +196,7 @@ func PackagePath(digest string) string {
 //
 // The name of a valid blueprint is "namespace/name". A name without a slash
 // gives an empty namespace.
-func blueprintSegments(id manifest.BlueprintID) []string {
+func blueprintSegments(id bundle.BlueprintID) []string {
 	ns, name, ok := strings.Cut(id.Name, "/")
 	if !ok {
 		ns, name = "", ns

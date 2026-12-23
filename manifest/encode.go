@@ -46,3 +46,16 @@ func mergeMap(dst, src map[string]any) (map[string]any, error) {
 	maps.Copy(dst, src)
 	return dst, nil
 }
+
+// Converts each struct in values to a map[string]any, keeping its key.
+func encodeEach[T any](c *codec.Codec, values map[string]T) (map[string]any, error) {
+	m := make(map[string]any, len(values))
+	for k, v := range values {
+		encoded, err := c.ToMap(v)
+		if err != nil {
+			return nil, crex.Wrap(ErrInvalidConfig, err)
+		}
+		m[k] = encoded
+	}
+	return m, nil
+}

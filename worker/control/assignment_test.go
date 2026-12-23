@@ -4,14 +4,14 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/worker"
 )
 
 func validAssignment() Assignment {
 	return Assignment{
 		Identity: worker.Identity{
-			Blueprint: manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"},
+			Blueprint: bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"},
 			Service:   "api",
 			Replica:   "api-1",
 			Worker:    "main",
