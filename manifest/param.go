@@ -28,13 +28,13 @@ type Param struct {
 	Default any `codec:"default,omitempty"`
 }
 
-// Validates the param.
+// Validates the parameter.
 //
 // Name must be non-empty and match [a-z][a-z0-9_]*. Default, when set,
 // must be a scalar (string, int, float64, or bool).
 func (p *Param) Validate() error {
 	if p.Name == "" {
-		return crex.Newf(ErrInvalidParam, "the param has no name")
+		return crex.Newf(ErrInvalidParam, "the parameter has no name")
 	}
 	if err := validateParamName(p.Name); err != nil {
 		return crex.Wrap(ErrInvalidParam, err)
@@ -44,14 +44,14 @@ func (p *Param) Validate() error {
 		case string, int, float64, bool:
 			// valid scalar types
 		default:
-			return crex.Newf(ErrInvalidParam, "param %q has a default that is not a string, number, or boolean", p.Name)
+			return crex.Newf(ErrInvalidParam, "parameter %q has a default that is not a string, number, or boolean", p.Name)
 		}
 	}
 	return nil
 }
 
-// Returns the name of the environment variable that supplies the param: its
-// name in uppercase, so param "db_url" is supplied by "DB_URL".
-func (p *Param) EnvName() string {
+// Returns the name of the variable that supplies the parameter, which is its
+// name in uppercase, so parameter "db_url" is supplied by "DB_URL".
+func (p *Param) VarName() string {
 	return strings.ToUpper(p.Name)
 }

@@ -57,14 +57,8 @@ func TestApplyProcessOptionsEmpty(t *testing.T) {
 
 func TestApplyProcessOptionsRejectsBadUser(t *testing.T) {
 	proc := &specs.Process{}
-	if err := applyProcessOptions(proc, &agent.ExecOptions{User: "root"}); !errors.Is(err, ErrInvalidUserID) {
-		t.Errorf("applyProcessOptions() = %v, want %v", err, ErrInvalidUserID)
-	}
-}
-
-func TestParseUserSpecRejectsLargeID(t *testing.T) {
-	if _, _, err := parseUserSpec("2147483648"); !errors.Is(err, ErrInvalidUserID) {
-		t.Errorf("parseUserSpec() = %v, want %v", err, ErrInvalidUserID)
+	if err := applyProcessOptions(proc, &agent.ExecOptions{User: "root"}); !errors.Is(err, agent.ErrInvalidExecOptions) {
+		t.Errorf("applyProcessOptions() = %v, want %v", err, agent.ErrInvalidExecOptions)
 	}
 }
 

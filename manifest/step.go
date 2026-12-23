@@ -52,10 +52,10 @@ type Step struct {
 
 	// Sets environment variables in the stage's container.
 	//
-	// When paired with an operation, the variables are scoped to that single
-	// command and not persisted. When set alone, the variables persist in the
-	// image and are inherited by subsequent steps and any resource that uses
-	// this image as its base.
+	// When paired with an operation, the variables are scoped to that command
+	// and not persisted. When set alone, the variables persist in the image and
+	// are inherited by subsequent steps and any resource that uses this image
+	// as its base.
 	Env map[string]string `codec:"env,omitempty"`
 
 	// Sets the working directory inside the stage's container.
@@ -105,7 +105,7 @@ func (s *Step) Validate() error {
 	if err := s.validateStructure(); err != nil {
 		return err
 	}
-	if err := s.validateModifiers(); err != nil {
+	if err := s.validateAllModifiers(); err != nil {
 		return err
 	}
 
@@ -161,9 +161,9 @@ func (s *Step) validateStructure() error {
 
 // Validates modifier compatibility with the current operation.
 //
-// Rejects shell and env when paired with a copy or unpack operation, since
-// neither executes a command.
-func (s *Step) validateModifiers() error {
+// Rejects a shell and environment variables when paired with a copy or unpack
+// operation, since neither executes a command.
+func (s *Step) validateAllModifiers() error {
 	if s.Copy == "" && s.Unpack == "" {
 		return nil
 	}
@@ -172,7 +172,7 @@ func (s *Step) validateModifiers() error {
 		return crex.Newf(ErrInvalidStep, "the step sets a shell, which copy and unpack do not use")
 	}
 	if len(s.Env) > 0 {
-		return crex.Newf(ErrInvalidStep, "the step sets env, which copy and unpack do not use")
+		return crex.Newf(ErrInvalidStep, "the step sets environment variables, which copy and unpack do not use")
 	}
 	return nil
 }

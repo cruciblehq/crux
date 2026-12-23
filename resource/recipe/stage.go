@@ -19,7 +19,8 @@ import (
 // Persistent mutable build state within a single stage.
 //
 // Tracks the cumulative effect of standalone modifier steps (shell, workdir,
-// user, env) that persist across subsequent steps in the same stage.
+// user, environment variables) that persist across subsequent steps in the
+// same stage.
 type stageState struct {
 	name    string            // The stage's name, or its number when it has no name.
 	shell   string            // Current shell executable, empty means /bin/sh.

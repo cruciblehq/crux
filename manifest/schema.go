@@ -7,7 +7,7 @@ import "github.com/cruciblehq/crux/crex"
 // Params lists the named parameters. Default optionally names one of them
 // as the recipient of scalar values. When a caller passes a plain value
 // instead of a named argument map, it is assigned to the default parameter.
-// If Default is set, it must reference an existing param. Zero value means
+// If Default is set, it must reference an existing parameter. Zero value means
 // no parameters.
 type Schema struct {
 
@@ -20,7 +20,7 @@ type Schema struct {
 
 	// Named parameters accepted by the resource.
 	//
-	// Each param must have a unique name. The Default field, when set, must
+	// Each parameter must have a unique name. The Default field, when set, must
 	// reference one of these names. Zero value means no parameters.
 	Params []Param `codec:"params,omitempty"`
 }
@@ -28,7 +28,7 @@ type Schema struct {
 // Validates the schema.
 //
 // All parameters must be valid, names must be unique, and if Default is set
-// it must reference an existing param.
+// it must reference an existing parameter.
 func (s *Schema) Validate() error {
 	seen := make(map[string]bool, len(s.Params))
 
@@ -39,7 +39,7 @@ func (s *Schema) Validate() error {
 		}
 
 		if seen[p.Name] {
-			return crex.Newf(ErrInvalidSchema, "param name %q appears more than once", p.Name)
+			return crex.Newf(ErrInvalidSchema, "parameter name %q appears more than once", p.Name)
 		}
 		seen[p.Name] = true
 	}
@@ -51,7 +51,7 @@ func (s *Schema) Validate() error {
 	}
 
 	if s.Default != "" && !seen[s.Default] {
-		return crex.Newf(ErrInvalidSchema, "default param %q is not a param of the schema", s.Default)
+		return crex.Newf(ErrInvalidSchema, "default parameter %q is not a parameter of the schema", s.Default)
 	}
 
 	return nil

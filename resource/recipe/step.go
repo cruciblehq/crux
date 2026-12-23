@@ -92,7 +92,7 @@ func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *mani
 		return err
 	}
 	if code != 0 {
-		out.logErrors(ctx)
+		out.logAllErrors(ctx)
 		return crex.Newf(ErrStepFailed, "command exited with code %d", code)
 	}
 	return nil
@@ -266,7 +266,7 @@ func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.ContainerID, 
 }
 
 // Applies the modifier fields of step that the final image keeps (workdir,
-// user, and environment) to cfg.
+// user, and environment variables) to cfg.
 //
 // The variables of step are added sorted by name, so the same step always
 // gives the same config.

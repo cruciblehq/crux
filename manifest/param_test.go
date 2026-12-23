@@ -12,10 +12,10 @@ func TestParamValidate(t *testing.T) {
 	}
 }
 
-func TestParamEnvName(t *testing.T) {
+func TestParamVarName(t *testing.T) {
 	p := Param{Name: "db_url"}
-	if got := p.EnvName(); got != "DB_URL" {
-		t.Errorf("EnvName() = %q, want %q", got, "DB_URL")
+	if got := p.VarName(); got != "DB_URL" {
+		t.Errorf("VarName() = %q, want %q", got, "DB_URL")
 	}
 }
 

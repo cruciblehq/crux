@@ -92,7 +92,7 @@ func TestStepValidate_UnpackRejectsEnv(t *testing.T) {
 			"A": "1",
 		},
 	}
-	const want = "the step sets env, which copy and unpack do not use"
+	const want = "the step sets environment variables, which copy and unpack do not use"
 	if got := crex.Reason(s.Validate()); got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}
@@ -184,7 +184,7 @@ func TestStepValidate_EnvWithCopy(t *testing.T) {
 			"K": "V",
 		},
 	}
-	const want = "the step sets env, which copy and unpack do not use"
+	const want = "the step sets environment variables, which copy and unpack do not use"
 	if got := crex.Reason(s.Validate()); got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}

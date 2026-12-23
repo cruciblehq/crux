@@ -25,8 +25,8 @@
 // a single step.
 //
 // Modifiers adjust the build environment. [Step.Shell] selects the shell for
-// run commands, [Step.Env] sets environment variables, [Step.Workdir] sets the
-// working directory, [Step.User] sets the process identity, and [Step.Platform]
+// run commands, [Step.Env] sets variables, [Step.Workdir] sets the working
+// directory, [Step.User] sets the process identity, and [Step.Platform]
 // restricts the step to a specific OS/architecture. Modifiers combine freely
 // with each other. When paired with an operation, they apply to that single
 // step. When set alone, they persist in the image for subsequent steps.

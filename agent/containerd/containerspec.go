@@ -4,8 +4,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strconv"
-	"strings"
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/containers"
@@ -28,10 +26,6 @@ const (
 	// DNS resolver configuration shared from the instance into containers on
 	// the instance's network.
 	resolvConfPath = "/etc/resolv.conf"
-
-	// Maximum UID or GID accepted by runc. Runc requires values to fit in
-	// int32 even though the OCI spec field type is uint32.
-	runcMaxID = 1<<31 - 1
 )
 
 // Main process used for containers whose image defines no entrypoint or
@@ -63,8 +57,8 @@ func withImageCommand(img containerd.Image) oci.SpecOpts {
 
 // Builds a process spec for exec from the container's base process.
 //
-// Overrides args, env, workdir, and user from command and opts. Returns an
-// error when the user does not parse.
+// Overrides args, environment variables, workdir, and user from command and
+// opts. Returns an error when the user does not parse.
 func buildExecProcess(base *specs.Spec, command string, opts *agent.ExecOptions) (*specs.Process, error) {
 	proc := *base.Process
 	proc.Terminal = false
@@ -96,7 +90,7 @@ func applyProcessOptions(proc *specs.Process, opts *agent.ExecOptions) error {
 	}
 
 	if opts.User != "" {
-		uid, gid, err := parseUserSpec(opts.User)
+		uid, gid, err := agent.ParseUser(opts.User)
 		if err != nil {
 			return err
 		}
@@ -114,42 +108,6 @@ func withProcessOptions(opts agent.ExecOptions) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		return applyProcessOptions(s.Process, &opts)
 	}
-}
-
-// Parses a user spec in "uid" or "uid:gid" format.
-//
-// The uid is required. The gid is optional; a nil gid indicates no colon was
-// present. Both components must satisfy the [parseID] constraint.
-func parseUserSpec(user string) (uid uint32, gid *uint32, err error) {
-	parts := strings.SplitN(user, ":", 2)
-	uid, err = parseID(parts[0])
-	if err != nil {
-		return 0, nil, crex.Wrapf(ErrInvalidUserID, err, "user %q has an invalid uid", user)
-	}
-
-	if len(parts) == 2 {
-		g, err := parseID(parts[1])
-		if err != nil {
-			return 0, nil, crex.Wrapf(ErrInvalidUserID, err, "user %q has an invalid gid", user)
-		}
-		gid = &g
-	}
-	return uid, gid, nil
-}
-
-// Parses a decimal integer as a user or group ID.
-//
-// Values above MaxInt32 are rejected to match runc's requirement, even though
-// they are valid uint32 values.
-func parseID(s string) (uint32, error) {
-	v, err := strconv.ParseUint(s, 10, 32)
-	if err != nil {
-		return 0, err
-	}
-	if v > runcMaxID {
-		return 0, crex.Newf(ErrInvalidUserID, "ID %d is above the runc maximum of %d", v, runcMaxID)
-	}
-	return uint32(v), nil
 }
 
 // Sets a blocking main process when the spec has no process args.

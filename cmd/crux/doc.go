@@ -1,11 +1,11 @@
 // Package main parses the arguments of crux and dispatches its subcommands.
 //
 // Kong parses the arguments into [rootCmd] and calls the subcommand's Run
-// method. The subcommands build resources into their package archives (build),
-// deploy them through a provider (deploy), move resources between this computer
-// and a registry (push and pull), save remote OCI images as local archives
-// (import), manage the local resource cache (cache), manage the registries
-// crux uses (registry), manage the local environment (local), and show version
+// method. The subcommands build resources into their bundles (build), deploy
+// them through a provider (deploy), move resources between this computer and
+// a registry (push and pull), save remote OCI images as local archives (import),
+// manage the local resource cache (cache), manage the registries crux uses
+// (registry), manage the local environment (local), and show version
 // information (version).
 //
 // The flags on the root command apply to every subcommand. -C changes the

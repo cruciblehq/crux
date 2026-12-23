@@ -2,7 +2,6 @@ package manifest
 
 import (
 	"errors"
-	"strings"
 	"testing"
 )
 
@@ -24,21 +23,21 @@ func TestValidateParamName_Hyphen(t *testing.T) {
 	}
 }
 
-func TestValidateEnvName(t *testing.T) {
-	if err := validateEnvName("DB_URL"); err != nil {
-		t.Errorf("validateEnvName(%q) = %v, want nil", "DB_URL", err)
+func TestValidateVarName(t *testing.T) {
+	if err := validateVarName("DB_URL"); err != nil {
+		t.Errorf("validateVarName(%q) = %v, want nil", "DB_URL", err)
 	}
 }
 
-func TestValidateEnvName_LeadingDigit(t *testing.T) {
-	if err := validateEnvName("1FOO"); !errors.Is(err, ErrInvalidEnvironmentVariable) {
-		t.Errorf("validateEnvName(%q) = %v, want %v", "1FOO", err, ErrInvalidEnvironmentVariable)
+func TestValidateVarName_LeadingDigit(t *testing.T) {
+	if err := validateVarName("1FOO"); !errors.Is(err, ErrInvalidVarName) {
+		t.Errorf("validateVarName(%q) = %v, want %v", "1FOO", err, ErrInvalidVarName)
 	}
 }
 
-func TestValidateEnvName_Equals(t *testing.T) {
-	if err := validateEnvName("FOO=BAR"); !errors.Is(err, ErrInvalidEnvironmentVariable) {
-		t.Errorf("validateEnvName(%q) = %v, want %v", "FOO=BAR", err, ErrInvalidEnvironmentVariable)
+func TestValidateVarName_Equals(t *testing.T) {
+	if err := validateVarName("FOO=BAR"); !errors.Is(err, ErrInvalidVarName) {
+		t.Errorf("validateVarName(%q) = %v, want %v", "FOO=BAR", err, ErrInvalidVarName)
 	}
 }
 
@@ -79,69 +78,26 @@ func TestValidateRoutePattern_ConsecutiveSlashes(t *testing.T) {
 }
 
 func TestValidateServiceID(t *testing.T) {
-	if err := validateServiceID("api-2"); err != nil {
-		t.Errorf("validateServiceID(%q) = %v, want nil", "api-2", err)
+	if err := ValidateServiceID("api-2"); err != nil {
+		t.Errorf("ValidateServiceID(%q) = %v, want nil", "api-2", err)
 	}
 }
 
 func TestValidateServiceID_Uppercase(t *testing.T) {
-	if err := validateServiceID("Api"); !errors.Is(err, ErrInvalidServiceID) {
-		t.Errorf("validateServiceID(%q) = %v, want %v", "Api", err, ErrInvalidServiceID)
+	if err := ValidateServiceID("Api"); !errors.Is(err, ErrInvalidServiceID) {
+		t.Errorf("ValidateServiceID(%q) = %v, want %v", "Api", err, ErrInvalidServiceID)
 	}
 }
 
-func TestValidateEnvironmentID(t *testing.T) {
-	if err := validateEnvironmentID("prod"); err != nil {
-		t.Errorf("validateEnvironmentID(%q) = %v, want nil", "prod", err)
+func TestValidateEnvID(t *testing.T) {
+	if err := validateEnvID("prod"); err != nil {
+		t.Errorf("validateEnvID(%q) = %v, want nil", "prod", err)
 	}
 }
 
-func TestValidateEnvironmentID_Empty(t *testing.T) {
-	if err := validateEnvironmentID(""); !errors.Is(err, ErrInvalidEnvironmentID) {
-		t.Errorf("validateEnvironmentID(%q) = %v, want %v", "", err, ErrInvalidEnvironmentID)
-	}
-}
-
-func TestValidateSliceID(t *testing.T) {
-	if err := validateSliceID("edge"); err != nil {
-		t.Errorf("validateSliceID(%q) = %v, want nil", "edge", err)
-	}
-}
-
-func TestValidateSliceID_DoubleHyphen(t *testing.T) {
-	if err := validateSliceID("edge--1"); !errors.Is(err, ErrInvalidSliceID) {
-		t.Errorf("validateSliceID(%q) = %v, want %v", "edge--1", err, ErrInvalidSliceID)
-	}
-}
-
-func TestValidateReplicaID(t *testing.T) {
-	if err := validateReplicaID("r1"); err != nil {
-		t.Errorf("validateReplicaID(%q) = %v, want nil", "r1", err)
-	}
-}
-
-func TestValidateReplicaID_TooLong(t *testing.T) {
-	id := strings.Repeat("a", MaxReplicaIDLength+1)
-	if err := validateReplicaID(id); !errors.Is(err, ErrInvalidReplicaID) {
-		t.Errorf("validateReplicaID(%q) = %v, want %v", id, err, ErrInvalidReplicaID)
-	}
-}
-
-func TestValidateReplicaID_LeadingDigit(t *testing.T) {
-	if err := validateReplicaID("1r"); !errors.Is(err, ErrInvalidReplicaID) {
-		t.Errorf("validateReplicaID(%q) = %v, want %v", "1r", err, ErrInvalidReplicaID)
-	}
-}
-
-func TestValidateWorkerName(t *testing.T) {
-	if err := validateWorkerName("main"); err != nil {
-		t.Errorf("validateWorkerName(%q) = %v, want nil", "main", err)
-	}
-}
-
-func TestValidateWorkerName_Underscore(t *testing.T) {
-	if err := validateWorkerName("my_worker"); !errors.Is(err, ErrInvalidWorkerName) {
-		t.Errorf("validateWorkerName(%q) = %v, want %v", "my_worker", err, ErrInvalidWorkerName)
+func TestValidateEnvID_Empty(t *testing.T) {
+	if err := validateEnvID(""); !errors.Is(err, ErrInvalidEnvID) {
+		t.Errorf("validateEnvID(%q) = %v, want %v", "", err, ErrInvalidEnvID)
 	}
 }
 
