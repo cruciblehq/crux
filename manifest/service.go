@@ -25,23 +25,29 @@ type Service struct {
 
 	// Interfaces asserted by this service.
 	//
-	// Each item names an interface the service claims to satisfy. The platform
-	// treats these as symbolic assertions and does not attempt to validate
-	// actual conformance.
+	// Each item names an interface the service claims to satisfy. The service
+	// serves the ports each interface names, without declaring them. The
+	// platform does not attempt to validate actual conformance.
 	Implements []string `codec:"implements,omitempty"`
 
-	// Interface contracts required by this service.
+	// Ports the service serves besides those of the interfaces it implements.
 	//
-	// Each item names an interface the service expects to bind. Resolution
-	// identifies one or more implementations of the matching interface
-	// identity and version.
-	Requires []string `codec:"requires,omitempty"`
+	// A port name an implemented interface already declares is an error.
+	Ingress Ingress `codec:"ingress,omitempty"`
+
+	// Dependencies of the service, by the local name the service reaches each
+	// one by.
+	//
+	// The blueprint binds each dependency to a service. A dependency on an
+	// interface is bound to a service that implements it, and a dependency
+	// on a service is bound to that service.
+	Requires map[string]Requirement `codec:"requires,omitempty"`
 
 	// Interface contracts attached to an existing binding.
 	//
 	// Each item names an interface the service expects to bind to a logical
 	// dependency established elsewhere through a [Service.Requires] entry.
-	// The reference syntax matches [Service.Requires] exactly.
+	// The reference syntax matches [Requirement.Ref].
 	Attaches []string `codec:"attaches,omitempty"`
 
 	// Command to run when the container starts.
@@ -80,8 +86,8 @@ func (s *Service) Encode(c *codec.Codec) (any, error) {
 	if len(s.Implements) > 0 {
 		m["implements"] = s.Implements
 	}
-	if len(s.Requires) > 0 {
-		m["requires"] = s.Requires
+	if err := s.encodeNetwork(c, m); err != nil {
+		return nil, err
 	}
 	if len(s.Attaches) > 0 {
 		m["attaches"] = s.Attaches
@@ -89,22 +95,45 @@ func (s *Service) Encode(c *codec.Codec) (any, error) {
 	return m, nil
 }
 
+// Adds the service's ingress and dependencies to m, when it has any.
+func (s *Service) encodeNetwork(c *codec.Codec, m map[string]any) error {
+	if len(s.Ingress) > 0 {
+		ingress, err := encodeEach(c, s.Ingress)
+		if err != nil {
+			return crex.Wrap(ErrInvalidService, err)
+		}
+		m["ingress"] = ingress
+	}
+	if len(s.Requires) > 0 {
+		requires, err := encodeEach(c, s.Requires)
+		if err != nil {
+			return crex.Wrap(ErrInvalidService, err)
+		}
+		m["requires"] = requires
+	}
+	return nil
+}
+
 // Validates the service configuration.
 //
 // The entrypoint must be set, the interface references must be valid, the
-// schema must be valid when present, and the recipe must be valid.
+// ingress and requirements must be valid, the schema must be valid when
+// present, and the recipe must be valid.
 func (s *Service) Validate() error {
 	if len(s.Entrypoint) == 0 {
 		return crex.Newf(ErrInvalidService, "the service has no entrypoint")
 	}
 
-	if err := validateInterfaceReferences(s.Implements, true); err != nil {
+	if err := validateAllInterfaceReferences(s.Implements, true); err != nil {
 		return err
 	}
-	if err := validateInterfaceReferences(s.Requires, false); err != nil {
+	if err := s.Ingress.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidService, err)
+	}
+	if err := validateAllRequirements(s.Requires); err != nil {
 		return err
 	}
-	if err := validateInterfaceReferences(s.Attaches, false); err != nil {
+	if err := validateAllInterfaceReferences(s.Attaches, false); err != nil {
 		return err
 	}
 
@@ -125,7 +154,7 @@ func (s *Service) Validate() error {
 //
 // Each item must parse as an interface reference with a version. When exact
 // is true, the version must be a single exact version.
-func validateInterfaceReferences(items []string, exact bool) error {
+func validateAllInterfaceReferences(items []string, exact bool) error {
 	for _, item := range items {
 		ref, err := reference.Parse(item, string(TypeInterface))
 		if err != nil {

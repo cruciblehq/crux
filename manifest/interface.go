@@ -7,17 +7,19 @@ import (
 
 // Defines an interface resource.
 //
-// Interfaces are symbolic resources that describe an API's expected behavior.
-// Services can declare they implement an interface and can also declare a
-// dependency on an interface rather than a specific service.
+// Interfaces describe the expectations over an API. Services can declare they
+// implement an interface or a dependency on an interface rather than a service.
+// An interface names the ports its implementation implementations serve, which
+// a service that implements it gets without declaring them.
 type Interface struct {
+	Ingress Ingress `codec:"ingress,omitempty"` // Ports every implementation serves.
 }
 
 // Validates the interface configuration.
 //
-// An interface has no fields, so it is always valid.
+// The ingress must be valid ([Ingress.Validate]).
 func (i *Interface) Validate() error {
-	return nil
+	return i.Ingress.Validate()
 }
 
 // Whether the given implementation reference satisfies the required interface.

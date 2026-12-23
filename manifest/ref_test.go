@@ -3,19 +3,7 @@ package manifest
 import (
 	"errors"
 	"testing"
-
-	"github.com/cruciblehq/crux/crex"
 )
-
-func TestValidateServices_UnboundedVersionReason(t *testing.T) {
-	services := []Ref{
-		{ID: "api", Ref: "acme/api >=1.0.0"},
-	}
-	const want = `version constraint ">=1.0.0" has no upper bound, such as <2.0.0 (at service "api")`
-	if got := crex.Reason(ValidateServices(services)); got != want {
-		t.Errorf("Reason() = %q, want %q", got, want)
-	}
-}
 
 func TestRefValidate(t *testing.T) {
 	r := Ref{Ref: "ns/name 1.0.0"}
@@ -73,40 +61,25 @@ func TestRefValidate_BadArgKey(t *testing.T) {
 	}
 }
 
-func TestValidateServices(t *testing.T) {
-	services := []Ref{
-		{ID: "api", Ref: "ns/api 1.0.0"},
-		{ID: "web", Ref: "file:dist/web.tar.zst"},
-	}
-	if err := ValidateServices(services); err != nil {
-		t.Errorf("ValidateServices() = %v, want nil", err)
+func TestRefValidateServiceNoID(t *testing.T) {
+	r := Ref{Ref: "ns/api 1.0.0"}
+	if err := r.validateService(); !errors.Is(err, ErrInvalidService) {
+		t.Errorf("validateService() = %v, want %v", err, ErrInvalidService)
 	}
 }
 
-func TestValidateServices_NoID(t *testing.T) {
-	services := []Ref{
-		{Ref: "ns/api 1.0.0"},
-	}
-	if err := ValidateServices(services); !errors.Is(err, ErrInvalidService) {
-		t.Errorf("ValidateServices() = %v, want %v", err, ErrInvalidService)
+func TestRefValidateServiceNotAService(t *testing.T) {
+	r := Ref{ID: "api", Ref: "widget ns/api 1.0.0"}
+	if err := r.validateService(); !errors.Is(err, ErrInvalidService) {
+		t.Errorf("validateService() = %v, want %v", err, ErrInvalidService)
 	}
 }
 
-func TestValidateServices_DuplicateID(t *testing.T) {
-	services := []Ref{
-		{ID: "api", Ref: "ns/api 1.0.0"},
-		{ID: "api", Ref: "ns/api 2.0.0"},
+func TestValidateServiceIDUniqueness(t *testing.T) {
+	if err := validateServiceIDUniqueness([]string{"api", "web"}); err != nil {
+		t.Errorf("validateServiceIDUniqueness() = %v, want nil", err)
 	}
-	if err := ValidateServices(services); !errors.Is(err, ErrInvalidService) {
-		t.Errorf("ValidateServices() = %v, want %v", err, ErrInvalidService)
-	}
-}
-
-func TestValidateServices_NotAService(t *testing.T) {
-	services := []Ref{
-		{ID: "api", Ref: "widget ns/api 1.0.0"},
-	}
-	if err := ValidateServices(services); !errors.Is(err, ErrInvalidService) {
-		t.Errorf("ValidateServices() = %v, want %v", err, ErrInvalidService)
+	if err := validateServiceIDUniqueness([]string{"api", "api"}); !errors.Is(err, ErrInvalidService) {
+		t.Errorf("validateServiceIDUniqueness() = %v, want %v", err, ErrInvalidService)
 	}
 }

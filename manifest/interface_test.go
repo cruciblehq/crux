@@ -63,7 +63,9 @@ func TestServiceValidate_InterfaceDeclarations(t *testing.T) {
 		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail 3.0.0", "platform/notifications 2.1.0"},
-		Requires:   []string{"platform/mail 3.0.0"},
+		Requires: map[string]Requirement{
+			"mail": {Ref: "platform/mail 3.0.0", Description: "Sends receipts."},
+		},
 	}
 
 	if err := svc.Validate(); err != nil {
@@ -137,7 +139,9 @@ func TestServiceValidate_AllowsRangeRequirement(t *testing.T) {
 			{},
 		},
 		Entrypoint: []string{"./app"},
-		Requires:   []string{"platform/mail >=3.0.0 <4.0.0"},
+		Requires: map[string]Requirement{
+			"mail": {Ref: "platform/mail >=3.0.0 <4.0.0", Description: "Sends receipts."},
+		},
 	}
 
 	if err := svc.Validate(); err != nil {
@@ -152,8 +156,10 @@ func TestServiceEncode_IncludesInterfaceLists(t *testing.T) {
 		},
 		Entrypoint: []string{"./app"},
 		Implements: []string{"platform/mail 3.0.0"},
-		Requires:   []string{"platform/cache >=2.0.0 <3.0.0"},
-		Attaches:   []string{"platform/logging >=1.0.0 <2.0.0"},
+		Requires: map[string]Requirement{
+			"cache": {Ref: "platform/cache >=2.0.0 <3.0.0", Description: "Caches pages."},
+		},
+		Attaches: []string{"platform/logging >=1.0.0 <2.0.0"},
 	}
 
 	m, err := svc.Encode(&codec.Codec{})

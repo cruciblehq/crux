@@ -11,6 +11,7 @@ import (
 
 	"github.com/cruciblehq/crux/archive"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 )
@@ -46,9 +47,9 @@ func writeServiceManifest(t *testing.T, dir string) {
 	}
 }
 
-// Writes the package archive of the files in src to path and returns its
-// frozen local reference.
-func writePackage(t *testing.T, src, path string) string {
+// Writes the bundle of the files in src to path and returns its frozen local
+// reference.
+func writeBundle(t *testing.T, src, path string) string {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -72,7 +73,7 @@ func writePackage(t *testing.T, src, path string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := reference.New(id, "", digest)
+	ref, err := reference.New(id, nil, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,20 +90,29 @@ func unreachableSource(t *testing.T) registry.Source {
 	return src
 }
 
-func TestResolvePlanLocalService(t *testing.T) {
+func testBuilder(t *testing.T, dir string, res manifest.Resource) *Builder {
+	t.Helper()
+	b, err := NewBuilder(unreachableSource(t), dir, "dev", res, bundle.Compute{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestBuilderPlanLocalService(t *testing.T) {
 	src := t.TempDir()
 	writeServiceManifest(t, src)
 	path := filepath.Join(t.TempDir(), "api.tar.zst")
-	frozen := writePackage(t, src, path)
+	frozen := writeBundle(t, src, path)
 	cfg := &manifest.Blueprint{
-		Services: []manifest.Ref{
-			{ID: "api", Ref: fmt.Sprintf("file://%s", path), Args: manifest.Args{"size": "small"}},
+		Services: []manifest.ServiceRef{
+			{Ref: manifest.Ref{ID: "api", Ref: fmt.Sprintf("file://%s", path), Args: manifest.Args{"size": "small"}}},
 		},
 	}
 
-	p, err := resolvePlan(context.Background(), cfg, "dev", testResource(), unreachableSource(t), "/elsewhere", defaultCompute())
+	p, err := testBuilder(t, "/elsewhere", testResource()).Plan(context.Background(), cfg)
 	if err != nil {
-		t.Fatalf("resolvePlan: %v", err)
+		t.Fatalf("Plan: %v", err)
 	}
 	if len(p.Services) != 1 || p.Services[0].ID != "api" || p.Services[0].Ref != frozen {
 		t.Errorf("Services = %+v, want api at %q", p.Services, frozen)
@@ -110,8 +120,8 @@ func TestResolvePlanLocalService(t *testing.T) {
 	if p.Services[0].Args["size"] != "small" {
 		t.Errorf("Services[0].Args = %v, want size=small", p.Services[0].Args)
 	}
-	if p.Resource != testResource() {
-		t.Errorf("Resource = %+v, want %+v", p.Resource, testResource())
+	if p.Blueprint != testResource() {
+		t.Errorf("Blueprint = %+v, want %+v", p.Blueprint, testResource())
 	}
 	s, ok := p.Slices["slice-1"]
 	if !ok || len(s.Replicas) != 1 || s.Replicas[0].Service != "api" {
@@ -125,76 +135,81 @@ func TestResolvePlanLocalService(t *testing.T) {
 	}
 }
 
-func TestResolvePlanRelativeLocalService(t *testing.T) {
+func TestBuilderPlanRelativeLocalService(t *testing.T) {
 	src := t.TempDir()
 	writeServiceManifest(t, src)
 	base := t.TempDir()
-	frozen := writePackage(t, src, filepath.Join(base, "services", "api.tar.zst"))
+	frozen := writeBundle(t, src, filepath.Join(base, "services", "api.tar.zst"))
 	cfg := &manifest.Blueprint{
-		Services: []manifest.Ref{
-			{ID: "api", Ref: "file:services/api.tar.zst"},
+		Services: []manifest.ServiceRef{
+			{Ref: manifest.Ref{ID: "api", Ref: "file:services/api.tar.zst"}},
 		},
 	}
 
-	p, err := resolvePlan(context.Background(), cfg, "dev", testResource(), unreachableSource(t), base, defaultCompute())
+	p, err := testBuilder(t, base, testResource()).Plan(context.Background(), cfg)
 	if err != nil {
-		t.Fatalf("resolvePlan: %v", err)
+		t.Fatalf("Plan: %v", err)
 	}
 	if len(p.Services) != 1 || p.Services[0].Ref != frozen {
 		t.Errorf("Services = %+v, want api at %q", p.Services, frozen)
 	}
 }
 
-func TestResolvePlanLocalServiceWithoutManifest(t *testing.T) {
+func TestBuilderPlanLocalServiceWithoutManifest(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "api.tar.zst")
-	writePackage(t, t.TempDir(), path)
+	writeBundle(t, t.TempDir(), path)
 	cfg := &manifest.Blueprint{
-		Services: []manifest.Ref{
-			{ID: "api", Ref: fmt.Sprintf("file://%s", path)},
+		Services: []manifest.ServiceRef{
+			{Ref: manifest.Ref{ID: "api", Ref: fmt.Sprintf("file://%s", path)}},
 		},
 	}
 
-	_, err := resolvePlan(context.Background(), cfg, "dev", testResource(), unreachableSource(t), "/elsewhere", defaultCompute())
+	_, err := testBuilder(t, "/elsewhere", testResource()).Plan(context.Background(), cfg)
 	if !errors.Is(err, ErrBuildPlan) {
-		t.Fatalf("resolvePlan = %v, want ErrBuildPlan", err)
+		t.Fatalf("Plan = %v, want ErrBuildPlan", err)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("resolvePlan = %v, want os.ErrNotExist", err)
+		t.Errorf("Plan = %v, want os.ErrNotExist", err)
 	}
 }
 
-func TestResolvePlanCanonicalVersion(t *testing.T) {
+func TestBuilderPlanCanonicalVersion(t *testing.T) {
 	res := testResource()
 	res.Version = "v1.0.0+build.7"
 
-	p, err := resolvePlan(context.Background(), &manifest.Blueprint{}, "dev", res, unreachableSource(t), "/elsewhere", defaultCompute())
+	p, err := testBuilder(t, "/elsewhere", res).Plan(context.Background(), &manifest.Blueprint{})
 	if err != nil {
-		t.Fatalf("resolvePlan: %v", err)
+		t.Fatalf("Plan: %v", err)
 	}
-	if p.Resource.Version != "1.0.0" {
-		t.Errorf("Resource.Version = %q, want %q", p.Resource.Version, "1.0.0")
+	if p.Blueprint.Version != "1.0.0" {
+		t.Errorf("Blueprint.Version = %q, want %q", p.Blueprint.Version, "1.0.0")
 	}
 }
 
-func TestResolvePlanInvalidVersion(t *testing.T) {
+func TestNewBuilderInvalidVersion(t *testing.T) {
 	res := testResource()
 	res.Version = "1.0"
 
-	_, err := resolvePlan(context.Background(), &manifest.Blueprint{}, "dev", res, unreachableSource(t), "/elsewhere", defaultCompute())
-	if !errors.Is(err, ErrBuildPlan) {
-		t.Errorf("resolvePlan = %v, want ErrBuildPlan", err)
+	if _, err := NewBuilder(unreachableSource(t), "/elsewhere", "dev", res, bundle.Compute{}); !errors.Is(err, ErrInvalidBuilder) {
+		t.Errorf("NewBuilder() = %v, want %v", err, ErrInvalidBuilder)
+	}
+}
+
+func TestNewBuilderNotBlueprint(t *testing.T) {
+	res := testResource()
+	res.Type = manifest.TypeService
+
+	if _, err := NewBuilder(unreachableSource(t), "/elsewhere", "dev", res, bundle.Compute{}); !errors.Is(err, ErrInvalidBuilder) {
+		t.Errorf("NewBuilder() = %v, want %v", err, ErrInvalidBuilder)
 	}
 }
 
 func TestNewBuilder(t *testing.T) {
-	src, err := registry.NewSource(reference.MustParseRegistry("http://reg"), "ns", "/cache", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := unreachableSource(t)
 
-	b := NewBuilder(src, "/work", "prod", testResource(), manifest.Compute{})
-	if b == nil {
-		t.Fatal("NewBuilder returned nil")
+	b, err := NewBuilder(src, "/work", "prod", testResource(), bundle.Compute{})
+	if err != nil {
+		t.Fatalf("NewBuilder() = %v, want nil", err)
 	}
 	if b.src.Registry() != src.Registry() {
 		t.Errorf("src registry = %q, want %q", b.src.Registry(), src.Registry())
@@ -208,66 +223,69 @@ func TestNewBuilder(t *testing.T) {
 	if b.resource != testResource() {
 		t.Errorf("resource = %+v, want %+v", b.resource, testResource())
 	}
-	if b.compute.Type != manifest.ComputeTypeLocal {
-		t.Errorf("compute.Type = %q, want %q", b.compute.Type, manifest.ComputeTypeLocal)
+	if b.compute.Type != bundle.ComputeTypeLocal {
+		t.Errorf("compute.Type = %q, want %q", b.compute.Type, bundle.ComputeTypeLocal)
 	}
-	localCfg, ok := b.compute.Config.(*manifest.ComputeLocal)
+	localCfg, ok := b.compute.Config.(*bundle.ComputeLocal)
 	if !ok {
-		t.Fatalf("compute.Config = %T, want *manifest.ComputeLocal", b.compute.Config)
+		t.Fatalf("compute.Config = %T, want *bundle.ComputeLocal", b.compute.Config)
 	}
 	if localCfg.Host != localComputeHost {
 		t.Errorf("compute host = %q, want %q", localCfg.Host, localComputeHost)
 	}
 
-	custom := NewBuilder(src, "/work", "prod", testResource(), manifest.Compute{
-		Type: manifest.ComputeTypeLocal,
-		Config: &manifest.ComputeLocal{
+	custom, err := NewBuilder(src, "/work", "prod", testResource(), bundle.Compute{
+		Type: bundle.ComputeTypeLocal,
+		Config: &bundle.ComputeLocal{
 			Host: "example.com",
 		},
 	})
-	customCfg, ok := custom.compute.Config.(*manifest.ComputeLocal)
+	if err != nil {
+		t.Fatalf("NewBuilder() = %v, want nil", err)
+	}
+	customCfg, ok := custom.compute.Config.(*bundle.ComputeLocal)
 	if !ok {
-		t.Fatalf("custom compute.Config = %T, want *manifest.ComputeLocal", custom.compute.Config)
+		t.Fatalf("custom compute.Config = %T, want *bundle.ComputeLocal", custom.compute.Config)
 	}
 	if customCfg.Host != "example.com" {
 		t.Errorf("custom host = %q, want example.com", customCfg.Host)
 	}
 }
 
-func TestFindEnvironment(t *testing.T) {
+func TestFindEnv(t *testing.T) {
 	cfg := &manifest.Blueprint{
-		Environments: []manifest.Environment{
+		Envs: []manifest.Env{
 			{ID: "dev"},
 			{ID: "prod"},
 		},
 	}
 
-	env, err := findEnvironment(cfg, "prod")
+	env, err := findEnv(cfg, "prod")
 	if err != nil {
-		t.Fatalf("findEnvironment prod: %v", err)
+		t.Fatalf("findEnv prod: %v", err)
 	}
 	if env.ID != "prod" {
 		t.Fatalf("env.ID = %q, want prod", env.ID)
 	}
 
-	if _, err := findEnvironment(cfg, "missing"); !errors.Is(err, ErrBuildPlan) {
-		t.Fatalf("findEnvironment missing = %v, want ErrBuildPlan", err)
+	if _, err := findEnv(cfg, "missing"); !errors.Is(err, ErrBuildPlan) {
+		t.Fatalf("findEnv missing = %v, want ErrBuildPlan", err)
 	}
 
 	// A blueprint with no environments yields a synthetic empty one.
 	empty := &manifest.Blueprint{}
-	env, err = findEnvironment(empty, "any")
+	env, err = findEnv(empty, "any")
 	if err != nil {
-		t.Fatalf("findEnvironment no-envs: %v", err)
+		t.Fatalf("findEnv with no environments: %v", err)
 	}
 	if env.ID != "any" {
 		t.Fatalf("synthetic env.ID = %q, want any", env.ID)
 	}
 }
 
-func TestValidateEnvironment(t *testing.T) {
+func TestValidateEnv(t *testing.T) {
 	// A nil schema requires nothing.
-	if err := validateEnvironment(nil, &manifest.Environment{}); err != nil {
+	if err := validateEnv(nil, &manifest.Env{}); err != nil {
 		t.Fatalf("nil schema: %v", err)
 	}
 
@@ -279,29 +297,29 @@ func TestValidateEnvironment(t *testing.T) {
 	}
 
 	// Missing required variable fails.
-	if err := validateEnvironment(schema, &manifest.Environment{}); !errors.Is(err, ErrBuildPlan) {
+	if err := validateEnv(schema, &manifest.Env{}); !errors.Is(err, ErrBuildPlan) {
 		t.Fatalf("missing required = %v, want ErrBuildPlan", err)
 	}
 
 	// Required variable present, optional omitted: valid.
-	env := &manifest.Environment{
-		Variables: map[string]string{
+	env := &manifest.Env{
+		Vars: map[string]string{
 			"REQUIRED": "v",
 		},
 	}
-	if err := validateEnvironment(schema, env); err != nil {
+	if err := validateEnv(schema, env); err != nil {
 		t.Fatalf("required present: %v", err)
 	}
 }
 
-func TestAddSlices(t *testing.T) {
+func TestAddAllSlices(t *testing.T) {
 	results := []serviceResult{
-		{service: manifest.Ref{ID: "a"}},
-		{service: manifest.Ref{ID: "b"}},
+		{service: bundle.Service{ID: "a"}},
+		{service: bundle.Service{ID: "b"}},
 	}
-	p := &manifest.Plan{Slices: make(map[string]manifest.Slice)}
+	p := &bundle.Plan{Slices: make(map[string]bundle.Slice)}
 
-	addSlices(p, "prod", results, "only")
+	addAllSlices(p, "prod", results, "only")
 	if len(p.Slices) != 2 {
 		t.Fatalf("slices = %d, want 2, one for each service", len(p.Slices))
 	}
@@ -317,10 +335,10 @@ func TestReplicaID(t *testing.T) {
 	if len(id) != len("api-")+replicaSuffixLength || id[:4] != "api-" {
 		t.Errorf("replicaID(api) = %q, want api- and a suffix of %d characters", id, replicaSuffixLength)
 	}
-	r := manifest.Replica{
+	r := bundle.Replica{
 		ID:      id,
 		Service: "api",
-		Workers: []manifest.Worker{
+		Workers: []bundle.Worker{
 			{Name: "main"},
 		},
 	}
@@ -332,10 +350,10 @@ func TestReplicaID(t *testing.T) {
 func TestReplicaID_LongService(t *testing.T) {
 	service := fmt.Sprintf("a%s", strings.Repeat("-b", 31))
 	id := replicaID(service)
-	r := manifest.Replica{
+	r := bundle.Replica{
 		ID:      id,
 		Service: service,
-		Workers: []manifest.Worker{
+		Workers: []bundle.Worker{
 			{Name: "main"},
 		},
 	}

@@ -1,43 +1,44 @@
 package manifest
 
 import (
+	"maps"
+	"slices"
+
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/reference"
 )
 
 // A blueprint model.
 //
-// A blueprint declares which services should be deployed together and how
-// they are composed and exposed. Building a blueprint resolves service
-// references and configuration, producing a deployment plan as output.
+// A blueprint declares which resources should be deployed and how they are
+// composed and exposed. Building a blueprint resolves those resources and
+// their configurations, producing a deployment plan as output.
 type Blueprint struct {
 
 	// Services to deploy.
 	//
-	// Each entry names a service, in a registry or as a local package archive.
-	// Services carry only an ID and a reference; the service manifest provides
-	// the remaining configuration.
-	Services []Ref `codec:"services"`
+	// Each entry names a service, in a registry or as a local bundle.
+	Services []ServiceRef `codec:"services"`
 
 	// Gateway routing configuration.
 	//
-	// Maps URL path patterns to service IDs. Services without a route
-	// still run but do not receive external traffic.
+	// Maps URL path patterns to service IDs. Services without a route still
+	// run but do not receive external traffic.
 	Gateway Gateway `codec:"gateway"`
 
-	// Named environment variable sets.
+	// Named sets of variables.
 	//
 	// Each environment provides concrete values for parameters declared by
 	// services. Which environment to use is selected at build time.
-	Environments []Environment `codec:"environments,omitempty"`
+	Envs []Env `codec:"envs,omitempty"`
 }
 
-// Returns the service ref with the given ID.
+// Returns the service reference with the given ID.
 //
 // The service must be declared in the blueprint, otherwise nil is returned.
-// The returned ref is a pointer to the entry in the blueprint's service list,
-// so changes to it will be reflected in the blueprint.
-func (b *Blueprint) Service(id string) *Ref {
+// The returned service is a pointer to the entry in the blueprint's service
+// list, so changes to it will be reflected in the blueprint.
+func (b *Blueprint) FindService(id string) *ServiceRef {
 	for i := range b.Services {
 		if b.Services[i].ID == id {
 			return &b.Services[i]
@@ -54,11 +55,11 @@ func (b *Blueprint) Service(id string) *Ref {
 // deployer can choose how to reconcile the diff between the previous and new
 // plan. The ID must be unique within the blueprint. Returns [ErrServiceExists]
 // if a service with the same ID is already registered.
-func (b *Blueprint) AddService(ref Ref) error {
-	if b.Service(ref.ID) != nil {
-		return crex.Newf(ErrServiceExists, "service %q is already in the blueprint", ref.ID)
+func (b *Blueprint) AddService(service ServiceRef) error {
+	if b.FindService(service.ID) != nil {
+		return crex.Newf(ErrServiceExists, "service %q is already in the blueprint", service.ID)
 	}
-	b.Services = append(b.Services, ref)
+	b.Services = append(b.Services, service)
 	return nil
 }
 
@@ -83,61 +84,61 @@ func (b *Blueprint) RemoveService(id string) error {
 // Returns the environment with the given ID.
 //
 // The environment must be declared in the blueprint, otherwise nil is returned.
-// The returned environment is a pointer to the entry in the blueprint's
-// environment list, so changes to it will be reflected in the blueprint.
-func (b *Blueprint) Environment(id string) *Environment {
-	for i := range b.Environments {
-		if b.Environments[i].ID == id {
-			return &b.Environments[i]
+// The returned [Env] is a pointer to the entry in the blueprint's environment
+// list, so changes to it will be reflected in the blueprint.
+func (b *Blueprint) FindEnv(id string) *Env {
+	for i := range b.Envs {
+		if b.Envs[i].ID == id {
+			return &b.Envs[i]
 		}
 	}
 	return nil
 }
 
-// Appends an environment to the blueprint.
+// Appends env to the blueprint's environment list.
 //
-// Environment IDs are selected at build time to provide concrete values for
-// the parameters declared by services. The ID must be unique within the
-// blueprint. Returns [ErrEnvironmentExists] if an environment with the same ID
-// is already declared.
-func (b *Blueprint) AddEnvironment(env Environment) error {
-	if b.Environment(env.ID) != nil {
-		return crex.Newf(ErrEnvironmentExists, "environment %q is already in the blueprint", env.ID)
+// Fails with [ErrEnvExists] when the blueprint already has an environment with
+// the same ID. env is not validated; [Blueprint.Validate] does that.
+func (b *Blueprint) AddEnv(env Env) error {
+	if b.FindEnv(env.ID) != nil {
+		return crex.Newf(ErrEnvExists, "environment %q is already in the blueprint", env.ID)
 	}
-	b.Environments = append(b.Environments, env)
+	b.Envs = append(b.Envs, env)
 	return nil
 }
 
 // Removes the environment with the given ID from the blueprint.
 //
 // Removal only affects the blueprint declaration; any plan built against the
-// removed environment remains valid until rebuilt. Returns [ErrEnvironmentNotFound]
+// removed environment remains valid until rebuilt. Returns [ErrEnvNotFound]
 // if no environment with that ID is declared.
-func (b *Blueprint) RemoveEnvironment(id string) error {
-	for i, e := range b.Environments {
+func (b *Blueprint) RemoveEnv(id string) error {
+	for i, e := range b.Envs {
 		if e.ID == id {
-			b.Environments = append(b.Environments[:i], b.Environments[i+1:]...)
+			b.Envs = append(b.Envs[:i], b.Envs[i+1:]...)
 			return nil
 		}
 	}
-	return crex.Newf(ErrEnvironmentNotFound, "environment %q is not in the blueprint", id)
+	return crex.Newf(ErrEnvNotFound, "environment %q is not in the blueprint", id)
 }
 
 // Validates the blueprint configuration.
 //
-// Service IDs must be unique. Every route must reference an existing service.
-// Route patterns must be unique. Environment IDs must be unique.
+// Service IDs must be unique, and bindings must name services declared in the
+// blueprint, each bound by at most one dependency. Every route must reference
+// an existing service. Route patterns must be unique. Environment IDs must be
+// unique.
 func (b *Blueprint) Validate() error {
-	ids, err := b.validateServices()
+	ids, err := b.validateAllServices()
 	if err != nil {
 		return err
 	}
 
-	if err := b.validateRoutes(ids); err != nil {
+	if err := b.validateAllRoutes(ids); err != nil {
 		return err
 	}
 
-	return b.validateEnvironments()
+	return b.validateAllEnvs()
 }
 
 // Checks that the blueprint can be used on any machine.
@@ -147,7 +148,7 @@ func (b *Blueprint) Validate() error {
 // refused with [ErrNotPortable].
 func (b *Blueprint) ValidatePortable() error {
 	for _, s := range b.Services {
-		ref, err := reference.Parse(s.Ref, string(TypeService))
+		ref, err := reference.Parse(s.Ref.Ref, string(TypeService))
 		if err != nil {
 			return crex.AtName(crex.Wrap(ErrInvalidBlueprint, err), "service", s.ID)
 		}
@@ -158,23 +159,81 @@ func (b *Blueprint) ValidatePortable() error {
 	return nil
 }
 
-// Validates all service entries ([ValidateServices]) and returns their IDs.
-func (b *Blueprint) validateServices() (map[string]struct{}, error) {
-	if err := ValidateServices(b.Services); err != nil {
+// Validates all service entries and returns their IDs.
+//
+// Each service must be valid, no two may have the same ID, each binding must
+// name another service declared in the blueprint, and no service may be bound
+// by more than one dependency.
+func (b *Blueprint) validateAllServices() (map[string]struct{}, error) {
+	list := make([]string, len(b.Services))
+	for i, s := range b.Services {
+		if err := s.Validate(); err != nil {
+			return nil, crex.At(crex.Wrap(ErrInvalidBlueprint, err), "service", i+1)
+		}
+		list[i] = s.ID
+	}
+	if err := validateServiceIDUniqueness(list); err != nil {
 		return nil, crex.Wrap(ErrInvalidBlueprint, err)
 	}
 	ids := make(map[string]struct{}, len(b.Services))
 	for _, s := range b.Services {
 		ids[s.ID] = struct{}{}
 	}
+	for _, s := range b.Services {
+		if err := validateAllBindings(s, ids); err != nil {
+			return nil, err
+		}
+	}
+	if err := b.validateBoundOnce(); err != nil {
+		return nil, err
+	}
 	return ids, nil
+}
+
+// Fails with [ErrInvalidBlueprint] when a binding is invalid ([validateBinding]).
+func validateAllBindings(s ServiceRef, ids map[string]struct{}) error {
+	for _, name := range slices.Sorted(maps.Keys(s.Bindings)) {
+		if err := validateBinding(s, name, ids); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Fails with [ErrInvalidBlueprint] when the binding of the dependency name of
+// s names a service that is not in ids, or s itself.
+func validateBinding(s ServiceRef, name string, ids map[string]struct{}) error {
+	target := s.Bindings[name].Service
+	if target == s.ID {
+		return crex.Newf(ErrInvalidBlueprint, "service %q binds dependency %q to itself", s.ID, name)
+	}
+	if _, ok := ids[target]; !ok {
+		return crex.Newf(ErrInvalidBlueprint, "service %q binds dependency %q to service %q, which the blueprint does not have", s.ID, name, target)
+	}
+	return nil
+}
+
+// Fails with [ErrInvalidBlueprint] when a service of the blueprint is bound by
+// more than one dependency, of the same service or of different ones.
+func (b *Blueprint) validateBoundOnce() error {
+	boundBy := make(map[string][2]string) // Service ID and dependency name of the first binding of each service.
+	for _, s := range b.Services {
+		for _, name := range slices.Sorted(maps.Keys(s.Bindings)) {
+			target := s.Bindings[name].Service
+			if first, ok := boundBy[target]; ok {
+				return crex.Newf(ErrInvalidBlueprint, "service %q is bound by dependency %q of service %q and by dependency %q of service %q", target, first[1], first[0], name, s.ID)
+			}
+			boundBy[target] = [2]string{s.ID, name}
+		}
+	}
+	return nil
 }
 
 // Validates the gateway and its routes.
 //
 // The gateway must be individually valid and every route must reference
 // a service declared in the blueprint.
-func (b *Blueprint) validateRoutes(ids map[string]struct{}) error {
+func (b *Blueprint) validateAllRoutes(ids map[string]struct{}) error {
 	if err := b.Gateway.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidBlueprint, err)
 	}
@@ -188,18 +247,17 @@ func (b *Blueprint) validateRoutes(ids map[string]struct{}) error {
 
 // Validates all environment entries.
 //
-// Each environment must be valid on its own, and environment IDs must be
-// unique.
-func (b *Blueprint) validateEnvironments() error {
-	envIDs := make(map[string]struct{}, len(b.Environments))
-	for i := range b.Environments {
-		if err := b.Environments[i].Validate(); err != nil {
+// Each environment must be valid on its own, and environment IDs must be unique.
+func (b *Blueprint) validateAllEnvs() error {
+	envIDs := make(map[string]struct{}, len(b.Envs))
+	for i := range b.Envs {
+		if err := b.Envs[i].Validate(); err != nil {
 			return crex.Wrap(ErrInvalidBlueprint, err)
 		}
-		if _, exists := envIDs[b.Environments[i].ID]; exists {
-			return crex.Newf(ErrInvalidBlueprint, "environment ID %q appears more than once", b.Environments[i].ID)
+		if _, exists := envIDs[b.Envs[i].ID]; exists {
+			return crex.Newf(ErrInvalidBlueprint, "environment ID %q appears more than once", b.Envs[i].ID)
 		}
-		envIDs[b.Environments[i].ID] = struct{}{}
+		envIDs[b.Envs[i].ID] = struct{}{}
 	}
 	return nil
 }

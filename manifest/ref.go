@@ -5,29 +5,23 @@ import (
 	"github.com/cruciblehq/crux/reference"
 )
 
-// Identifies a resource with a persistent and parameterized reference string.
+// Identifies a resource with a reference, an optional identifier, and arguments.
 //
-// [Ref.Ref] names the resource, either in a registry or as a local package
-// archive that holds it ([reference.Parse]). [Ref.ID] assigns an identifier
-// to the reference when it is used to name a specific instance of a resource
-// (e.g. a service in a blueprint). The ID persists from composition through
-// plan into state, allowing the resource to be tracked and referenced across
-// the deployment lifecycle. The reference may carry [Ref.Args] to parameterize
-// the referenced resource.
+// [Ref.Ref] names the resource. [Ref.ID] names one use of the resource, so
+// several uses of the same resource can be told apart. [Ref.Args] parameterize
+// the resource.
 type Ref struct {
 
-	// Identifier for the resource.
+	// Identifier for this use of the resource.
 	//
-	// Set when the reference names a specific resource (e.g. a service in a
-	// blueprint). The ID persists from composition through plan into state.
+	// Empty when the reference needs no name of its own.
 	ID string `codec:"id,omitempty"`
 
-	// Crucible reference string identifying the resource.
+	// Where the resource comes from.
 	//
-	// Either "namespace/name version", resolved by the registry, or a file URL
-	// such as "file:dist/api.tar.zst" naming a local package archive. A
-	// relative path is resolved against the directory of the manifest that
-	// holds the ref.
+	// Either "namespace/name version", resolved by a registry, or a file URL
+	// such as "file:dist/api.tar.zst" naming a local bundle. A relative path
+	// is resolved against the directory of the manifest it is read from.
 	Ref string `codec:"ref"`
 
 	// Named arguments for the referenced resource.
@@ -38,9 +32,12 @@ type Ref struct {
 }
 
 // Validates the ref.
+//
+// The ID, when set, must be a service ID. The reference must be set, and the
+// arguments valid.
 func (r *Ref) Validate() error {
 	if r.ID != "" {
-		if err := validateServiceID(r.ID); err != nil {
+		if err := ValidateServiceID(r.ID); err != nil {
 			return crex.Wrap(ErrInvalidRef, err)
 		}
 	}
@@ -53,27 +50,32 @@ func (r *Ref) Validate() error {
 	return nil
 }
 
-// Validates a list of services.
+// Validates the ref as one that names a service.
 //
-// Each service must be a valid ref with an ID, and name a service
-// ([reference.Parse]). IDs must be unique.
-func ValidateServices(services []Ref) error {
-	ids := make(map[string]bool, len(services))
-	for i := range services {
-		s := &services[i]
-		if err := s.Validate(); err != nil {
-			return crex.At(crex.Wrap(ErrInvalidService, err), "service", i+1)
+// The ref must be valid, have an ID, and its reference must name a service
+// ([reference.Parse]). Fails with [ErrInvalidService].
+func (r *Ref) validateService() error {
+	if err := r.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidService, err)
+	}
+	if r.ID == "" {
+		return crex.Newf(ErrInvalidService, "the service with ref %q has no ID", r.Ref)
+	}
+	if _, err := reference.Parse(r.Ref, string(TypeService)); err != nil {
+		return crex.AtName(crex.Wrap(ErrInvalidService, err), "service", r.ID)
+	}
+	return nil
+}
+
+// Fails with [ErrInvalidService] when a service ID appears more than once in
+// ids.
+func validateServiceIDUniqueness(ids []string) error {
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			return crex.Newf(ErrInvalidService, "service ID %q appears more than once", id)
 		}
-		if s.ID == "" {
-			return crex.Newf(ErrInvalidService, "the service with ref %q has no ID", s.Ref)
-		}
-		if ids[s.ID] {
-			return crex.Newf(ErrInvalidService, "service ID %q appears more than once", s.ID)
-		}
-		ids[s.ID] = true
-		if _, err := reference.Parse(s.Ref, string(TypeService)); err != nil {
-			return crex.AtName(crex.Wrap(ErrInvalidService, err), "service", s.ID)
-		}
+		seen[id] = true
 	}
 	return nil
 }

@@ -10,9 +10,9 @@ import (
 
 func TestBlueprintValidate_DuplicateServiceReason(t *testing.T) {
 	b := &Blueprint{
-		Services: []Ref{
-			{ID: "api", Ref: "acme/api 1.0.0"},
-			{ID: "api", Ref: "acme/web 1.0.0"},
+		Services: []ServiceRef{
+			{Ref: Ref{ID: "api", Ref: "acme/api 1.0.0"}},
+			{Ref: Ref{ID: "api", Ref: "acme/web 1.0.0"}},
 		},
 	}
 	const want = `service ID "api" appears more than once`
@@ -23,8 +23,8 @@ func TestBlueprintValidate_DuplicateServiceReason(t *testing.T) {
 
 func TestBlueprintValidatePortable(t *testing.T) {
 	b := &Blueprint{
-		Services: []Ref{
-			{ID: "api", Ref: "acme/api 1.0.0"},
+		Services: []ServiceRef{
+			{Ref: Ref{ID: "api", Ref: "acme/api 1.0.0"}},
 		},
 	}
 	if err := b.ValidatePortable(); err != nil {
@@ -34,9 +34,9 @@ func TestBlueprintValidatePortable(t *testing.T) {
 
 func TestBlueprintValidatePortable_LocalFile(t *testing.T) {
 	b := &Blueprint{
-		Services: []Ref{
-			{ID: "api", Ref: "acme/api 1.0.0"},
-			{ID: "web", Ref: "file:dist/web.tar.zst"},
+		Services: []ServiceRef{
+			{Ref: Ref{ID: "api", Ref: "acme/api 1.0.0"}},
+			{Ref: Ref{ID: "web", Ref: "file:dist/web.tar.zst"}},
 		},
 	}
 	if err := b.ValidatePortable(); !errors.Is(err, ErrNotPortable) {
@@ -47,21 +47,25 @@ func TestBlueprintValidatePortable_LocalFile(t *testing.T) {
 func TestBlueprintServiceAccessors(t *testing.T) {
 	b := &Blueprint{}
 
-	if err := b.AddService(Ref{
-		ID:  "a",
-		Ref: "ns/name 1.0.0",
+	if err := b.AddService(ServiceRef{
+		Ref: Ref{
+			ID:  "a",
+			Ref: "ns/name 1.0.0",
+		},
 	}); err != nil {
 		t.Fatalf("AddService: %v", err)
 	}
-	if got := b.Service("a"); got == nil || got.ID != "a" {
-		t.Fatalf("Service(a) = %v, want ref a", got)
+	if got := b.FindService("a"); got == nil || got.ID != "a" {
+		t.Fatalf("FindService(a) = %v, want ref a", got)
 	}
-	if b.Service("missing") != nil {
-		t.Fatal("Service(missing) should be nil")
+	if b.FindService("missing") != nil {
+		t.Fatal("FindService(missing) should be nil")
 	}
-	if err := b.AddService(Ref{
-		ID:  "a",
-		Ref: "ns/name 1.0.0",
+	if err := b.AddService(ServiceRef{
+		Ref: Ref{
+			ID:  "a",
+			Ref: "ns/name 1.0.0",
+		},
 	}); !errors.Is(err, ErrServiceExists) {
 		t.Fatalf("duplicate AddService = %v, want ErrServiceExists", err)
 	}
@@ -69,7 +73,7 @@ func TestBlueprintServiceAccessors(t *testing.T) {
 	if err := b.RemoveService("a"); err != nil {
 		t.Fatalf("RemoveService: %v", err)
 	}
-	if b.Service("a") != nil {
+	if b.FindService("a") != nil {
 		t.Fatal("service a should be removed")
 	}
 	if err := b.RemoveService("a"); !errors.Is(err, ErrServiceNotFound) {
@@ -77,30 +81,97 @@ func TestBlueprintServiceAccessors(t *testing.T) {
 	}
 }
 
-func TestBlueprintEnvironmentAccessors(t *testing.T) {
+func TestBlueprintEnvAccessors(t *testing.T) {
 	b := &Blueprint{}
 
-	if err := b.AddEnvironment(Environment{ID: "prod"}); err != nil {
-		t.Fatalf("AddEnvironment: %v", err)
+	if err := b.AddEnv(Env{ID: "prod"}); err != nil {
+		t.Fatalf("AddEnv: %v", err)
 	}
-	if got := b.Environment("prod"); got == nil || got.ID != "prod" {
-		t.Fatalf("Environment(prod) = %v, want prod", got)
+	if got := b.FindEnv("prod"); got == nil || got.ID != "prod" {
+		t.Fatalf("FindEnv(prod) = %v, want prod", got)
 	}
-	if b.Environment("missing") != nil {
-		t.Fatal("Environment(missing) should be nil")
+	if b.FindEnv("missing") != nil {
+		t.Fatal("FindEnv(missing) should be nil")
 	}
-	if err := b.AddEnvironment(Environment{ID: "prod"}); !errors.Is(err, ErrEnvironmentExists) {
-		t.Fatalf("duplicate AddEnvironment = %v, want ErrEnvironmentExists", err)
+	if err := b.AddEnv(Env{ID: "prod"}); !errors.Is(err, ErrEnvExists) {
+		t.Fatalf("duplicate AddEnv = %v, want ErrEnvExists", err)
 	}
 
-	if err := b.RemoveEnvironment("prod"); err != nil {
-		t.Fatalf("RemoveEnvironment: %v", err)
+	if err := b.RemoveEnv("prod"); err != nil {
+		t.Fatalf("RemoveEnv: %v", err)
 	}
-	if b.Environment("prod") != nil {
+	if b.FindEnv("prod") != nil {
 		t.Fatal("environment prod should be removed")
 	}
-	if err := b.RemoveEnvironment("prod"); !errors.Is(err, ErrEnvironmentNotFound) {
-		t.Fatalf("RemoveEnvironment(missing) = %v, want ErrEnvironmentNotFound", err)
+	if err := b.RemoveEnv("prod"); !errors.Is(err, ErrEnvNotFound) {
+		t.Fatalf("RemoveEnv(missing) = %v, want ErrEnvNotFound", err)
+	}
+}
+
+func TestBlueprintValidate_BindingToUnknownService(t *testing.T) {
+	bp := Blueprint{
+		Services: []ServiceRef{
+			{Ref: Ref{ID: "app", Ref: "ns/app 1.0.0"}, Bindings: map[string]Binding{"db": {Service: "database"}}},
+		},
+	}
+	err := bp.Validate()
+	if !errors.Is(err, ErrInvalidBlueprint) {
+		t.Fatalf("Validate() = %v, want %v", err, ErrInvalidBlueprint)
+	}
+	if got, want := crex.Reason(err), `service "app" binds dependency "db" to service "database", which the blueprint does not have`; got != want {
+		t.Errorf("reason = %q, want %q", got, want)
+	}
+}
+
+func TestBlueprintValidate_BindingToItself(t *testing.T) {
+	bp := Blueprint{
+		Services: []ServiceRef{
+			{Ref: Ref{ID: "app", Ref: "ns/app 1.0.0"}, Bindings: map[string]Binding{"db": {Service: "app"}}},
+		},
+	}
+	if err := bp.Validate(); !errors.Is(err, ErrInvalidBlueprint) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidBlueprint)
+	}
+}
+
+func TestBlueprintValidate_Binding(t *testing.T) {
+	bp := Blueprint{
+		Services: []ServiceRef{
+			{Ref: Ref{ID: "database", Ref: "ns/db 1.0.0"}},
+			{Ref: Ref{ID: "app", Ref: "ns/app 1.0.0"}, Bindings: map[string]Binding{"db": {Service: "database"}}},
+		},
+	}
+	if err := bp.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestBlueprintValidate_ServiceBoundTwice(t *testing.T) {
+	bp := Blueprint{
+		Services: []ServiceRef{
+			{Ref: Ref{ID: "database", Ref: "ns/db 1.0.0"}},
+			{Ref: Ref{ID: "app", Ref: "ns/app 1.0.0"}, Bindings: map[string]Binding{"db": {Service: "database"}}},
+			{Ref: Ref{ID: "report", Ref: "ns/report 1.0.0"}, Bindings: map[string]Binding{"store": {Service: "database"}}},
+		},
+	}
+	err := bp.Validate()
+	if !errors.Is(err, ErrInvalidBlueprint) {
+		t.Fatalf("Validate() = %v, want %v", err, ErrInvalidBlueprint)
+	}
+	if got, want := crex.Reason(err), `service "database" is bound by dependency "db" of service "app" and by dependency "store" of service "report"`; got != want {
+		t.Errorf("reason = %q, want %q", got, want)
+	}
+}
+
+func TestBlueprintValidate_ServiceBoundTwiceByOneService(t *testing.T) {
+	bp := Blueprint{
+		Services: []ServiceRef{
+			{Ref: Ref{ID: "database", Ref: "ns/db 1.0.0"}},
+			{Ref: Ref{ID: "app", Ref: "ns/app 1.0.0"}, Bindings: map[string]Binding{"db": {Service: "database"}, "store": {Service: "database"}}},
+		},
+	}
+	if err := bp.Validate(); !errors.Is(err, ErrInvalidBlueprint) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidBlueprint)
 	}
 }
 
@@ -114,15 +185,15 @@ func TestBlueprintValidate(t *testing.T) {
 		{
 			"valid",
 			Blueprint{
-				Services: []Ref{
-					{ID: "api", Ref: "ns/api 1.0.0"},
+				Services: []ServiceRef{
+					{Ref: Ref{ID: "api", Ref: "ns/api 1.0.0"}},
 				},
 				Gateway: Gateway{
 					Routes: []Route{
 						{Pattern: "/api", Service: "api"},
 					},
 				},
-				Environments: []Environment{
+				Envs: []Env{
 					{ID: "prod"},
 				},
 			},
@@ -131,8 +202,8 @@ func TestBlueprintValidate(t *testing.T) {
 		{
 			"invalid service ref",
 			Blueprint{
-				Services: []Ref{
-					{ID: "api", Ref: ""},
+				Services: []ServiceRef{
+					{Ref: Ref{ID: "api", Ref: ""}},
 				},
 			},
 			"the ref names no resource (at service 1)",
@@ -140,18 +211,18 @@ func TestBlueprintValidate(t *testing.T) {
 		{
 			"missing service id",
 			Blueprint{
-				Services: []Ref{
-					{Ref: "ns/api 1.0.0"},
+				Services: []ServiceRef{
+					{Ref: Ref{Ref: "ns/api 1.0.0"}},
 				},
 			},
-			`the service with ref "ns/api 1.0.0" has no ID`,
+			`the service with ref "ns/api 1.0.0" has no ID (at service 1)`,
 		},
 		{
 			"duplicate service id",
 			Blueprint{
-				Services: []Ref{
-					{ID: "api", Ref: "ns/api 1.0.0"},
-					{ID: "api", Ref: "ns/api 2.0.0"},
+				Services: []ServiceRef{
+					{Ref: Ref{ID: "api", Ref: "ns/api 1.0.0"}},
+					{Ref: Ref{ID: "api", Ref: "ns/api 2.0.0"}},
 				},
 			},
 			`service ID "api" appears more than once`,
@@ -170,8 +241,8 @@ func TestBlueprintValidate(t *testing.T) {
 		{
 			"invalid gateway route",
 			Blueprint{
-				Services: []Ref{
-					{ID: "api", Ref: "ns/api 1.0.0"},
+				Services: []ServiceRef{
+					{Ref: Ref{ID: "api", Ref: "ns/api 1.0.0"}},
 				},
 				Gateway: Gateway{
 					Routes: []Route{
@@ -184,16 +255,16 @@ func TestBlueprintValidate(t *testing.T) {
 		{
 			"invalid environment",
 			Blueprint{
-				Environments: []Environment{
+				Envs: []Env{
 					{ID: "Bad"},
 				},
 			},
-			fmt.Sprintf("environment ID %q must be %s", "Bad", idRule),
+			fmt.Sprintf("environment ID %q must be %s", "Bad", IDRule),
 		},
 		{
 			"duplicate environment id",
 			Blueprint{
-				Environments: []Environment{
+				Envs: []Env{
 					{ID: "prod"},
 					{ID: "prod"},
 				},
