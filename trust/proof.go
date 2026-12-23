@@ -69,6 +69,20 @@ func TokenProof(token, ekm []byte) Proof {
 	}
 }
 
+// Checks the proof.
+//
+// Type must be a known [ProofType], and Value must not be empty. Fails with
+// [ErrInvalidProof].
+func (p Proof) Validate() error {
+	if p.Type != ProofToken {
+		return crex.Newf(ErrInvalidProof, "proof type %q is not a known type", p.Type)
+	}
+	if len(p.Value) == 0 {
+		return crex.Newf(ErrInvalidProof, "the proof has no value")
+	}
+	return nil
+}
+
 // Checks that p is a token proof for token on the session with channel binding
 // ekm.
 func (p Proof) VerifyToken(token, ekm []byte) error {

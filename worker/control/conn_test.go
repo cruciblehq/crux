@@ -7,6 +7,7 @@ import (
 	"io"
 	"testing"
 
+	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
 )
 
@@ -51,11 +52,24 @@ func TestReceiveAssignment_NotAnAssignment(t *testing.T) {
 	}
 }
 
+func TestSendAssignment_Invalid(t *testing.T) {
+	a, _ := testPair(t)
+	invalid := validAssignment()
+	invalid.Cgroup = "crux/worker"
+	if err := a.SendAssignment(invalid); !errors.Is(err, ErrInvalidAssignment) {
+		t.Errorf("SendAssignment() = %v, want %v", err, ErrInvalidAssignment)
+	}
+}
+
 func TestReceiveAssignment_Invalid(t *testing.T) {
 	a, b := testPair(t)
 	invalid := validAssignment()
 	invalid.Cgroup = "crux/worker"
-	if err := a.SendAssignment(invalid); err != nil {
+	msg, err := codec.Encode(invalid, messageFormat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.send(msg); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.ReceiveAssignment(); !errors.Is(err, ErrInvalidAssignment) {

@@ -89,6 +89,29 @@ func TestTokenProofMismatch(t *testing.T) {
 	}
 }
 
+func TestProofValidate(t *testing.T) {
+	proof := TokenProof(NewToken(), make([]byte, exporterSize))
+	if err := proof.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
+func TestProofValidateUnknownType(t *testing.T) {
+	proof := Proof{
+		Type:  "aws",
+		Value: []byte{0x01},
+	}
+	if err := proof.Validate(); !errors.Is(err, ErrInvalidProof) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidProof)
+	}
+}
+
+func TestProofValidateNoValue(t *testing.T) {
+	if err := (Proof{Type: ProofToken}).Validate(); !errors.Is(err, ErrInvalidProof) {
+		t.Errorf("Validate() = %v, want %v", err, ErrInvalidProof)
+	}
+}
+
 func TestTokenProofWrongType(t *testing.T) {
 	token := NewToken()
 	ekm := make([]byte, exporterSize)

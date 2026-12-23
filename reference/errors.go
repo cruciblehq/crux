@@ -4,7 +4,6 @@ import "github.com/cruciblehq/crux/crex"
 
 var (
 	ErrInvalidIdentifier        = crex.New("invalid identifier")
-	ErrMissingIdentifier        = crex.New("missing identifier")
 	ErrInvalidType              = crex.New("invalid resource type")
 	ErrInvalidReference         = crex.New("invalid reference")
 	ErrInvalidVersion           = crex.New("invalid version")

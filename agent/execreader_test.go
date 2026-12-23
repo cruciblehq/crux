@@ -31,6 +31,14 @@ func TestExecReaderInvalidMessage(t *testing.T) {
 	}
 }
 
+func TestExecReaderMessageNotValid(t *testing.T) {
+	r := NewExecReader(strings.NewReader("{\"type\":\"output\",\"data\":\"aGk=\"}\n"))
+
+	if _, err := r.Next(); !errors.Is(err, ErrInvalidExecMessage) {
+		t.Fatalf("Next() = %v, want %v", err, ErrInvalidExecMessage)
+	}
+}
+
 func TestExecReaderLineTooLong(t *testing.T) {
 	line := bytes.Repeat([]byte("a"), MaxExecMessageSize+1)
 	r := NewExecReader(bytes.NewReader(line))

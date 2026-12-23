@@ -12,31 +12,30 @@ import (
 
 // Holds the output of a successful [Pull] call.
 //
-// Digest and Size always reflect the archive content, whether it was newly
+// Digest and Size always reflect the bundle's content, whether it was newly
 // stored or already in the cache. Extracted remains valid until the cache
 // entry is removed.
 type PullResult struct {
-	Reference string // Reference frozen to the pulled archive: version and digest for a registry, digest for a local file.
+	Reference string // Reference frozen to the pulled bundle: version and digest for a registry, digest for a local file.
 	Version   string // Version pulled; empty for a local file.
-	Digest    string // The archive's digest.
-	Size      int64  // Size of the archive in bytes.
-	Extracted string // Local directory holding the extracted archive.
+	Digest    string // The bundle's digest.
+	Size      int64  // Size of the bundle in bytes.
+	Extracted string // Local directory holding the extracted bundle.
 }
 
-// Pulls the archive ref names into c and extracts it.
+// Pulls the bundle ref names into c and extracts it.
 //
-// For a resource in a registry, client must not be nil. The release is resolved
-// through the registry, applying the version constraint in ref. When ref is
-// frozen, the release must hold the build with ref's digest. The archive with
-// that release's digest is used from c when present, and is downloaded and
-// stored otherwise. For a local package archive, client is not used and may be
-// nil. When ref is frozen and c holds its digest, the cached archive is used.
-// Otherwise the file is copied into c. A frozen ref whose release or file has
-// another digest is refused with [cache.ErrInvalidArchive].
-// Fails with [ErrMissingClient], a defect of the caller, when
-// ref names a resource in a registry and client is nil, and [ErrInvalidRelease],
-// the registry's fault, when the release it resolves has an invalid
-// digest or version.
+// Returns pull result, including the reference, version, digest, size, and
+// extracted directory. For a resource in a registry, client must not be nil.
+// The release is resolved through the registry, applying the version constraint
+// in ref. When ref is frozen, the release must hold the build with ref's digest.
+// The bundle with that release's digest is used from c when present, and is
+// downloaded and stored otherwise. For a local bundle, client is not used and
+// may be nil. When ref is frozen and c holds its digest, the cached bundle is
+// used. Otherwise the file is copied into c. A frozen ref whose release or file
+// has another digest is refused with [cache.ErrInvalidArchive]. Fails with
+// [ErrMissingClient] when ref names a resource in a registry and client is nil,
+// and [ErrInvalidRelease] when the release it resolves is invalid.
 func Pull(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	var result *PullResult
 	var err error
@@ -99,7 +98,14 @@ func freeze(ref *reference.Reference, rel *Release) (*reference.Reference, error
 	if ref.IsFrozen() && !ref.Digest().Equal(digest) {
 		return nil, crex.Newf(cache.ErrInvalidArchive, "%q names the build with digest %q, but the release with version %s in the registry holds the build with digest %q", ref, ref.Digest(), rel.Version, digest)
 	}
-	frozen, err := reference.New(&ref.Identifier, rel.Version, digest)
+	version, err := reference.ParseVersion(rel.Version)
+	if err != nil {
+		return nil, crex.From(err).
+			Is(ErrInvalidRelease).
+			Blame(crex.BlameSystem).
+			Err()
+	}
+	frozen, err := reference.New(ref.Identifier, version.Constraint(), digest)
 	if err != nil {
 		return nil, crex.From(err).
 			Is(ErrInvalidRelease).
@@ -128,8 +134,8 @@ func fetchArchive(ctx context.Context, client *Client, c *cache.Cache, frozen *r
 	return c.PutWithDigest(frozen.String(), digest, body)
 }
 
-// Stores the local package archive ref names in c, unless ref is frozen and c
-// already holds its digest.
+// Stores the local bundle ref names in c, unless ref is frozen and c already
+// holds its digest.
 func pullLocal(c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	entry, err := putLocal(c, ref)
 	if err != nil {
@@ -140,9 +146,9 @@ func pullLocal(c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	if err != nil {
 		return nil, crex.Wrap(cache.ErrInvalidEntry, err)
 	}
-	frozen, err := reference.New(&ref.Identifier, "", digest)
+	frozen, err := reference.New(ref.Identifier, nil, digest)
 	if err != nil {
-		return nil, err
+		return nil, crex.Wrap(cache.ErrInvalidEntry, err)
 	}
 
 	return &PullResult{
@@ -152,8 +158,8 @@ func pullLocal(c *cache.Cache, ref *reference.Reference) (*PullResult, error) {
 	}, nil
 }
 
-// Returns the cache entry of the local package archive ref names, putting
-// the file into c when needed.
+// Returns the cache entry of the local bundle ref names, putting the file into
+// c when needed.
 func putLocal(c *cache.Cache, ref *reference.Reference) (*cache.Entry, error) {
 	if ref.IsFrozen() {
 		entry, err := c.Get(ref.Digest().String())

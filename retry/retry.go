@@ -13,8 +13,15 @@ import (
 // wraps the last error fn returned. Gives up at once on an error that trying
 // again cannot fix: a request its user must change ([crex.IsUserRecoverable])
 // or a defect in the program. Returns the context's error when ctx ends
-// first. fn is always called at least once.
+// first. fn is always called at least once. Fails with [ErrInvalidStrategy]
+// when strategy is nil or invalid.
 func Poll(ctx context.Context, timeout time.Duration, strategy Strategy, fn func(context.Context) error) error {
+	if strategy == nil {
+		return crex.Newf(ErrInvalidStrategy, "no strategy was given")
+	}
+	if err := strategy.Validate(); err != nil {
+		return err
+	}
 	deadline := time.Now().Add(timeout)
 	for attempt := 1; ; attempt++ {
 		err := fn(ctx)

@@ -37,6 +37,15 @@ func authServer(t *testing.T) (reference.Registry, *string) {
 	return reference.MustParseRegistry(srv.URL), &auth
 }
 
+func testClient(t *testing.T, reg reference.Registry, credentials Credentials) *Client {
+	t.Helper()
+	c, err := NewClient(reg, credentials, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 func TestNewClient(t *testing.T) {
 	if _, err := NewClient(reference.MustParseRegistry("https://hub.example.com"), nil, nil); err != nil {
 		t.Errorf("NewClient() = %v, want nil", err)
@@ -49,16 +58,20 @@ func TestNewClient_MissingRegistry(t *testing.T) {
 	}
 }
 
+func TestClient_MissingRegistry(t *testing.T) {
+	c := &Client{}
+	if _, err := c.ReadNamespace(context.Background(), "acme"); !errors.Is(err, ErrMissingRegistry) {
+		t.Errorf("ReadNamespace() = %v, want %v", err, ErrMissingRegistry)
+	}
+}
+
 func TestClient_SendsCredential(t *testing.T) {
 	reg, auth := authServer(t)
-	c, err := NewClient(reg, fakeCredentials{
+	c := testClient(t, reg, fakeCredentials{
 		byRegistry: map[reference.Registry]string{
 			reg: "secret",
 		},
-	}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	})
 	if err := c.RemoveNamespace(context.Background(), "acme"); err != nil {
 		t.Fatal(err)
 	}
@@ -74,10 +87,7 @@ func TestClient_NoCredential(t *testing.T) {
 		nil,
 		fakeCredentials{byRegistry: map[reference.Registry]string{other: "secret"}},
 	} {
-		c, err := NewClient(reg, creds, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
+		c := testClient(t, reg, creds)
 		if err := c.RemoveNamespace(context.Background(), "acme"); err != nil {
 			t.Fatal(err)
 		}
@@ -89,10 +99,7 @@ func TestClient_NoCredential(t *testing.T) {
 
 func TestClient_CredentialError(t *testing.T) {
 	reg, _ := authServer(t)
-	c, err := NewClient(reg, fakeCredentials{err: errUnreadable}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reg, fakeCredentials{err: errUnreadable})
 	if err := c.RemoveNamespace(context.Background(), "acme"); !errors.Is(err, errUnreadable) {
 		t.Errorf("RemoveNamespace() = %v, want %v", err, errUnreadable)
 	}
@@ -103,14 +110,13 @@ func TestClient_MakeReleasePublic(t *testing.T) {
 	var bodyLen int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method, path, accept, bodyLen = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderAccept), r.ContentLength
-		w.Write([]byte(`{"namespace":"ns","resource":"res","version":"1.0.0","public":true}`))
+		rel := validRelease()
+		rel.Public = true
+		_ = xhttp.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, rel)
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	rel, err := c.MakeReleasePublic(context.Background(), "ns", "res", "1.0.0")
 	if err != nil {
 		t.Fatal(err)
@@ -137,14 +143,13 @@ func TestClient_UpdateNamespace(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderContentType), string(data)
-		w.Write([]byte(`{"name":"ns","description":"new"}`))
+		ns := validNamespace()
+		ns.Description = "new"
+		_ = xhttp.Write(w, MediaTypeNamespace, BodyFormat, http.StatusOK, ns)
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	ns, err := c.UpdateNamespace(context.Background(), "ns", NamespaceUpdate{Description: "new"})
 	if err != nil {
 		t.Fatal(err)
@@ -171,14 +176,13 @@ func TestClient_UpdateResource(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderContentType), string(data)
-		w.Write([]byte(`{"namespace":"ns","name":"res","type":"widget","description":"new"}`))
+		res := validResource()
+		res.Description = "new"
+		_ = xhttp.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, res)
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	res, err := c.UpdateResource(context.Background(), "ns", "res", ResourceUpdate{Description: "new"})
 	if err != nil {
 		t.Fatal(err)
@@ -205,15 +209,14 @@ func TestClient_CreateNamespace(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderContentType), string(data)
-		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(`{"name":"ns","description":"first"}`))
+		ns := validNamespace()
+		ns.Name = "ns"
+		ns.Description = "first"
+		_ = xhttp.Write(w, MediaTypeNamespace, BodyFormat, http.StatusCreated, ns)
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	ns, err := c.CreateNamespace(context.Background(), "ns", NamespaceInfo{Description: "first"})
 	if err != nil {
 		t.Fatal(err)
@@ -240,15 +243,14 @@ func TestClient_CreateResource(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
 		method, path, contentType, body = r.Method, r.URL.Path, r.Header.Get(xhttp.HeaderContentType), string(data)
-		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(`{"namespace":"ns","name":"res","type":"widget"}`))
+		res := validResource()
+		res.Namespace = "ns"
+		res.Name = "res"
+		_ = xhttp.Write(w, MediaTypeResource, BodyFormat, http.StatusCreated, res)
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	res, err := c.CreateResource(context.Background(), "ns", "res", ResourceInfo{Type: "widget"})
 	if err != nil {
 		t.Fatal(err)
@@ -283,15 +285,11 @@ func TestClient_CreateRelease(t *testing.T) {
 			archive, _ := io.ReadAll(data)
 			body = string(archive)
 		}
-		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(`{"namespace":"ns","resource":"res","version":"1.0.0"}`))
+		_ = xhttp.Write(w, MediaTypeRelease, BodyFormat, http.StatusCreated, validRelease())
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	rel, err := c.CreateRelease(context.Background(), "ns", "res", "1.0.0", ReleaseInfo{}, strings.NewReader("archive"))
 	if err != nil {
 		t.Fatal(err)
@@ -319,16 +317,12 @@ func TestClient_CreateRelease(t *testing.T) {
 func TestClient_CreateReleaseUnreadableArchive(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
-		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(`{"namespace":"ns","resource":"res","version":"1.0.0"}`))
+		_ = xhttp.Write(w, MediaTypeRelease, BodyFormat, http.StatusCreated, validRelease())
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = c.CreateRelease(context.Background(), "ns", "res", "1.0.0", ReleaseInfo{}, iotest.ErrReader(errUnreadable))
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
+	_, err := c.CreateRelease(context.Background(), "ns", "res", "1.0.0", ReleaseInfo{}, iotest.ErrReader(errUnreadable))
 	if err == nil {
 		t.Error("CreateRelease() = nil, want an error")
 	}
@@ -338,14 +332,14 @@ func TestClient_ListNamespaces_SendsPage(t *testing.T) {
 	var path, query string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, query = r.URL.Path, r.URL.RawQuery
-		w.Write([]byte(`{"namespaces":[{"name":"acme"}],"next_cursor":"next"}`))
+		_ = xhttp.Write(w, MediaTypeNamespaceList, BodyFormat, http.StatusOK, NamespaceList{
+			Namespaces: []Namespace{validNamespace()},
+			NextCursor: "next",
+		})
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	list, err := c.ListNamespaces(context.Background(), Page{
 		Cursor: "abc",
 		Limit:  5,
@@ -375,10 +369,7 @@ func TestClient_ListResources_FirstPageHasNoQuery(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	list, err := c.ListResources(context.Background(), "ns", Page{})
 	if err != nil {
 		t.Fatal(err)
@@ -402,10 +393,7 @@ func TestClient_ListReleases_SendsCursor(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 	if _, err := c.ListReleases(context.Background(), "ns", "res", Page{Cursor: "a b"}); err != nil {
 		t.Fatal(err)
 	}
@@ -417,17 +405,45 @@ func TestClient_ListReleases_SendsCursor(t *testing.T) {
 	}
 }
 
+func TestClient_InvalidAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = xhttp.Write(w, MediaTypeNamespace, BodyFormat, http.StatusOK, Namespace{Name: "acme"})
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
+	_, err := c.ReadNamespace(context.Background(), "acme")
+	if blame := crex.BlameOf(err); blame != crex.BlameSystem {
+		t.Errorf("BlameOf(ReadNamespace()) = %q, want %q", blame, crex.BlameSystem)
+	}
+}
+
+func TestClient_InvalidRequestBody(t *testing.T) {
+	called := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		t.Error("the server was called, want an invalid request refused by the client")
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
+	_, err := c.CreateResource(context.Background(), "ns", "res", ResourceInfo{Type: "Not A Type"})
+	if !errors.Is(err, reference.ErrInvalidType) {
+		t.Errorf("CreateResource() = %v, want %v", err, reference.ErrInvalidType)
+	}
+	if called {
+		t.Error("called = true, want false")
+	}
+}
+
 func errorServer(t *testing.T, e Error) *Client {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = xhttp.Write(w, MediaTypeError, BodyFormat, e.Code.HTTPStatus(), e)
 	}))
 	t.Cleanup(srv.Close)
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
+	return testClient(t, reference.MustParseRegistry(srv.URL), nil)
 }
 
 func TestClient_RegistryErrorPassesThrough(t *testing.T) {
@@ -450,12 +466,9 @@ func TestClient_UndecodableError(t *testing.T) {
 		_, _ = w.Write([]byte("<html>bad gateway</html>"))
 	}))
 	t.Cleanup(srv.Close)
-	c, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := testClient(t, reference.MustParseRegistry(srv.URL), nil)
 
-	_, err = c.ReadNamespace(context.Background(), "ns")
+	_, err := c.ReadNamespace(context.Background(), "ns")
 
 	if !errors.Is(err, ErrInvalidError) {
 		t.Errorf("ReadNamespace() = %v, want %v", err, ErrInvalidError)

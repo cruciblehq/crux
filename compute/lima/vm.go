@@ -17,18 +17,28 @@ type VM struct {
 
 // Returns the VM whose Lima install is in dir and whose Lima home is home.
 //
-// Both must be absolute paths. Neither needs to exist: Lima is downloaded
-// into dir, and home is created, when the VM is created. Fails with
-// [ErrInvalidDirectory] when a path is not absolute.
+// Neither needs to exist. Lima is downloaded into dir, and home is created,
+// when the VM is created. Fails with [ErrInvalidDirectory] when dir or home
+// is not an absolute path.
 func New(dir, home string) (*VM, error) {
-	if !filepath.IsAbs(dir) {
-		return nil, crex.Newf(ErrInvalidDirectory, "Lima install directory %q is not an absolute path", dir)
-	}
-	if !filepath.IsAbs(home) {
-		return nil, crex.Newf(ErrInvalidDirectory, "Lima home %q is not an absolute path", home)
-	}
-	return &VM{
+	v := &VM{
 		dir:  dir,
 		home: home,
-	}, nil
+	}
+	if err := v.Validate(); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// Fails with [ErrInvalidDirectory] when the Lima install directory or the
+// Lima home is not an absolute path.
+func (v *VM) Validate() error {
+	if !filepath.IsAbs(v.dir) {
+		return crex.Newf(ErrInvalidDirectory, "Lima install directory %q is not an absolute path", v.dir)
+	}
+	if !filepath.IsAbs(v.home) {
+		return crex.Newf(ErrInvalidDirectory, "Lima home %q is not an absolute path", v.home)
+	}
+	return nil
 }

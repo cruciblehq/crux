@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 )
@@ -19,19 +19,19 @@ import (
 // Methods it does not override panic through the nil embedded interface.
 type fakeAgent struct {
 	agent.Agent
-	running   map[manifest.BlueprintID]bool
+	running   map[bundle.BlueprintID]bool
 	calls     []string
 	createErr error
 }
 
-func newFakeAgent(running map[manifest.BlueprintID]bool) *fakeAgent {
+func newFakeAgent(running map[bundle.BlueprintID]bool) *fakeAgent {
 	if running == nil {
-		running = map[manifest.BlueprintID]bool{}
+		running = map[bundle.BlueprintID]bool{}
 	}
 	return &fakeAgent{running: running}
 }
 
-func (f *fakeAgent) CreateBlueprint(_ context.Context, id manifest.BlueprintID, _ agent.BlueprintInfo) error {
+func (f *fakeAgent) CreateBlueprint(_ context.Context, id bundle.BlueprintID, _ agent.BlueprintInfo) error {
 	if f.createErr != nil {
 		return f.createErr
 	}
@@ -40,13 +40,13 @@ func (f *fakeAgent) CreateBlueprint(_ context.Context, id manifest.BlueprintID, 
 	return nil
 }
 
-func (f *fakeAgent) StartBlueprint(_ context.Context, id manifest.BlueprintID) error {
+func (f *fakeAgent) StartBlueprint(_ context.Context, id bundle.BlueprintID) error {
 	f.calls = append(f.calls, "start "+id.String())
 	f.running[id] = true
 	return nil
 }
 
-func (f *fakeAgent) ImportPackage(_ context.Context, r io.Reader) (string, error) {
+func (f *fakeAgent) ImportBundle(_ context.Context, r io.Reader) (string, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return "", err
@@ -55,16 +55,16 @@ func (f *fakeAgent) ImportPackage(_ context.Context, r io.Reader) (string, error
 	return "sha256:0", nil
 }
 
-func (f *fakeAgent) ListBlueprints(context.Context) ([]manifest.BlueprintID, error) {
-	var ids []manifest.BlueprintID
+func (f *fakeAgent) ListBlueprints(context.Context) ([]bundle.BlueprintID, error) {
+	var ids []bundle.BlueprintID
 	for id := range f.running {
 		ids = append(ids, id)
 	}
-	slices.SortFunc(ids, manifest.BlueprintID.Compare)
+	slices.SortFunc(ids, bundle.BlueprintID.Compare)
 	return ids, nil
 }
 
-func (f *fakeAgent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (agent.Blueprint, error) {
+func (f *fakeAgent) ReadBlueprint(_ context.Context, id bundle.BlueprintID) (agent.Blueprint, error) {
 	running, ok := f.running[id]
 	if !ok {
 		return agent.Blueprint{}, agent.ErrBlueprintNotFound
@@ -72,13 +72,13 @@ func (f *fakeAgent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (a
 	return agent.Blueprint{ID: id, Running: running}, nil
 }
 
-func (f *fakeAgent) StopBlueprint(_ context.Context, id manifest.BlueprintID) error {
+func (f *fakeAgent) StopBlueprint(_ context.Context, id bundle.BlueprintID) error {
 	f.calls = append(f.calls, "stop "+id.String())
 	f.running[id] = false
 	return nil
 }
 
-func (f *fakeAgent) RemoveBlueprint(_ context.Context, id manifest.BlueprintID) error {
+func (f *fakeAgent) RemoveBlueprint(_ context.Context, id bundle.BlueprintID) error {
 	if f.running[id] {
 		return agent.ErrBlueprintRunning
 	}
@@ -87,18 +87,18 @@ func (f *fakeAgent) RemoveBlueprint(_ context.Context, id manifest.BlueprintID) 
 	return nil
 }
 
-func TestRemoveBlueprints(t *testing.T) {
-	old := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
-	current := manifest.BlueprintID{Name: "acme/shop", Version: "1.1.0"}
-	other := manifest.BlueprintID{Name: "acme/blog", Version: "1.0.0"}
+func TestRemoveAllBlueprints(t *testing.T) {
+	old := bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	current := bundle.BlueprintID{Name: "acme/shop", Version: "1.1.0"}
+	other := bundle.BlueprintID{Name: "acme/blog", Version: "1.0.0"}
 	a := &fakeAgent{
-		running: map[manifest.BlueprintID]bool{
+		running: map[bundle.BlueprintID]bool{
 			old:     false,
 			current: true,
 			other:   true,
 		},
 	}
-	removed, err := removeBlueprints(context.Background(), a, "acme/shop")
+	removed, err := removeAllBlueprints(context.Background(), a, "acme/shop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,9 +114,9 @@ func TestRemoveBlueprints(t *testing.T) {
 	}
 }
 
-func TestRemoveBlueprints_NoneDeployed(t *testing.T) {
-	a := &fakeAgent{running: map[manifest.BlueprintID]bool{}}
-	removed, err := removeBlueprints(context.Background(), a, "acme/shop")
+func TestRemoveAllBlueprints_NoneDeployed(t *testing.T) {
+	a := &fakeAgent{running: map[bundle.BlueprintID]bool{}}
+	removed, err := removeAllBlueprints(context.Background(), a, "acme/shop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestRemoveBlueprints_NoneDeployed(t *testing.T) {
 
 func TestDeployTo(t *testing.T) {
 	a := newFakeAgent(nil)
-	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	id := bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
 	if err := deployTo(context.Background(), a, id, agent.BlueprintInfo{}); err != nil {
 		t.Fatal(err)
 	}
@@ -138,9 +138,9 @@ func TestDeployTo(t *testing.T) {
 }
 
 func TestDeployTo_ReplacesRunningVersion(t *testing.T) {
-	old := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
-	a := newFakeAgent(map[manifest.BlueprintID]bool{old: true})
-	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.1.0"}
+	old := bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	a := newFakeAgent(map[bundle.BlueprintID]bool{old: true})
+	id := bundle.BlueprintID{Name: "acme/shop", Version: "1.1.0"}
 	if err := deployTo(context.Background(), a, id, agent.BlueprintInfo{}); err != nil {
 		t.Fatal(err)
 	}
@@ -150,19 +150,19 @@ func TestDeployTo_ReplacesRunningVersion(t *testing.T) {
 	}
 }
 
-func TestDeployTo_ImportsLocalPackages(t *testing.T) {
+func TestDeployTo_ImportsLocalBundles(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "web.tar.zst")
 	if err := os.WriteFile(path, []byte("web"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	info := agent.BlueprintInfo{
-		Services: []manifest.Ref{
+		Services: []bundle.Service{
 			{ID: "api", Ref: "acme/api 1.0.0"},
 			{ID: "web", Ref: fmt.Sprintf("file://%s", path)},
 		},
 	}
 	a := newFakeAgent(nil)
-	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	id := bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
 	if err := deployTo(context.Background(), a, id, info); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestDeployTo_ImportsLocalPackages(t *testing.T) {
 func TestDeployTo_CreateFails(t *testing.T) {
 	a := newFakeAgent(nil)
 	a.createErr = agent.ErrBlueprintExists
-	id := manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	id := bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
 	if err := deployTo(context.Background(), a, id, agent.BlueprintInfo{}); !errors.Is(err, agent.ErrBlueprintExists) {
 		t.Errorf("deployTo() = %v, want %v", err, agent.ErrBlueprintExists)
 	}
@@ -184,9 +184,9 @@ func TestDeployTo_CreateFails(t *testing.T) {
 	}
 }
 
-func localPlan(compute map[string]manifest.Compute) *manifest.Plan {
-	return &manifest.Plan{
-		Infrastructure: manifest.Infrastructure{
+func localPlan(compute map[string]bundle.Compute) *bundle.Plan {
+	return &bundle.Plan{
+		Infrastructure: bundle.Infrastructure{
 			Compute: compute,
 		},
 	}
@@ -194,8 +194,8 @@ func localPlan(compute map[string]manifest.Compute) *manifest.Plan {
 
 func TestDeployTarget(t *testing.T) {
 	c := &DeployCmd{Provider: "local"}
-	p := localPlan(map[string]manifest.Compute{
-		"default": {Type: manifest.ComputeTypeLocal},
+	p := localPlan(map[string]bundle.Compute{
+		"default": {Type: bundle.ComputeTypeLocal},
 	})
 	computeID, instance, err := c.target(p)
 	if err != nil {
@@ -208,8 +208,8 @@ func TestDeployTarget(t *testing.T) {
 
 func TestDeployTarget_OtherProvider(t *testing.T) {
 	c := &DeployCmd{Provider: "aws"}
-	p := localPlan(map[string]manifest.Compute{
-		"default": {Type: manifest.ComputeTypeLocal},
+	p := localPlan(map[string]bundle.Compute{
+		"default": {Type: bundle.ComputeTypeLocal},
 	})
 	if _, _, err := c.target(p); err == nil {
 		t.Error("target() = nil, want error")
@@ -218,8 +218,8 @@ func TestDeployTarget_OtherProvider(t *testing.T) {
 
 func TestDeployTarget_NoLocalCompute(t *testing.T) {
 	c := &DeployCmd{Provider: "local"}
-	p := localPlan(map[string]manifest.Compute{
-		"web": {Type: manifest.ComputeTypeAWS},
+	p := localPlan(map[string]bundle.Compute{
+		"web": {Type: bundle.ComputeTypeAWS},
 	})
 	if _, _, err := c.target(p); err == nil {
 		t.Error("target() = nil, want error")
@@ -235,30 +235,30 @@ func testSource(t *testing.T) registry.Source {
 	return src
 }
 
-func TestAdmitServices_LocalResourceRefused(t *testing.T) {
+func TestAdmitAllServices_LocalResourceRefused(t *testing.T) {
 	src := testSource(t).WithoutLocalResources()
-	err := admitServices(src, []manifest.Ref{
+	err := admitAllServices(src, []bundle.Service{
 		{ID: "api", Ref: "acme/api 1.0.0"},
 		{ID: "web", Ref: "file:///srv/web.tar.zst"},
 	})
 	if !errors.Is(err, registry.ErrUnsupportedLocalResource) {
-		t.Errorf("admitServices() = %v, want %v", err, registry.ErrUnsupportedLocalResource)
+		t.Errorf("admitAllServices() = %v, want %v", err, registry.ErrUnsupportedLocalResource)
 	}
 }
 
-func TestAdmitServices_LocalResourceAllowed(t *testing.T) {
-	if err := admitServices(testSource(t), []manifest.Ref{
+func TestAdmitAllServices_LocalResourceAllowed(t *testing.T) {
+	if err := admitAllServices(testSource(t), []bundle.Service{
 		{ID: "web", Ref: "file:///srv/web.tar.zst"},
 	}); err != nil {
-		t.Errorf("admitServices() = %v, want nil", err)
+		t.Errorf("admitAllServices() = %v, want nil", err)
 	}
 }
 
-func TestAdmitServices_RegistryOnly(t *testing.T) {
-	if err := admitServices(testSource(t).WithoutLocalResources(), []manifest.Ref{
+func TestAdmitAllServices_RegistryOnly(t *testing.T) {
+	if err := admitAllServices(testSource(t).WithoutLocalResources(), []bundle.Service{
 		{ID: "api", Ref: "acme/api 1.0.0"},
 	}); err != nil {
-		t.Errorf("admitServices() = %v, want nil", err)
+		t.Errorf("admitAllServices() = %v, want nil", err)
 	}
 }
 

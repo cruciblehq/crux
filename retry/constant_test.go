@@ -27,6 +27,6 @@ func TestConstantDelay(t *testing.T) {
 
 func TestNewConstantNegative(t *testing.T) {
 	if _, err := NewConstant(-time.Second); !errors.Is(err, ErrInvalidStrategy) {
-		t.Errorf("NewConstant(-1s) = %v, want %v", err, ErrInvalidStrategy)
+		t.Errorf("NewConstant() = %v, want %v", err, ErrInvalidStrategy)
 	}
 }

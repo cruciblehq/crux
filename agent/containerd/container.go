@@ -74,8 +74,9 @@ type container struct {
 // and a block of IDs of its own, which goes back to the pool when it removed.
 // Its main process starts from the baseline spec, relaxed by profile, with opts
 // applied. The lease also holds the image, so the image stays while the
-// container exists. Fails with [agent.ErrInvalidProfile] when the agent does
-// not define profile, [agent.ErrLeaseNotFound] when there is no such lease,
+// container exists. Fails with [agent.ErrInvalidContainerInfo] when image,
+// profile, or opts is not valid ([agent.ContainerInfo.Validate]),
+// [agent.ErrLeaseNotFound] when there is no such lease,
 // [agent.ErrImageNotFound] when the store has no such image, and [ErrContainer]
 // when every block of IDs is held.
 func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, profile agent.Profile, opts agent.ExecOptions) (_ agent.ContainerID, err error) {
@@ -83,7 +84,12 @@ func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
-	if err := profile.Validate(); err != nil {
+	info := agent.ContainerInfo{
+		Image:   image,
+		Profile: profile,
+		Options: opts,
+	}
+	if err := info.Validate(); err != nil {
 		return "", err
 	}
 	release, err := a.useLease(lease)
@@ -193,10 +199,10 @@ func (a *Agent) Prune(ctx context.Context) (err error) {
 		return err
 	}
 	ctx = namespaces.WithNamespace(ctx, a.namespace)
-	if err := a.removeContainers(ctx); err != nil {
+	if err := a.removeAllContainers(ctx); err != nil {
 		return err
 	}
-	return a.removeImages(ctx)
+	return a.removeAllImages(ctx)
 }
 
 // Returns the container created with [Agent.CreateContainer] with identity

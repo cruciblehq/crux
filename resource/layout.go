@@ -19,9 +19,9 @@ const (
 
 // Locations in a resource project.
 const (
-	buildDirName = "build"           // Build output directory.
-	distDirName  = "dist"            // Distributable archive directory.
-	packageFile  = "package.tar.zst" // Packaged resource archive.
+	buildDirName = "build"          // Build output directory.
+	distDirName  = "dist"           // Distributable archive directory.
+	bundleFile   = "bundle.tar.zst" // Bundle of the built resource.
 )
 
 // Returns the build output directory of the project in dir.
@@ -32,9 +32,9 @@ func BuildDir(dir string) string {
 	return filepath.Join(dir, buildDirName)
 }
 
-// Returns the path to the packaged archive of the project in dir.
-func PackagePath(dir string) string {
-	return filepath.Join(dir, distDirName, packageFile)
+// Returns the path to the bundle of the project in dir.
+func BundlePath(dir string) string {
+	return filepath.Join(dir, distDirName, bundleFile)
 }
 
 // Reads the manifest in dir.
@@ -58,10 +58,14 @@ func ReadManifest(dir string) (*manifest.Manifest, error) {
 	return manifest.Decode(f)
 }
 
-// Writes m as the manifest in dir, replacing any manifest already there.
+// Validates m and writes it as the manifest in dir, replacing any manifest
+// already there.
 //
 // The file is replaced atomically, so a failed write leaves the old manifest.
 func WriteManifest(dir string, m *manifest.Manifest) error {
+	if err := m.Validate(); err != nil {
+		return err
+	}
 	a, err := xos.CreateAtomic(dir, xos.DefaultFileMode)
 	if err != nil {
 		return crex.From(crex.Explain(err)).

@@ -25,8 +25,11 @@ type Conn struct {
 	conn *net.UnixConn // Socket of this end.
 }
 
-// Sends a, the assignment of the server at the other end.
+// Validates a, the assignment of the server at the other end, and sends it.
 func (c *Conn) SendAssignment(a Assignment) error {
+	if err := a.Validate(); err != nil {
+		return err
+	}
 	msg, err := codec.Encode(a, messageFormat)
 	if err != nil {
 		return crex.From(err).

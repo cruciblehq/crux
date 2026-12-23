@@ -7,9 +7,10 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
-var testBlueprintID = manifest.BlueprintID{
+var testBlueprintID = bundle.BlueprintID{
 	Name:    "acme/shop",
 	Version: "1.2.3",
 }
@@ -17,19 +18,19 @@ var testBlueprintID = manifest.BlueprintID{
 func testInfo() agent.BlueprintInfo {
 	return agent.BlueprintInfo{
 		Compute: "c1",
-		Services: []manifest.Ref{
+		Services: []bundle.Service{
 			{ID: "api", Ref: "acme/api 1.0.0 sha256:abc"},
 		},
-		Environments: map[string]manifest.Environment{
-			"prod": {ID: "prod", Variables: map[string]string{"KEY": "value"}},
+		Envs: map[string]manifest.Env{
+			"prod": {ID: "prod", Vars: map[string]string{"KEY": "value"}},
 		},
-		Slices: map[string]manifest.Slice{"s1": {
+		Slices: map[string]bundle.Slice{"s1": {
 			Compute: "c1",
-			Replicas: []manifest.Replica{{
-				ID:          "api-7f3k",
-				Service:     "api",
-				Environment: "prod",
-				Workers: []manifest.Worker{
+			Replicas: []bundle.Replica{{
+				ID:      "api-7f3k",
+				Service: "api",
+				Env:     "prod",
+				Workers: []bundle.Worker{
 					{Name: "main"},
 				},
 			}},
@@ -37,12 +38,18 @@ func testInfo() agent.BlueprintInfo {
 	}
 }
 
-func addBlueprint(t *testing.T, c *Agent, running bool) *blueprint {
+func testBlueprint(t *testing.T, c *Agent, imgs map[string]agent.ImageID) *blueprint {
 	t.Helper()
-	b, err := c.newBlueprint(testBlueprintID, testInfo(), map[string]agent.ImageID{"api": "sha256:def"})
+	ns, err := c.blueprintNamespace(testBlueprintID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return c.newBlueprint(testBlueprintID, ns, testInfo(), imgs)
+}
+
+func addBlueprint(t *testing.T, c *Agent, running bool) *blueprint {
+	t.Helper()
+	b := testBlueprint(t, c, map[string]agent.ImageID{"api": "sha256:def"})
 	b.running = running
 	c.blueprints[testBlueprintID] = b
 	return b
@@ -50,10 +57,7 @@ func addBlueprint(t *testing.T, c *Agent, running bool) *blueprint {
 
 func TestNewBlueprintLayout(t *testing.T) {
 	c := testAgent(t)
-	b, err := c.newBlueprint(testBlueprintID, testInfo(), nil)
-	if err != nil {
-		t.Fatalf("newBlueprint() = %v", err)
-	}
+	b := testBlueprint(t, c, nil)
 	if b.namespace != "crux.acme.shop.1.2.3" {
 		t.Errorf("namespace = %q, want %q", b.namespace, "crux.acme.shop.1.2.3")
 	}
@@ -71,17 +75,14 @@ func TestNewBlueprintLayout(t *testing.T) {
 	}
 	w := b.replicas[0].workers[0]
 	if w.opts.Env["KEY"] != "value" {
-		t.Errorf("worker env KEY = %q, want %q", w.opts.Env["KEY"], "value")
+		t.Errorf("worker environment variable KEY = %q, want %q", w.opts.Env["KEY"], "value")
 	}
 }
 
 func TestNewBlueprintKeepsImages(t *testing.T) {
 	c := testAgent(t)
 	imgs := map[string]agent.ImageID{"api": "sha256:def"}
-	b, err := c.newBlueprint(testBlueprintID, testInfo(), imgs)
-	if err != nil {
-		t.Fatalf("newBlueprint() = %v", err)
-	}
+	b := testBlueprint(t, c, imgs)
 	if b.images["api"] != "sha256:def" {
 		t.Errorf("images[api] = %q, want %q", b.images["api"], "sha256:def")
 	}
@@ -91,14 +92,14 @@ func TestNewBlueprintKeepsImages(t *testing.T) {
 	}
 }
 
-func TestNewBlueprintRejectsInvalidID(t *testing.T) {
+func TestCreateBlueprintRejectsInvalidID(t *testing.T) {
 	c := testAgent(t)
-	_, err := c.newBlueprint(manifest.BlueprintID{
+	err := c.CreateBlueprint(context.Background(), bundle.BlueprintID{
 		Name:    "shop",
 		Version: "1.0.0",
-	}, testInfo(), nil)
-	if !errors.Is(err, manifest.ErrInvalidBlueprintID) {
-		t.Errorf("newBlueprint() = %v, want %v", err, manifest.ErrInvalidBlueprintID)
+	}, testInfo())
+	if !errors.Is(err, bundle.ErrInvalidBlueprintID) {
+		t.Errorf("CreateBlueprint() = %v, want %v", err, bundle.ErrInvalidBlueprintID)
 	}
 }
 
@@ -232,15 +233,15 @@ func TestReadBlueprintNotFound(t *testing.T) {
 
 func TestListBlueprintsOrdered(t *testing.T) {
 	c := testAgent(t)
-	c.blueprints[manifest.BlueprintID{
+	c.blueprints[bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "1.10.0",
 	}] = &blueprint{}
-	c.blueprints[manifest.BlueprintID{
+	c.blueprints[bundle.BlueprintID{
 		Name:    "acme/blog",
 		Version: "1.0.0",
 	}] = &blueprint{}
-	c.blueprints[manifest.BlueprintID{
+	c.blueprints[bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "1.2.0",
 	}] = &blueprint{}
@@ -248,7 +249,7 @@ func TestListBlueprintsOrdered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []manifest.BlueprintID{
+	want := []bundle.BlueprintID{
 		{Name: "acme/blog", Version: "1.0.0"},
 		{Name: "acme/shop", Version: "1.2.0"},
 		{Name: "acme/shop", Version: "1.10.0"},

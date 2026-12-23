@@ -1,5 +1,7 @@
 package agent
 
+import "github.com/cruciblehq/crux/crex"
+
 // Identifies a lease.
 //
 // The agent names each lease when it creates it, and the client names it on
@@ -12,4 +14,14 @@ type LeaseID string
 // together when the work is done. Returned when the agent creates a lease.
 type Lease struct {
 	ID LeaseID `codec:"id"` // The lease's identity.
+}
+
+// Checks the lease.
+//
+// Fails with [ErrInvalidLease] when ID is empty.
+func (l Lease) Validate() error {
+	if l.ID == "" {
+		return crex.Newf(ErrInvalidLease, "the lease has no ID")
+	}
+	return nil
 }

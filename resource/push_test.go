@@ -16,9 +16,14 @@ func TestPush_BlueprintWithLocalResource(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := manifest.Manifest{
+		Resource: manifest.Resource{
+			Type:    manifest.TypeBlueprint,
+			Name:    "ns/shop",
+			Version: "1.0.0",
+		},
 		Config: &manifest.Blueprint{
-			Services: []manifest.Ref{
-				{ID: "api", Ref: "file:dist/api.tar.zst"},
+			Services: []manifest.ServiceRef{
+				{Ref: manifest.Ref{ID: "api", Ref: "file:dist/api.tar.zst"}},
 			},
 		},
 	}

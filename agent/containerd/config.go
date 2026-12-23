@@ -27,7 +27,7 @@ type Config struct {
 	Namespace string
 
 	// Directory of the agent's persistent files: each blueprint's record
-	// and the archives of pulled services.
+	// and the bundles of pulled services.
 	StateDir string
 
 	// Directory of the agent's files that end with the instance, such as

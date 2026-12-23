@@ -12,21 +12,21 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
-// Puts the image of service s in the store of b, and keeps it in b.images.
+// Puts service s's image in b's namespace, and keeps its ID in b.images.
 //
-// Does nothing more when the store has the image b.images gives for s.
-// Otherwise the service's frozen reference is pulled through the agent's
-// archive cache. A service in a registry is pulled with token, which only the
-// registry that issued it receives. A local resource is found in the cache,
-// where [Agent.ImportPackage] put it, and is refused with
-// [agent.ErrUnsupportedLocalResource] when the agent does not accept local
-// resources. The image must have an entrypoint or a command.
-func (a *Agent) serviceImage(ctx context.Context, b *blueprint, s manifest.Ref, token pullToken) error {
+// A local reference is refused with [agent.ErrUnsupportedLocalResource] when
+// the agent does not accept local resources. The image b.images gives for s
+// is used when the namespace still has it. Otherwise the reference is pulled
+// ([Agent.pullImage]); a local one is found in the bundle cache, where
+// [Agent.ImportBundle] put it. Fails with [ErrBlueprint] when the reference
+// does not parse, or the image has no entrypoint or command.
+func (a *Agent) serviceImage(ctx context.Context, b *blueprint, s bundle.Service, token pullToken) error {
 	ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
 	if err != nil {
 		return crex.Wrapf(ErrBlueprint, err, "service %q", s.ID)
@@ -81,18 +81,19 @@ func (a *Agent) checkCommand(ctx context.Context, img containerd.Image, id strin
 
 // Pulls the frozen reference ref and imports its image into ctx's namespace.
 //
-// The archive goes through the agent's archive cache, which keeps only its
+// The bundle goes through the agent's bundle cache, which keeps only its
 // extracted copy once the image is imported. For a registry, token is sent
-// only if the registry issued it. An archive whose digest is not the digest
+// only if the registry issued it. A bundle whose digest is not the digest
 // of the reference is refused with [agent.ErrInvalidDigest]. Returns the
 // imported image, named by its manifest's digest.
 func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token pullToken) (containerd.Image, error) {
 	var client *registry.Client
 	if !ref.IsLocal() {
-		var err error
-		if client, err = registry.NewClient(ref.Registry(), token, nil); err != nil {
+		c, err := registry.NewClient(ref.Registry(), token, nil)
+		if err != nil {
 			return nil, crex.Wrap(ErrPull, err)
 		}
+		client = c
 	}
 	result, err := registry.Pull(ctx, client, a.cache, ref)
 	if errors.Is(err, cache.ErrInvalidArchive) {
@@ -113,7 +114,7 @@ func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 		return nil, err
 	}
 	if err := a.cache.DeleteArchive(result.Digest); err != nil {
-		logFailure("cannot remove a package archive from the cache", "cruxd removes the archive with its package when it trims the cache.", err, "digest", result.Digest)
+		logFailure("cannot remove a bundle from the cache", "cruxd removes the bundle with its cache entry when it trims the cache.", err, "digest", result.Digest)
 	}
 	return img, nil
 }

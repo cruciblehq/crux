@@ -28,29 +28,39 @@ type Client struct {
 	httpClient  *http.Client       // HTTP client used to execute requests.
 }
 
-// Creates a new registry client.
+// Returns a new registry client.
 //
-// Each request carries the credential credentials gives for registry, as a
-// bearer token. credentials may be nil, and then no credential is sent.
-// http.DefaultClient is used if httpClient is nil. A zero registry is a defect
-// of the caller, and fails with [ErrMissingRegistry].
+// Each request carries the credentials gives for registry, as a bearer token.
+// credentials may be nil, and then no credential is sent. http.DefaultClient
+// is used if httpClient is nil. Fails with [ErrMissingRegistry] when registry
+// is zero.
 func NewClient(registry reference.Registry, credentials Credentials, httpClient *http.Client) (*Client, error) {
-	if registry.IsZero() {
-		return nil, crex.Developerf(ErrMissingRegistry, "no registry was given")
-	}
 	if httpClient == nil {
 		httpClient = http.DefaultClient
 	}
-	return &Client{
+	c := &Client{
 		registry:    registry,
 		credentials: credentials,
 		httpClient:  httpClient,
-	}, nil
+	}
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// Fails with [ErrMissingRegistry] when the client has no registry, a defect
+// of whoever built it.
+func (c *Client) Validate() error {
+	if c.registry.IsZero() {
+		return crex.Developerf(ErrMissingRegistry, "no registry was given")
+	}
+	return nil
 }
 
 // Creates namespace.
 func (c *Client) CreateNamespace(ctx context.Context, namespace string, info NamespaceInfo) (*Namespace, error) {
-	body, err := encodeBody(info)
+	body, err := encodeBody(&info)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +96,7 @@ func (c *Client) ReadNamespace(ctx context.Context, namespace string) (*Namespac
 
 // Changes a namespace's description.
 func (c *Client) UpdateNamespace(ctx context.Context, namespace string, update NamespaceUpdate) (*Namespace, error) {
-	body, err := encodeBody(update)
+	body, err := encodeBody(&update)
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +126,9 @@ func (c *Client) RemoveNamespace(ctx context.Context, namespace string) error {
 
 // Lists one page of namespaces.
 func (c *Client) ListNamespaces(ctx context.Context, page Page) (*NamespaceList, error) {
+	if err := page.Validate(); err != nil {
+		return nil, err
+	}
 	req, err := c.newRequest(ctx, http.MethodGet, NamespaceListPath(), page.query(), nil)
 	if err != nil {
 		return nil, err
@@ -131,7 +144,7 @@ func (c *Client) ListNamespaces(ctx context.Context, page Page) (*NamespaceList,
 
 // Creates resource in namespace.
 func (c *Client) CreateResource(ctx context.Context, namespace, resource string, info ResourceInfo) (*Resource, error) {
-	body, err := encodeBody(info)
+	body, err := encodeBody(&info)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +180,7 @@ func (c *Client) ReadResource(ctx context.Context, namespace, resource string) (
 
 // Changes a resource's description.
 func (c *Client) UpdateResource(ctx context.Context, namespace, resource string, update ResourceUpdate) (*Resource, error) {
-	body, err := encodeBody(update)
+	body, err := encodeBody(&update)
 	if err != nil {
 		return nil, err
 	}
@@ -197,6 +210,9 @@ func (c *Client) RemoveResource(ctx context.Context, namespace, resource string)
 
 // Lists one page of the resources in a namespace.
 func (c *Client) ListResources(ctx context.Context, namespace string, page Page) (*ResourceList, error) {
+	if err := page.Validate(); err != nil {
+		return nil, err
+	}
 	req, err := c.newRequest(ctx, http.MethodGet, ResourceListPath(namespace), page.query(), nil)
 	if err != nil {
 		return nil, err
@@ -251,6 +267,9 @@ func (c *Client) RemoveRelease(ctx context.Context, namespace, resource, version
 
 // Lists one page of a resource's releases.
 func (c *Client) ListReleases(ctx context.Context, namespace, resource string, page Page) (*ReleaseList, error) {
+	if err := page.Validate(); err != nil {
+		return nil, err
+	}
 	req, err := c.newRequest(ctx, http.MethodGet, ReleaseListPath(namespace, resource), page.query(), nil)
 	if err != nil {
 		return nil, err
@@ -267,8 +286,12 @@ func (c *Client) ListReleases(ctx context.Context, namespace, resource string, p
 // Creates the release at version from info and its archive.
 //
 // The body is multipart, with info as the message part and the archive as the
-// data part. It is streamed, so the archive is not held in memory.
+// data part. It is streamed, so the archive is not held in memory. info is
+// validated first.
 func (c *Client) CreateRelease(ctx context.Context, namespace, resource, version string, info ReleaseInfo, archive io.Reader) (*Release, error) {
+	if err := info.Validate(); err != nil {
+		return nil, err
+	}
 	body, pw := io.Pipe()
 	defer body.Close() // Stops the writer if the request ends before reading the body.
 	mw := xhttp.NewMultipartWriter(pw, MediaTypeReleaseInfo, BodyFormat)
@@ -305,11 +328,14 @@ func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, versi
 	return resp.Body, nil
 }
 
-// Encodes v as a request body in [BodyFormat].
+// Validates v and encodes it as a request body in [BodyFormat].
 //
 // A body that does not encode is a defect, since v is one of the types of the
 // protocol.
-func encodeBody(v any) (io.Reader, error) {
+func encodeBody(v codec.Validatable) (io.Reader, error) {
+	if err := v.Validate(); err != nil {
+		return nil, err
+	}
 	data, err := codec.Encode(v, BodyFormat)
 	if err != nil {
 		return nil, crex.From(err).
@@ -321,8 +347,12 @@ func encodeBody(v any) (io.Reader, error) {
 }
 
 // Creates an HTTP request with the given method, path, query, and body, and
-// attaches the registry's credential if available. query may be nil.
+// attaches the registry's credential if available. query may be nil. Fails
+// with [ErrMissingRegistry] when the client is invalid ([Client.Validate]).
 func (c *Client) newRequest(ctx context.Context, method, path string, query url.Values, body io.Reader) (*http.Request, error) {
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
 	req, err := xhttp.NewRequest(ctx, method, c.registry.String(), path, query, body)
 	if err != nil {
 		return nil, err
@@ -362,10 +392,11 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 	return nil, decodeRegistryError(resp)
 }
 
-// Sends an HTTP request and decodes the response body into result.
+// Sends an HTTP request and decodes the response body into result, then
+// validates result when it is a [codec.Validatable].
 //
-// Fails as [Client.send] does. An answer that does not decode is the registry's
-// fault. result may be nil when no body is expected.
+// Fails as [Client.send] does. An answer that does not decode, or is not valid,
+// is the registry's fault. result may be nil when no body is expected.
 func (c *Client) do(req *http.Request, result any) error {
 	resp, err := c.send(req)
 	if err != nil {
@@ -388,6 +419,14 @@ func (c *Client) do(req *http.Request, result any) error {
 			Reason("the answer does not decode").
 			Blame(crex.BlameSystem).
 			Err()
+	}
+	if answer, ok := result.(codec.Validatable); ok {
+		if err := answer.Validate(); err != nil {
+			return crex.From(err).
+				Description(descReadAnswer).
+				Blame(crex.BlameSystem).
+				Err()
+		}
 	}
 	return nil
 }

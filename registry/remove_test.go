@@ -24,10 +24,7 @@ func TestRemoveRelease(t *testing.T) {
 	t.Cleanup(srv.Close)
 	reg := reference.MustParseRegistry(srv.URL)
 	cacheDir := t.TempDir()
-	src, err := NewSource(reg, "acme", cacheDir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := testSource(t, reg, cacheDir)
 	ref, err := src.Parse("service", "acme/api 1.2.0")
 	if err != nil {
 		t.Fatal(err)
@@ -59,10 +56,7 @@ func TestRemoveRelease(t *testing.T) {
 }
 
 func TestRemoveReleaseRange(t *testing.T) {
-	src, err := NewSource(reference.MustParseRegistry("http://127.0.0.1:1"), "acme", t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := testSource(t, reference.MustParseRegistry("http://127.0.0.1:1"), t.TempDir())
 	ref, err := src.Parse("service", "acme/api ^1.2.0")
 	if err != nil {
 		t.Fatal(err)

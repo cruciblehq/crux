@@ -11,6 +11,7 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 	"github.com/cruciblehq/crux/resource/blueprint"
@@ -44,6 +45,9 @@ type imageBuild struct {
 // the blueprint environment and is ignored by other types. The caller creates
 // the output directory.
 func Build(ctx context.Context, m manifest.Manifest, src registry.Source, dial func(context.Context) (agent.Agent, error), workdir, env, output string) (*BuildResult, error) {
+	if err := m.Validate(); err != nil {
+		return nil, err
+	}
 	images := imageBuild{
 		src:     src,
 		dial:    dial,
@@ -107,19 +111,23 @@ func (b imageBuild) build(ctx context.Context, m *manifest.Manifest, stages mani
 
 // Builds a blueprint resource and writes its plan and manifest to output.
 //
-// A service named by a local project directory is planned from the package
-// archive built in it ([packagedServices]).
+// A service named by a local project directory is planned from the bundle
+// built in it ([bundledServices]).
 func buildBlueprint(ctx context.Context, m *manifest.Manifest, src registry.Source, workdir, env, output string) (*BuildResult, error) {
 	cfg, err := manifest.As[*manifest.Blueprint](m)
 	if err != nil {
 		return nil, err
 	}
-	cfg, err = packagedServices(cfg, workdir)
+	cfg, err = bundledServices(cfg, workdir)
+	if err != nil {
+		return nil, err
+	}
+	builder, err := blueprint.NewBuilder(src, workdir, env, m.Resource, bundle.Compute{})
 	if err != nil {
 		return nil, err
 	}
 	err = writeArtifact(output, manifest.PlanFile, func(w io.Writer) error {
-		return blueprint.NewBuilder(src, workdir, env, m.Resource, manifest.Compute{}).Build(ctx, cfg, w)
+		return builder.Build(ctx, cfg, w)
 	})
 	if err != nil {
 		return nil, err
@@ -176,41 +184,41 @@ func buildInterface(m *manifest.Manifest, output string) (*BuildResult, error) {
 }
 
 // Returns a copy of cfg in which every service named by a local project
-// directory names that project's package archive ([PackagePath]).
+// directory names that project's bundle ([BundlePath]).
 //
 // Relative paths are resolved against workdir first. Services in a registry,
 // and local files that are not directories, are kept as they are.
-func packagedServices(cfg *manifest.Blueprint, workdir string) (*manifest.Blueprint, error) {
+func bundledServices(cfg *manifest.Blueprint, workdir string) (*manifest.Blueprint, error) {
 	out := *cfg
-	out.Services = make([]manifest.Ref, len(cfg.Services))
+	out.Services = make([]manifest.ServiceRef, len(cfg.Services))
 	for i, s := range cfg.Services {
-		ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
+		ref, err := reference.Parse(s.Ref.Ref, string(manifest.TypeService))
 		if err != nil {
 			return nil, crex.Wrapf(blueprint.ErrBuildPlan, err, "service %q", s.ID)
 		}
 		if ref.IsLocal() {
-			if ref, err = packagedReference(ref.Resolve(workdir)); err != nil {
+			if ref, err = bundledReference(ref.Resolve(workdir)); err != nil {
 				return nil, crex.Wrapf(blueprint.ErrBuildPlan, err, "service %q", s.ID)
 			}
-			s.Ref = ref.String()
+			s.Ref.Ref = ref.String()
 		}
 		out.Services[i] = s
 	}
 	return &out, nil
 }
 
-// Returns ref, or the reference to the project's package archive when ref names
-// a project directory.
-func packagedReference(ref *reference.Reference) (*reference.Reference, error) {
+// Returns ref, or the reference to the project's bundle when ref names a
+// project directory.
+func bundledReference(ref *reference.Reference) (*reference.Reference, error) {
 	info, err := os.Stat(ref.LocalPath())
 	if err != nil || !info.IsDir() {
 		return ref, nil
 	}
-	id, err := reference.NewLocalIdentifier(ref.Type(), PackagePath(ref.LocalPath()))
+	id, err := reference.NewLocalIdentifier(ref.Type(), BundlePath(ref.LocalPath()))
 	if err != nil {
 		return nil, err
 	}
-	return reference.New(id, "", ref.Digest())
+	return reference.New(id, nil, ref.Digest())
 }
 
 // Writes the file name in dir with what write produces.

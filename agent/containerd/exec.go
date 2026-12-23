@@ -21,11 +21,19 @@ const execIDSuffix = "exec"
 
 // Executes a command in the running container and returns its exit code.
 //
-// Fails with [agent.ErrContainerNotRunning] when the
+// Fails with [agent.ErrInvalidExecRequest] when command or opts is not valid
+// ([agent.ExecRequest.Validate]), and [agent.ErrContainerNotRunning] when the
 // container is not running.
 func (a *Agent) ExecContainer(ctx context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (_ int, err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
+		return 0, err
+	}
+	req := agent.ExecRequest{
+		Command: command,
+		Options: opts,
+	}
+	if err := req.Validate(); err != nil {
 		return 0, err
 	}
 	ctr, release, err := a.container(id)

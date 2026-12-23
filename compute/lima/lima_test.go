@@ -144,7 +144,7 @@ func TestLimaEnv_ExcludesEmptyVars(t *testing.T) {
 	for _, e := range env {
 		for _, key := range []string{"HOME", "USER", "PATH", "TMPDIR"} {
 			if strings.HasPrefix(e, fmt.Sprintf("%s=", key)) {
-				t.Errorf("limaEnv included %q when var was empty", e)
+				t.Errorf("limaEnv included %q when the variable was empty", e)
 			}
 		}
 	}

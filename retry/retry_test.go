@@ -40,6 +40,20 @@ func TestPollTimeout(t *testing.T) {
 	}
 }
 
+func TestPollInvalidStrategy(t *testing.T) {
+	calls := 0
+	err := Poll(context.Background(), time.Second, Constant{interval: -time.Second}, func(context.Context) error {
+		calls++
+		return nil
+	})
+	if !errors.Is(err, ErrInvalidStrategy) {
+		t.Errorf("Poll() = %v, want %v", err, ErrInvalidStrategy)
+	}
+	if calls != 0 {
+		t.Errorf("calls = %d, want 0", calls)
+	}
+}
+
 func TestPollStopsOnDefect(t *testing.T) {
 	defect := crex.Developerf(errNotYet, "no client was given")
 	calls := 0

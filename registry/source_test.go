@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,11 +18,17 @@ import (
 
 var hub = reference.MustParseRegistry("https://hub.example.com")
 
-func TestNewSource(t *testing.T) {
-	src, err := NewSource(hub, "acme", "/cache", nil)
+func testSource(t *testing.T, reg reference.Registry, cacheDir string) Source {
+	t.Helper()
+	src, err := NewSource(reg, "acme", cacheDir, nil)
 	if err != nil {
-		t.Fatalf("NewSource() = %v, want nil", err)
+		t.Fatal(err)
 	}
+	return src
+}
+
+func TestNewSource(t *testing.T) {
+	src := testSource(t, hub, "/cache")
 	if src.Registry() != hub {
 		t.Errorf("Registry() = %q, want %q", src.Registry(), hub)
 	}
@@ -45,10 +53,7 @@ func TestNewSource_MissingCache(t *testing.T) {
 }
 
 func TestSourceParse(t *testing.T) {
-	src, err := NewSource(hub, "acme", "/cache", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := testSource(t, hub, "/cache")
 	ref, err := src.Parse("service", "api 1.0.0")
 	if err != nil {
 		t.Fatal(err)
@@ -59,10 +64,7 @@ func TestSourceParse(t *testing.T) {
 }
 
 func TestSourcePull_LocalResourceRefused(t *testing.T) {
-	src, err := NewSource(hub, "acme", t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := testSource(t, hub, t.TempDir())
 	src = src.WithoutLocalResources()
 	ref, err := src.Parse("service", "file:///srv/api.tar.zst")
 	if err != nil {
@@ -73,11 +75,44 @@ func TestSourcePull_LocalResourceRefused(t *testing.T) {
 	}
 }
 
-func TestSourceAdmit_RegistryResource(t *testing.T) {
-	src, err := NewSource(hub, "acme", "/cache", nil)
+func TestSourceReadResource(t *testing.T) {
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Write([]byte(`{"namespace":"acme","name":"api","type":"service","description":"","latest_version":null,"release_count":0,"created_at":1,"updated_at":1}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	src := testSource(t, reference.MustParseRegistry(srv.URL), t.TempDir())
+	ref, err := src.Parse("interface", "api ^1.0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	res, err := src.ReadResource(context.Background(), ref)
+	if err != nil {
+		t.Fatalf("ReadResource() = %v, want nil", err)
+	}
+	if path != ResourcePath("acme", "api") {
+		t.Errorf("path = %q, want %q", path, ResourcePath("acme", "api"))
+	}
+	if res.Type != "service" {
+		t.Errorf("Type = %q, want %q", res.Type, "service")
+	}
+}
+
+func TestSourceReadResource_Local(t *testing.T) {
+	src := testSource(t, hub, t.TempDir())
+	ref, err := src.Parse("service", "file:///srv/api.tar.zst")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.ReadResource(context.Background(), ref); !errors.Is(err, ErrUnsupportedLocalResource) {
+		t.Errorf("ReadResource() = %v, want %v", err, ErrUnsupportedLocalResource)
+	}
+}
+
+func TestSourceAdmit_RegistryResource(t *testing.T) {
+	src := testSource(t, hub, "/cache")
 	ref, err := src.Parse("service", "api 1.0.0")
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +122,7 @@ func TestSourceAdmit_RegistryResource(t *testing.T) {
 	}
 }
 
-func testPackage(t *testing.T) []byte {
+func testBundle(t *testing.T) []byte {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "hello.txt"), []byte("world"), 0644); err != nil {
@@ -100,7 +135,7 @@ func testPackage(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-func testPackageFile(t *testing.T, data []byte) string {
+func testBundleFile(t *testing.T, data []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "api.tar.zst")
 	if err := os.WriteFile(path, data, 0644); err != nil {
@@ -123,16 +158,13 @@ func testLocalRef(t *testing.T, src Source, path, digest string) *reference.Refe
 }
 
 func TestSourcePull_LocalFile(t *testing.T) {
-	src, err := NewSource(hub, "acme", t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data := testPackage(t)
+	src := testSource(t, hub, t.TempDir())
+	data := testBundle(t)
 	digest, err := reference.ComputeDigest(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref := testLocalRef(t, src, testPackageFile(t, data), "")
+	ref := testLocalRef(t, src, testBundleFile(t, data), "")
 
 	result, err := src.Pull(context.Background(), ref)
 	if err != nil {
@@ -160,15 +192,12 @@ func TestSourcePull_LocalFile(t *testing.T) {
 }
 
 func TestSourcePull_LocalFileWrongDigest(t *testing.T) {
-	src, err := NewSource(hub, "acme", t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := testSource(t, hub, t.TempDir())
 	wrong, err := reference.ComputeDigest(bytes.NewReader([]byte("other")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref := testLocalRef(t, src, testPackageFile(t, testPackage(t)), wrong.String())
+	ref := testLocalRef(t, src, testBundleFile(t, testBundle(t)), wrong.String())
 
 	if _, err := src.Pull(context.Background(), ref); !errors.Is(err, cache.ErrInvalidArchive) {
 		t.Errorf("Pull() = %v, want %v", err, cache.ErrInvalidArchive)
@@ -177,11 +206,8 @@ func TestSourcePull_LocalFileWrongDigest(t *testing.T) {
 
 func TestSourcePull_LocalFileCached(t *testing.T) {
 	cacheDir := t.TempDir()
-	src, err := NewSource(hub, "acme", cacheDir, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data := testPackage(t)
+	src := testSource(t, hub, cacheDir)
+	data := testBundle(t)
 	digest, err := reference.ComputeDigest(bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)

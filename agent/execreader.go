@@ -24,8 +24,8 @@ func NewExecReader(r io.Reader) *ExecReader {
 // Returns the next message.
 //
 // Empty lines are skipped. Returns [io.EOF] when the stream ends cleanly, and
-// fails with [ErrInvalidExecMessage] when a line cannot be decoded or exceeds
-// [MaxExecMessageSize].
+// fails with [ErrInvalidExecMessage] when a line cannot be decoded, is not a
+// valid message ([ExecResponse.Validate]), or exceeds [MaxExecMessageSize].
 func (e *ExecReader) Next() (ExecResponse, error) {
 	var msg ExecResponse
 	for e.s.Scan() {
@@ -34,6 +34,9 @@ func (e *ExecReader) Next() (ExecResponse, error) {
 		}
 		if err := codec.Decode(e.s.Bytes(), &msg, codec.JSON); err != nil {
 			return msg, crex.Wrap(ErrInvalidExecMessage, err)
+		}
+		if err := msg.Validate(); err != nil {
+			return msg, err
 		}
 		return msg, nil
 	}

@@ -12,22 +12,21 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
-func TestBuildUnsupportedType(t *testing.T) {
+func TestBuildInvalidManifest(t *testing.T) {
 	var src registry.Source
 	m := manifest.Manifest{
 		Resource: manifest.Resource{
 			Type: manifest.ResourceType("bogus"),
 		},
 	}
-	if _, err := Build(context.Background(), m, src, nil, "", "", ""); !errors.Is(err, ErrUnsupportedType) {
-		t.Fatalf("Build(bogus) = %v, want ErrUnsupportedType", err)
+	if _, err := Build(context.Background(), m, src, nil, "", "", ""); !errors.Is(err, manifest.ErrInvalidManifest) {
+		t.Fatalf("Build(bogus) = %v, want %v", err, manifest.ErrInvalidManifest)
 	}
 }
 
 func TestBuildWidgetUnsupported(t *testing.T) {
 	var src registry.Source
 	m := manifest.Manifest{
-		Version: 1,
 		Resource: manifest.Resource{
 			Type:    manifest.TypeWidget,
 			Name:    "crucible/widget",
@@ -45,13 +44,14 @@ func TestBuildWidgetUnsupported(t *testing.T) {
 func TestBuildRuntimeAgentUnavailable(t *testing.T) {
 	var src registry.Source
 	m := manifest.Manifest{
-		Version: 1,
 		Resource: manifest.Resource{
 			Type:    manifest.TypeRuntime,
 			Name:    "crucible/runtime",
 			Version: "1.0.0",
 		},
-		Config: &manifest.Runtime{},
+		Config: &manifest.Runtime{
+			Stages: manifest.Recipe{{}},
+		},
 	}
 	dial := func(context.Context) (agent.Agent, error) {
 		return nil, agent.ErrUnavailable
@@ -64,7 +64,6 @@ func TestBuildRuntimeAgentUnavailable(t *testing.T) {
 
 func machineManifest() manifest.Manifest {
 	return manifest.Manifest{
-		Version: 1,
 		Resource: manifest.Resource{
 			Type:    manifest.TypeMachine,
 			Name:    "crucible/machine",
@@ -114,7 +113,6 @@ func TestBuildInterface(t *testing.T) {
 	var src registry.Source
 	output := t.TempDir()
 	m := manifest.Manifest{
-		Version: 1,
 		Resource: manifest.Resource{
 			Type:    manifest.TypeInterface,
 			Name:    "crucible/postgres-interface",

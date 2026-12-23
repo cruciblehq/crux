@@ -16,37 +16,29 @@ import (
 // Serves acme/api with one release, at version 1.0.0, that holds the build with digest.
 func releaseServer(t *testing.T, digest string) *Client {
 	t.Helper()
+	res := validResource()
+	res.Namespace = "acme"
+	res.Name = "api"
+	res.Type = "service"
+	rel := validRelease()
+	rel.Namespace = "acme"
+	rel.Resource = "api"
+	rel.Digest = digest
 	mux := http.NewServeMux()
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternResource), func(w http.ResponseWriter, _ *http.Request) {
-		_ = xhttp.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, Resource{
-			Namespace: "acme",
-			Name:      "api",
-			Type:      "service",
-		})
+		_ = xhttp.Write(w, MediaTypeResource, BodyFormat, http.StatusOK, res)
 	})
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternReleaseList), func(w http.ResponseWriter, _ *http.Request) {
 		_ = xhttp.Write(w, MediaTypeReleaseList, BodyFormat, http.StatusOK, ReleaseList{
-			Releases: []Release{
-				{Version: "1.0.0"},
-			},
+			Releases: []Release{rel},
 		})
 	})
 	mux.HandleFunc(fmt.Sprintf("GET %s", PatternRelease), func(w http.ResponseWriter, _ *http.Request) {
-		_ = xhttp.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, Release{
-			Namespace: "acme",
-			Resource:  "api",
-			Version:   "1.0.0",
-			Size:      1,
-			Digest:    digest,
-		})
+		_ = xhttp.Write(w, MediaTypeRelease, BodyFormat, http.StatusOK, rel)
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	client, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return client
+	return testClient(t, reference.MustParseRegistry(srv.URL), nil)
 }
 
 func TestPull_FrozenToAnotherBuild(t *testing.T) {

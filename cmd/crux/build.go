@@ -19,9 +19,9 @@ import (
 
 // Represents the 'crux build' command.
 type BuildCmd struct {
-	Watch       bool   `short:"w" help:"Watch for changes and rebuild automatically."`
-	Registry    string `help:"Registry to fetch resources from (default: the one set with 'crux registry use')."`
-	Environment string `short:"e" help:"Blueprint environment to build against." default:""`
+	Watch    bool   `short:"w" help:"Watch for changes and rebuild automatically."`
+	Registry string `help:"Registry to fetch resources from (default: the one set with 'crux registry use')."`
+	Env      string `short:"e" help:"Blueprint environment to build against." default:""`
 }
 
 const descBuildResource = "cannot build resource"
@@ -100,7 +100,7 @@ func (c *BuildCmd) rebuild(ctx context.Context, src registry.Source, we *watch.E
 }
 
 // Reads the manifest, builds the resource into the build directory, and
-// packs it into the package archive.
+// packs it into its bundle.
 func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.BuildResult, error) {
 	man, err := readProjectManifest()
 	if err != nil {
@@ -119,16 +119,16 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 	dial := func(ctx context.Context) (agent.Agent, error) {
 		return connectAgent(ctx, string(compute.Local), compute.DefaultLocalInstanceID(), descBuildResource)
 	}
-	result, err := resource.Build(ctx, *man, src, dial, rootCmd.Context, c.Environment, output)
+	result, err := resource.Build(ctx, *man, src, dial, rootCmd.Context, c.Env, output)
 	if err != nil {
 		return nil, buildError(err)
 	}
 
-	pkg := resource.PackagePath(rootCmd.Context)
-	if _, err := resource.Pack(ctx, output, pkg); err != nil {
+	path := resource.BundlePath(rootCmd.Context)
+	if _, err := resource.Pack(ctx, output, path); err != nil {
 		return nil, err
 	}
-	slog.Info("package created", "path", pkg)
+	slog.Info("bundle created", "path", path)
 
 	return result, nil
 }

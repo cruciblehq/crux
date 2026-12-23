@@ -13,12 +13,13 @@ import (
 	"github.com/cruciblehq/crux/xmime"
 )
 
-// Decodes r's body into v after checking its media type.
+// Decodes r's body into v after checking its media type, then validates v when
+// it is a [codec.Validatable].
 //
 // The Content-Type header must name expected with format f's suffix (see
 // [xmime.MediaType.With]). Returns [ErrUnexpectedContentType] otherwise,
 // without reading the body. Returns [ErrInvalidBody] when the body cannot be
-// read or decoded as f.
+// read or decoded as f, or is not valid.
 func DecodeRequest(r *http.Request, expected xmime.MediaType, f codec.Format, v any) error {
 	if err := CheckContentType(r.Header.Get(HeaderContentType), expected.With(f)); err != nil {
 		return err
@@ -29,6 +30,11 @@ func DecodeRequest(r *http.Request, expected xmime.MediaType, f codec.Format, v 
 	}
 	if err := codec.Decode(data, v, f); err != nil {
 		return crex.Wrap(ErrInvalidBody, err)
+	}
+	if body, ok := v.(codec.Validatable); ok {
+		if err := body.Validate(); err != nil {
+			return crex.Wrap(ErrInvalidBody, err)
+		}
 	}
 	return nil
 }

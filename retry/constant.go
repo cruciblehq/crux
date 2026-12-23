@@ -11,14 +11,25 @@ type Constant struct {
 	interval time.Duration // Wait before each attempt.
 }
 
-// Creates a strategy that always waits interval.
+// Returns a strategy that always waits interval.
 //
-// Returns [ErrInvalidStrategy] when interval is negative.
+// Fails with [ErrInvalidStrategy] when interval is negative.
 func NewConstant(interval time.Duration) (Constant, error) {
-	if interval < 0 {
-		return Constant{}, crex.Newf(ErrInvalidStrategy, "constant interval %s is negative", interval)
+	c := Constant{interval: interval}
+	if err := c.Validate(); err != nil {
+		return Constant{}, err
 	}
-	return Constant{interval: interval}, nil
+	return c, nil
+}
+
+// Validates the strategy.
+//
+// Fails with [ErrInvalidStrategy] when the interval is negative.
+func (c Constant) Validate() error {
+	if c.interval < 0 {
+		return crex.Newf(ErrInvalidStrategy, "constant interval %s is negative", c.interval)
+	}
+	return nil
 }
 
 // Returns the interval, whatever the attempt.

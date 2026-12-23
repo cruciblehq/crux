@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/trust"
 )
 
 func serveEnrollment(t *testing.T, mux *http.ServeMux) *Client {
@@ -23,6 +24,10 @@ func TestEnroll(t *testing.T) {
 	mux.HandleFunc(route(http.MethodPost, agent.PatternEnroll), func(w http.ResponseWriter, r *http.Request) {
 		writeBody(t, w, http.StatusOK, agent.MediaTypeEnrollResponse, agent.EnrollResponse{
 			Request: []byte("csr"),
+			Proof: trust.Proof{
+				Type:  trust.ProofToken,
+				Value: []byte("mac"),
+			},
 		})
 	})
 	er, state, err := serveEnrollment(t, mux).Enroll(context.Background())

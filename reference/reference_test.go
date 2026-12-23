@@ -176,19 +176,16 @@ func TestReference_String_WithDigest(t *testing.T) {
 	}
 }
 
-func TestNew_NilIdentifier(t *testing.T) {
-	_, err := New(nil, "1.0.0", nil)
-	if !errors.Is(err, ErrMissingIdentifier) {
-		t.Errorf("New() = %v, want %v", err, ErrMissingIdentifier)
-	}
-}
-
 func TestNew_InvalidDigest(t *testing.T) {
+	version, err := ParseVersion("1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
 	id, err := NewIdentifier("service", Registry{}, "acme", "api")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = New(id, "1.0.0", &Digest{Algorithm: "sha256"})
+	_, err = New(id, version.Constraint(), &Digest{Algorithm: "sha256"})
 	if !errors.Is(err, ErrInvalidReference) || crex.Reason(err) != `digest "sha256:" has no hash` {
 		t.Errorf("New() = %v, want %v for the missing hash", err, ErrInvalidReference)
 	}
@@ -248,12 +245,17 @@ func TestParse_LocalFileWithVersion(t *testing.T) {
 	}
 }
 
-func TestNew_LocalFile(t *testing.T) {
+func testLocalIdentifier(t *testing.T) Identifier {
+	t.Helper()
 	id, err := NewLocalIdentifier("service", "/srv/api.tar.zst")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := New(id, "", &Digest{
+	return id
+}
+
+func TestNew_LocalFile(t *testing.T) {
+	ref, err := New(testLocalIdentifier(t), nil, &Digest{
 		Algorithm: "sha256",
 		Hash:      "abcd1234",
 	})
@@ -266,12 +268,22 @@ func TestNew_LocalFile(t *testing.T) {
 }
 
 func TestNew_LocalFileWithVersion(t *testing.T) {
-	id, err := NewLocalIdentifier("service", "/srv/api.tar.zst")
+	version, err := ParseVersion("1.0.0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(id, "1.0.0", nil); !errors.Is(err, ErrInvalidReference) {
+	if _, err := New(testLocalIdentifier(t), version.Constraint(), nil); !errors.Is(err, ErrInvalidReference) {
 		t.Errorf("New() = %v, want %v", err, ErrInvalidReference)
+	}
+}
+
+func TestVersionConstraint(t *testing.T) {
+	version, err := ParseVersion("v1.2.3-rc.1+build.7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := version.Constraint().String(); got != "=1.2.3-rc.1" {
+		t.Errorf("Constraint() = %q, want %q", got, "=1.2.3-rc.1")
 	}
 }
 

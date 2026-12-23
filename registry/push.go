@@ -11,7 +11,7 @@ import (
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
-// Pushes a resource package to the source's registry.
+// Pushes a resource bundle to the source's registry.
 //
 // Resolves the resource identifier, checks that the namespace exists, creates
 // the resource if needed, then creates the release from the archive and adds
@@ -38,9 +38,9 @@ func (s Source) Push(ctx context.Context, name, resourceType, version string, ar
 	if err != nil {
 		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
-	pushed, err := reference.New(pushedID, canonical, nil)
+	pushed, err := reference.New(pushedID, v.Constraint(), nil)
 	if err != nil {
-		return crex.Wrap(ErrInvalidVersion, err)
+		return crex.Wrap(ErrInvalidIdentifier, err)
 	}
 
 	client, err := NewClient(s.registry, s.credentials, nil)
@@ -123,7 +123,7 @@ func createRelease(ctx context.Context, client *Client, cacheDir string, ref *re
 	return nil
 }
 
-// Adds the pushed package to the local cache in cacheDir.
+// Adds the pushed bundle to the local cache in cacheDir.
 //
 // Reads archive from its start and stores it for the reference ref, checking
 // that it has the digest the registry reported. This keeps the local cache in

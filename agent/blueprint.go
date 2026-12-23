@@ -3,6 +3,7 @@ package agent
 import (
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/reference"
 )
 
@@ -10,28 +11,28 @@ import (
 //
 // The description carries the slices on the instance's compute, with their
 // replicas, and only the services and environments those replicas use. Each
-// service is a reference frozen with its package archive's digest. Token is
-// sent only to TokenRegistry, the registry that issued it; pulls from any
-// other registry carry no credential.
+// service is a reference frozen with its bundle's digest. Token is sent only to
+// TokenRegistry, the registry that issued it; pulls from any other registry
+// carry no credential.
 type BlueprintInfo struct {
-	Compute       string                          `codec:"compute"`                  // ID of the compute in the plan the instance runs on.
-	Slices        map[string]manifest.Slice       `codec:"slices,omitempty"`         // Slices on the compute, by slice ID.
-	Services      []manifest.Ref                  `codec:"services,omitempty"`       // Services the replicas use, each frozen.
-	Environments  map[string]manifest.Environment `codec:"environments,omitempty"`   // Environments the replicas use, by environment ID.
-	Token         string                          `codec:"token,omitempty"`          // Token for pulling private services; empty for none.
-	TokenRegistry string                          `codec:"token_registry,omitempty"` // URL of the registry that issued Token; set exactly when Token is.
+	Compute       string                  `codec:"compute"`                  // ID of the compute in the plan the instance runs on.
+	Slices        map[string]bundle.Slice `codec:"slices,omitempty"`         // Slices on the compute, by slice ID.
+	Services      []bundle.Service        `codec:"services,omitempty"`       // Services the replicas use, each frozen.
+	Envs          map[string]manifest.Env `codec:"envs,omitempty"`           // Environments the replicas use, by environment ID.
+	Token         string                  `codec:"token,omitempty"`          // Token for pulling private services; empty for none.
+	TokenRegistry string                  `codec:"token_registry,omitempty"` // URL of the registry that issued Token; set exactly when Token is.
 }
 
 // A blueprint's state on the instance.
 type Blueprint struct {
-	ID       manifest.BlueprintID `codec:"id"`       // The blueprint's identity.
-	Running  bool                 `codec:"running"`  // Whether the blueprint is running.
-	Replicas []ReplicaState       `codec:"replicas"` // Each replica's state, ordered by slice ID.
+	ID       bundle.BlueprintID `codec:"id"`       // The blueprint's identity.
+	Running  bool               `codec:"running"`  // Whether the blueprint is running.
+	Replicas []ReplicaState     `codec:"replicas"` // Each replica's state, ordered by slice ID.
 }
 
 // The blueprints on the instance.
 type BlueprintList struct {
-	Blueprints []manifest.BlueprintID `codec:"blueprints"` // Blueprints, ordered by name and version.
+	Blueprints []bundle.BlueprintID `codec:"blueprints"` // Blueprints, ordered by name and version.
 }
 
 // State of one replica of a blueprint on the instance.
@@ -50,16 +51,89 @@ type WorkerState struct {
 	Restarts int     `codec:"restarts"` // Times the agent restarted the worker since the blueprint started.
 }
 
+// Checks the blueprint's state.
+//
+// ID must be valid ([bundle.BlueprintID.Validate]), and so must each replica
+// ([ReplicaState.Validate]). Fails with [ErrInvalidBlueprint].
+func (b Blueprint) Validate() error {
+	if err := b.ID.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidBlueprint, err)
+	}
+	for _, r := range b.Replicas {
+		if err := r.Validate(); err != nil {
+			return crex.Wrap(ErrInvalidBlueprint, err)
+		}
+	}
+	return nil
+}
+
+// Checks the list.
+//
+// Each blueprint's identity must be valid ([bundle.BlueprintID.Validate]).
+// Fails with [ErrInvalidBlueprintList].
+func (l BlueprintList) Validate() error {
+	for _, id := range l.Blueprints {
+		if err := id.Validate(); err != nil {
+			return crex.Wrap(ErrInvalidBlueprintList, err)
+		}
+	}
+	return nil
+}
+
+// Checks the replica's state.
+//
+// ID, Service, and Slice must not be empty, and each worker must be valid
+// ([WorkerState.Validate]). Fails with [ErrInvalidReplicaState].
+func (r ReplicaState) Validate() error {
+	if r.ID == "" {
+		return crex.Newf(ErrInvalidReplicaState, "the replica has no ID")
+	}
+	if r.Service == "" {
+		return crex.Newf(ErrInvalidReplicaState, "replica %q has no service", r.ID)
+	}
+	if r.Slice == "" {
+		return crex.Newf(ErrInvalidReplicaState, "replica %q has no slice", r.ID)
+	}
+	for _, w := range r.Workers {
+		if err := w.Validate(); err != nil {
+			return crex.Wrap(ErrInvalidReplicaState, err)
+		}
+	}
+	return nil
+}
+
+// Checks the worker's state.
+//
+// Name and Image must not be empty, and Restarts must not be negative. Fails
+// with [ErrInvalidWorkerState].
+func (w WorkerState) Validate() error {
+	if w.Name == "" {
+		return crex.Newf(ErrInvalidWorkerState, "the worker has no name")
+	}
+	if w.Image == "" {
+		return crex.Newf(ErrInvalidWorkerState, "worker %q has no image", w.Name)
+	}
+	if w.Restarts < 0 {
+		return crex.Newf(ErrInvalidWorkerState, "worker %q has a negative number of restarts", w.Name)
+	}
+	return nil
+}
+
 // Returns the identity of plan p's blueprint, and the description of the
 // part of p on the compute with ID compute: its slices, and the services
 // and environments their replicas use.
 //
 // The description carries no token. Services keep the order they have in p.
-func BlueprintInfoFor(p *manifest.Plan, compute string) (manifest.BlueprintID, BlueprintInfo) {
+// p and the description must be valid. Fails with [bundle.ErrInvalidPlan]
+// or [ErrInvalidBlueprintInfo].
+func BlueprintInfoFor(p *bundle.Plan, compute string) (bundle.BlueprintID, BlueprintInfo, error) {
+	if err := p.Validate(); err != nil {
+		return bundle.BlueprintID{}, BlueprintInfo{}, err
+	}
 	info := BlueprintInfo{
-		Compute:      compute,
-		Slices:       make(map[string]manifest.Slice),
-		Environments: make(map[string]manifest.Environment),
+		Compute: compute,
+		Slices:  make(map[string]bundle.Slice),
+		Envs:    make(map[string]manifest.Env),
 	}
 	used := make(map[string]bool)
 	for id, s := range p.Slices {
@@ -69,8 +143,8 @@ func BlueprintInfoFor(p *manifest.Plan, compute string) (manifest.BlueprintID, B
 		info.Slices[id] = s
 		for _, r := range s.Replicas {
 			used[r.Service] = true
-			if env, ok := p.Environments[r.Environment]; ok {
-				info.Environments[r.Environment] = env
+			if env, ok := p.Envs[r.Env]; ok {
+				info.Envs[r.Env] = env
 			}
 		}
 	}
@@ -79,16 +153,19 @@ func BlueprintInfoFor(p *manifest.Plan, compute string) (manifest.BlueprintID, B
 			info.Services = append(info.Services, s)
 		}
 	}
-	return p.BlueprintID(), info
+	if err := info.Validate(); err != nil {
+		return bundle.BlueprintID{}, BlueprintInfo{}, err
+	}
+	return p.BlueprintID(), info, nil
 }
 
 // Validates the description.
 //
-// The compute must be set. Every slice must be on the compute and valid
-// ([manifest.ValidateSlices]). The services must be valid
-// ([manifest.ValidateServices]), and each must be frozen, so the instance
-// knows the exact archive to get. A token needs the registry that issued it,
-// and that registry needs a token.
+// Every slice must be on the compute and valid ([bundle.ValidateAllSlices]).
+// Each service must be valid ([bundle.ValidateAllServices]), which requires its
+// reference to be frozen, so the instance knows the exact archive to get. The
+// compute must be set. A token needs the registry that issued it, and that
+// registry needs a token.
 func (b BlueprintInfo) Validate() error {
 	if b.Compute == "" {
 		return crex.Newf(ErrInvalidBlueprintInfo, "blueprint has no compute")
@@ -101,19 +178,10 @@ func (b BlueprintInfo) Validate() error {
 			return crex.Newf(ErrInvalidBlueprintInfo, "slice %q is on compute %q, not on compute %q", id, s.Compute, b.Compute)
 		}
 	}
-	if err := manifest.ValidateServices(b.Services); err != nil {
+	if err := bundle.ValidateAllServices(b.Services); err != nil {
 		return crex.Wrap(ErrInvalidBlueprintInfo, err)
 	}
-	for _, s := range b.Services {
-		ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
-		if err != nil {
-			return crex.AtName(crex.Wrap(ErrInvalidBlueprintInfo, err), "service", s.ID)
-		}
-		if !ref.IsFrozen() {
-			return crex.Newf(ErrInvalidBlueprintInfo, "service %q has no digest for the instance to get its archive by", s.ID)
-		}
-	}
-	if err := manifest.ValidateSlices(b.Slices, b.Services, b.Environments); err != nil {
+	if err := bundle.ValidateAllSlices(b.Slices, b.Services, b.Envs); err != nil {
 		return crex.Wrap(ErrInvalidBlueprintInfo, err)
 	}
 	return nil
@@ -122,8 +190,8 @@ func (b BlueprintInfo) Validate() error {
 // Returns the registry that issued the token, or the zero registry when the
 // description has no token.
 //
-// Fails with [ErrInvalidBlueprintInfo] when only one of Token
-// and TokenRegistry is set, or TokenRegistry is not a registry URL.
+// Fails with [ErrInvalidBlueprintInfo] when only one of Token and TokenRegistry
+// is set, or TokenRegistry is not a registry URL.
 func (b BlueprintInfo) Issuer() (reference.Registry, error) {
 	switch {
 	case b.Token == "" && b.TokenRegistry == "":

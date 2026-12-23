@@ -5,6 +5,14 @@ import (
 	"testing"
 )
 
+func validNamespace() Namespace {
+	return Namespace{
+		Name:      "my-namespace",
+		CreatedAt: 1,
+		UpdatedAt: 1,
+	}
+}
+
 func TestNamespaceInfo_Validate(t *testing.T) {
 	info := NamespaceInfo{Description: "anything"}
 	if err := info.Validate(); err != nil {

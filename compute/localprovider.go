@@ -31,17 +31,17 @@ func DefaultLocalInstanceID() string {
 //
 // The instance identifier is always [localInstanceName].
 type localProvider struct {
-	vm      *lima.VM // The instance's Lima VM.
-	tempDir string   // Directory of imported machine images written from a stream.
+	vm       *lima.VM // The instance's Lima VM.
+	cacheDir string   // Directory of the files the provider can create again.
 }
 
 // Returns the local instance's provider, which keeps its files in dataDir and
 // those it can create again in cacheDir.
 //
 // Lima is installed in dataDir and keeps the VM there. Machine images that do
-// not come from a file are written to cacheDir until they are removed. Both
-// must be absolute paths, and their subdirectories are created when needed.
-// Fails with [ErrInvalidDirectory] when one is not.
+// not come from a file are written below cacheDir until they are removed. The
+// subdirectories are created when needed. Fails with [ErrInvalidDirectory]
+// when dataDir or cacheDir is not an absolute path.
 func NewLocalProvider(dataDir, cacheDir string) (Provider, error) {
 	if !filepath.IsAbs(cacheDir) {
 		return nil, crex.Newf(ErrInvalidDirectory, "cache directory %q is not an absolute path", cacheDir)
@@ -51,9 +51,14 @@ func NewLocalProvider(dataDir, cacheDir string) (Provider, error) {
 		return nil, crex.Wrap(ErrInvalidDirectory, err)
 	}
 	return &localProvider{
-		vm:      vm,
-		tempDir: filepath.Join(cacheDir, tempDirName),
+		vm:       vm,
+		cacheDir: cacheDir,
 	}, nil
+}
+
+// Directory of imported machine images written from a stream.
+func (p *localProvider) tempDir() string {
+	return filepath.Join(p.cacheDir, tempDirName)
 }
 
 // Imports a machine disk image into the local provider.
@@ -106,7 +111,7 @@ func (p *localProvider) writeTempImage(r io.Reader) (string, error) {
 // directory. Images outside that directory are not removed because they are
 // owned by the caller.
 func (p *localProvider) RemoveMachineImage(ctx context.Context, id string) error {
-	return lima.RemoveMachineImage(ctx, id, p.tempDir)
+	return lima.RemoveMachineImage(ctx, id, p.tempDir())
 }
 
 // Creates and starts a new instance from a previously imported machine image.
@@ -223,8 +228,8 @@ func limaStateToState(s lima.InstanceState) InstanceState {
 
 // Creates a temporary file in p's temporary directory.
 func (p *localProvider) createTemp(pattern string) (*os.File, error) {
-	if err := os.MkdirAll(p.tempDir, xos.OwnerDirMode); err != nil {
+	if err := os.MkdirAll(p.tempDir(), xos.OwnerDirMode); err != nil {
 		return nil, err
 	}
-	return os.CreateTemp(p.tempDir, pattern)
+	return os.CreateTemp(p.tempDir(), pattern)
 }

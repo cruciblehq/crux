@@ -9,12 +9,15 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
-// Pushes a packaged resource archive to the registry.
+// Pushes a bundled resource to the registry.
 //
 // The resource name, type, and version are taken from the manifest. archive is
-// the .tar.zst archive produced by [Pack]. A blueprint with a local resource
-// is refused, since it would work only on this machine.
+// the bundle produced by [Pack]. A blueprint with a local resource is refused,
+// since it would work only on this machine.
 func Push(ctx context.Context, src registry.Source, m manifest.Manifest, archive io.ReadSeeker) error {
+	if err := m.Validate(); err != nil {
+		return err
+	}
 	if err := checkPortable(m); err != nil {
 		return err
 	}

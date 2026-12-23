@@ -10,9 +10,9 @@ import (
 //
 // A reference encapsulates all information needed to locate, identify, and
 // verify a Crucible resource. It combines an [Identifier] with version
-// information. A reference to a local package archive has no version, since
-// the version is whatever the archive holds. References are immutable once
-// created. Use [Parse] to construct valid references.
+// information. A reference to a local bundle has no version, since the version
+// is whatever the archive holds. References are immutable once created. Use
+// [Parse] to construct valid references.
 type Reference struct {
 	Identifier                    // Resource identifier (registry, namespace, name, or local file).
 	version    *VersionConstraint // Semantic version constraint. Nil for a local file.
@@ -41,30 +41,18 @@ func Parse(s, contextType string) (*Reference, error) {
 	return p.parse(contextType)
 }
 
-// Creates a reference from an identifier, version constraint, and optional
-// digest.
+// Returns a reference from an identifier, a version constraint, and an
+// optional digest.
 //
-// Useful for programmatically building references when you already have the
-// parsed components, avoiding the overhead of formatting and re-parsing a
-// reference string. The version parameter is a version constraint string
-// (e.g., "1.2.3", ">=1.0.0 <2.0.0"), and must be empty for a local file. The
-// digest parameter is optional. When provided, the reference becomes frozen,
-// pointing to an exact immutable resource version.
-func New(id *Identifier, version string, digest *Digest) (*Reference, error) {
-	if id == nil {
-		return nil, ErrMissingIdentifier
-	}
-
+// Builds a reference from parts already parsed, without formatting and parsing
+// a reference string. version is nil for a local file. When digest is set, the
+// reference is frozen, pointing to an exact immutable resource version. Fails
+// with [ErrInvalidReference] when the parts are not valid ([Reference.Validate]).
+func New(id Identifier, version *VersionConstraint, digest *Digest) (*Reference, error) {
 	r := &Reference{
-		Identifier: *id,
+		Identifier: id,
+		version:    version,
 		digest:     digest,
-	}
-	if !id.IsLocal() || version != "" {
-		vc, err := ParseVersionConstraint(version)
-		if err != nil {
-			return nil, crex.Wrap(ErrInvalidReference, err)
-		}
-		r.version = vc
 	}
 	if err := r.Validate(); err != nil {
 		return nil, err

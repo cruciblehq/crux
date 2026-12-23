@@ -7,6 +7,16 @@ import (
 	"github.com/cruciblehq/crux/reference"
 )
 
+func validResource() Resource {
+	return Resource{
+		Namespace: "my-namespace",
+		Name:      "my-resource",
+		Type:      "widget",
+		CreatedAt: 1,
+		UpdatedAt: 1,
+	}
+}
+
 func TestResourceInfo_Validate_Valid(t *testing.T) {
 	info := ResourceInfo{Type: "widget"}
 	if err := info.Validate(); err != nil {

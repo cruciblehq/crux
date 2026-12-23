@@ -58,7 +58,7 @@ func ParseVersion(version string) (*Version, error) {
 		Prerelease: prerelease,
 		Build:      build,
 	}
-	if err := v.parseNumbers(s, version); err != nil {
+	if err := v.parseAllNumbers(s, version); err != nil {
 		return nil, err
 	}
 	if err := v.Validate(); err != nil {
@@ -69,7 +69,7 @@ func ParseVersion(version string) (*Version, error) {
 
 // Sets the major, minor, and patch numbers of v from s, the part of version
 // written as major.minor.patch.
-func (v *Version) parseNumbers(s, version string) error {
+func (v *Version) parseAllNumbers(s, version string) error {
 	parts := strings.Split(s, ".")
 	if len(parts) != versionComponents {
 		return crex.Newf(ErrInvalidVersion, "version %q is not three numbers in the form major.minor.patch", version)
@@ -108,6 +108,25 @@ func (v *Version) Validate() error {
 		return crex.Newf(ErrInvalidVersion, "build metadata %q must be letters, digits, and hyphens in parts separated by dots", v.Build)
 	}
 	return nil
+}
+
+// Returns the constraint that only v satisfies, as "=MAJOR.MINOR.PATCH" with
+// v's prerelease.
+func (v *Version) Constraint() *VersionConstraint {
+	exact := constraint{
+		operator:   opEqual,
+		major:      v.Major,
+		minor:      v.Minor,
+		patch:      v.Patch,
+		minorSet:   true,
+		patchSet:   true,
+		prerelease: v.Prerelease,
+	}
+	return &VersionConstraint{
+		constraints: []constraintGroup{
+			{constraints: []constraint{exact}},
+		},
+	}
 }
 
 // Returns the canonical form, which is the version's identity.

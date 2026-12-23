@@ -8,4 +8,5 @@ import "time"
 // holds no state, so the same value can serve many callers.
 type Strategy interface {
 	Delay(attempt int) time.Duration // Returns the wait before attempt.
+	Validate() error                 // Fails with [ErrInvalidStrategy] when the strategy's settings are invalid.
 }

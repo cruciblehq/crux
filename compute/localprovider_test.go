@@ -55,7 +55,7 @@ func TestLimaStateToState(t *testing.T) {
 
 func TestCreateTemp(t *testing.T) {
 	p := testLocalProvider(t)
-	dir := p.tempDir
+	dir := p.tempDir()
 	f, err := p.createTemp("x-*")
 	if err != nil {
 		t.Fatalf("createTemp() error = %v", err)
@@ -75,7 +75,7 @@ func TestCreateTemp(t *testing.T) {
 
 func TestImportMachineImageFromReader(t *testing.T) {
 	p := testLocalProvider(t)
-	dir := p.tempDir
+	dir := p.tempDir()
 
 	id, err := p.ImportMachineImage(context.Background(), bytes.NewReader([]byte("disk")))
 	if err != nil {

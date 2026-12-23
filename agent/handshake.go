@@ -1,5 +1,7 @@
 package agent
 
+import "github.com/cruciblehq/crux/crex"
+
 // Requests a handshake with the client's protocol version and revocation list.
 //
 // The client sends this to [PatternHandshake] before any other request. The
@@ -19,4 +21,25 @@ type HandshakeResponse struct {
 	Version string `codec:"version"`          // Supported protocol version.
 	Build   string `codec:"build,omitempty"`  // Agent build version.
 	Commit  string `codec:"commit,omitempty"` // Agent git commit.
+}
+
+// Checks the request.
+//
+// Revocations may be empty. Fails with [ErrInvalidHandshakeRequest] when
+// Version is empty.
+func (r HandshakeRequest) Validate() error {
+	if r.Version == "" {
+		return crex.Newf(ErrInvalidHandshakeRequest, "the handshake request has no version")
+	}
+	return nil
+}
+
+// Checks the response.
+//
+// Fails with [ErrInvalidHandshakeResponse] when Version is empty.
+func (r HandshakeResponse) Validate() error {
+	if r.Version == "" {
+		return crex.Newf(ErrInvalidHandshakeResponse, "the handshake response has no version")
+	}
+	return nil
 }

@@ -8,23 +8,32 @@ import (
 
 func testBackoff(t *testing.T) *Backoff {
 	t.Helper()
-	strategy, err := NewExponential(time.Second, 2, time.Minute)
+	e, err := NewExponential(time.Second, 2, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := NewBackoff(strategy, time.Minute)
+	b, err := NewBackoff(e, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return b
 }
 
-func TestNewBackoffInvalid(t *testing.T) {
+func TestNewBackoffNoStrategy(t *testing.T) {
 	if _, err := NewBackoff(nil, time.Minute); !errors.Is(err, ErrInvalidStrategy) {
-		t.Errorf("NewBackoff(nil) = %v, want %v", err, ErrInvalidStrategy)
+		t.Errorf("NewBackoff() = %v, want %v", err, ErrInvalidStrategy)
 	}
+}
+
+func TestNewBackoffNegativeReset(t *testing.T) {
 	if _, err := NewBackoff(testConstant(t, time.Second), -time.Second); !errors.Is(err, ErrInvalidStrategy) {
-		t.Errorf("NewBackoff() with negative reset = %v, want %v", err, ErrInvalidStrategy)
+		t.Errorf("NewBackoff() = %v, want %v", err, ErrInvalidStrategy)
+	}
+}
+
+func TestNewBackoffInvalidStrategy(t *testing.T) {
+	if _, err := NewBackoff(Constant{interval: -time.Second}, time.Minute); !errors.Is(err, ErrInvalidStrategy) {
+		t.Errorf("NewBackoff() = %v, want %v", err, ErrInvalidStrategy)
 	}
 }
 

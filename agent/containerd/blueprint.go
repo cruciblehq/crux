@@ -8,8 +8,7 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
-	"github.com/cruciblehq/crux/retry"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 // One blueprint on the instance and the workers that run it.
@@ -21,7 +20,7 @@ import (
 // runs until cancel is called and is tracked by done. running is protected by
 // [Agent.mu].
 type blueprint struct {
-	id        manifest.BlueprintID     // The blueprint's identity.
+	id        bundle.BlueprintID       // The blueprint's identity.
 	info      agent.BlueprintInfo      // Description the client created the blueprint from, without its token.
 	images    map[string]agent.ImageID // Each service's image in the blueprint's store, by service ID.
 	namespace string                   // Containerd namespace of the blueprint.
@@ -33,10 +32,10 @@ type blueprint struct {
 
 // One replica of a blueprint.
 type replica struct {
-	desc    manifest.Replica // Replica as the description gives it.
-	slice   string           // ID of the slice the replica runs in.
-	cgroup  string           // Cgroup path of the replica's slice, relative to the cgroup root.
-	workers []*worker        // Workers in the order the replica declares them.
+	desc    bundle.Replica // Replica as the description gives it.
+	slice   string         // ID of the slice the replica runs in.
+	cgroup  string         // Cgroup path of the replica's slice, relative to the cgroup root.
+	workers []*worker      // Workers in the order the replica declares them.
 }
 
 // Creates blueprint id on the instance from info, without starting it.
@@ -44,15 +43,19 @@ type replica struct {
 // Each service's image is put in the blueprint's store ([Agent.serviceImage]),
 // and must have an entrypoint or a command. A blueprint's record is written
 // without its token, so [Agent.Restore] creates it again after a restart. The
-// package cache is trimmed afterwards ([Agent.trimCache]). Fails with
+// bundle cache is trimmed afterwards ([Agent.trimCache]). Fails with
 // [agent.ErrBlueprintExists] when the instance has the blueprint, and
 // [agent.ErrInvalidBlueprintInfo] when info is not valid.
-func (a *Agent) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, info agent.BlueprintInfo) (err error) {
+func (a *Agent) CreateBlueprint(ctx context.Context, id bundle.BlueprintID, info agent.BlueprintInfo) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
 	if err := info.Validate(); err != nil {
+		return err
+	}
+	ns, err := a.blueprintNamespace(id)
+	if err != nil {
 		return err
 	}
 	token, err := pullTokenOf(info)
@@ -68,10 +71,7 @@ func (a *Agent) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, in
 	if _, err := a.blueprint(id); err == nil {
 		return crex.Newf(agent.ErrBlueprintExists, "blueprint %q is on the instance", id)
 	}
-	b, err := a.newBlueprint(id, info, nil)
-	if err != nil {
-		return err
-	}
+	b := a.newBlueprint(id, ns, info, nil)
 	if err := a.storeBlueprint(ctx, b, token); err != nil {
 		return err
 	}
@@ -85,17 +85,32 @@ func (a *Agent) CreateBlueprint(ctx context.Context, id manifest.BlueprintID, in
 // Puts the image of each service of b in its store, pulled with token, and
 // writes the record of b. Removes the namespace of b when either fails.
 func (a *Agent) storeBlueprint(ctx context.Context, b *blueprint, token pullToken) error {
+	err := a.storeAllServiceImages(ctx, b, token)
+	if err == nil {
+		err = writeBlueprintRecord(a.blueprintDir, b.record(false))
+	}
+	if err != nil {
+		_ = a.removeBlueprintNamespace(ctx, b.namespace)
+	}
+	return err
+}
+
+// Puts the image of each service of b in its store, pulled with token.
+func (a *Agent) storeAllServiceImages(ctx context.Context, b *blueprint, token pullToken) error {
 	for _, s := range b.info.Services {
 		if err := a.serviceImage(ctx, b, s, token); err != nil {
-			_ = a.removeBlueprintNamespace(ctx, b.namespace)
 			return err
 		}
 	}
-	if err := writeBlueprintRecord(a.blueprintDir, b.record(false)); err != nil {
-		_ = a.removeBlueprintNamespace(ctx, b.namespace)
-		return err
-	}
 	return nil
+}
+
+// Stops supervising b's workers, and waits until the supervisors have returned.
+func (b *blueprint) stopSupervision() {
+	if b.cancel != nil {
+		b.cancel()
+	}
+	b.done.Wait()
 }
 
 // Starts the workers of blueprint id.
@@ -105,9 +120,12 @@ func (a *Agent) storeBlueprint(ctx context.Context, b *blueprint, token pullToke
 // so [Agent.Restore] starts it again after a restart. When a worker fails to
 // start, the workers already running are stopped and the error returned. Fails
 // with [agent.ErrBlueprintRunning] when the blueprint is running.
-func (a *Agent) StartBlueprint(ctx context.Context, id manifest.BlueprintID) (err error) {
+func (a *Agent) StartBlueprint(ctx context.Context, id bundle.BlueprintID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
+		return err
+	}
+	if err := id.Validate(); err != nil {
 		return err
 	}
 	a.blueprintOps.Lock()
@@ -123,12 +141,12 @@ func (a *Agent) StartBlueprint(ctx context.Context, id manifest.BlueprintID) (er
 	// Supervision outlives the request; it ends with StopBlueprint or Close.
 	supervision, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	b.cancel = cancel
-	if err := a.startWorkers(ctx, b); err != nil {
-		_ = a.stopWorkers(ctx, b)
+	if err := a.startAllWorkers(ctx, b); err != nil {
+		_ = a.stopAllWorkers(ctx, b)
 		return err
 	}
 	if err := writeBlueprintRecord(a.blueprintDir, b.record(true)); err != nil {
-		_ = a.stopWorkers(ctx, b)
+		_ = a.stopAllWorkers(ctx, b)
 		return err
 	}
 	a.setRunning(b, true)
@@ -139,9 +157,12 @@ func (a *Agent) StartBlueprint(ctx context.Context, id manifest.BlueprintID) (er
 // Stops the workers of blueprint id.
 //
 // Fails with [agent.ErrBlueprintNotRunning] when the blueprint is not running.
-func (a *Agent) StopBlueprint(ctx context.Context, id manifest.BlueprintID) (err error) {
+func (a *Agent) StopBlueprint(ctx context.Context, id bundle.BlueprintID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
+		return err
+	}
+	if err := id.Validate(); err != nil {
 		return err
 	}
 	a.blueprintOps.Lock()
@@ -158,12 +179,15 @@ func (a *Agent) StopBlueprint(ctx context.Context, id manifest.BlueprintID) (err
 		return err
 	}
 	a.setRunning(b, false)
-	return a.stopWorkers(ctx, b)
+	return a.stopAllWorkers(ctx, b)
 }
 
 // Returns the state of blueprint id.
-func (a *Agent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (agent.Blueprint, error) {
+func (a *Agent) ReadBlueprint(_ context.Context, id bundle.BlueprintID) (agent.Blueprint, error) {
 	if err := a.checkOpen(); err != nil {
+		return agent.Blueprint{}, err
+	}
+	if err := id.Validate(); err != nil {
 		return agent.Blueprint{}, err
 	}
 	b, err := a.blueprint(id)
@@ -174,17 +198,17 @@ func (a *Agent) ReadBlueprint(_ context.Context, id manifest.BlueprintID) (agent
 }
 
 // Returns the blueprints on the instance, ordered by name and version.
-func (a *Agent) ListBlueprints(_ context.Context) ([]manifest.BlueprintID, error) {
+func (a *Agent) ListBlueprints(_ context.Context) ([]bundle.BlueprintID, error) {
 	if err := a.checkOpen(); err != nil {
 		return nil, err
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	out := make([]manifest.BlueprintID, 0, len(a.blueprints))
+	out := make([]bundle.BlueprintID, 0, len(a.blueprints))
 	for id := range a.blueprints {
 		out = append(out, id)
 	}
-	slices.SortFunc(out, manifest.BlueprintID.Compare)
+	slices.SortFunc(out, bundle.BlueprintID.Compare)
 	return out, nil
 }
 
@@ -193,9 +217,12 @@ func (a *Agent) ListBlueprints(_ context.Context) ([]manifest.BlueprintID, error
 // The record goes first, so a blueprint whose namespace fails to go away is
 // not created again by [Agent.Restore], which removes the namespace instead.
 // Fails with [agent.ErrBlueprintRunning] when the blueprint is running.
-func (a *Agent) RemoveBlueprint(ctx context.Context, id manifest.BlueprintID) (err error) {
+func (a *Agent) RemoveBlueprint(ctx context.Context, id bundle.BlueprintID) (err error) {
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
+		return err
+	}
+	if err := id.Validate(); err != nil {
 		return err
 	}
 	a.blueprintOps.Lock()
@@ -234,17 +261,18 @@ func (a *Agent) Restore(ctx context.Context) (err error) {
 	a.blueprintOps.Lock()
 	defer a.blueprintOps.Unlock()
 
-	records, err := readBlueprintRecords(a.blueprintDir)
+	records, err := readAllBlueprintRecords(a.blueprintDir)
 	if err != nil {
 		return err
 	}
 	restored := make([]*blueprint, 0, len(records))
 	kept := make(map[string]bool, len(records))
 	for _, rec := range records {
-		b, err := a.newBlueprint(rec.ID, rec.Info, rec.Images)
+		ns, err := a.blueprintNamespace(rec.ID)
 		if err != nil {
 			return err
 		}
+		b := a.newBlueprint(rec.ID, ns, rec.Info, rec.Images)
 		restored = append(restored, b)
 		kept[b.namespace] = true
 	}
@@ -264,7 +292,7 @@ func (a *Agent) Restore(ctx context.Context) (err error) {
 // Failures are logged rather than returned: a missing image is pulled again
 // later, and a worker that fails to start is retried like one that exits.
 func (a *Agent) restoreBlueprint(ctx context.Context, b *blueprint, running bool) {
-	a.restoreImages(ctx, b)
+	a.restoreAllImages(ctx, b)
 	a.mu.Lock()
 	a.blueprints[b.id] = b
 	a.mu.Unlock()
@@ -280,7 +308,7 @@ func (a *Agent) restoreBlueprint(ctx context.Context, b *blueprint, running bool
 
 // Puts the image of each service of b back in its store, logging the images
 // that cannot be put back.
-func (a *Agent) restoreImages(ctx context.Context, b *blueprint) {
+func (a *Agent) restoreAllImages(ctx context.Context, b *blueprint) {
 	for _, s := range b.info.Services {
 		if err := a.serviceImage(ctx, b, s, pullToken{}); err != nil {
 			logFailure("cannot restore the image of a service", "cruxd pulls the image again when the service needs it.", err,
@@ -303,15 +331,12 @@ func (a *Agent) startRestoredWorkers(ctx context.Context, b *blueprint) {
 	}
 }
 
-// Returns blueprint id described by info, not running.
+// Returns blueprint id described by info, in containerd namespace ns, not
+// running.
 //
 // imgs gives the image of each service already in the blueprint's store, and
 // may be nil. Replicas are ordered by slice ID.
-func (a *Agent) newBlueprint(id manifest.BlueprintID, info agent.BlueprintInfo, imgs map[string]agent.ImageID) (*blueprint, error) {
-	ns, err := a.blueprintNamespace(id)
-	if err != nil {
-		return nil, err
-	}
+func (a *Agent) newBlueprint(id bundle.BlueprintID, ns string, info agent.BlueprintInfo, imgs map[string]agent.ImageID) *blueprint {
 	b := &blueprint{
 		id:        id,
 		info:      info,
@@ -321,47 +346,40 @@ func (a *Agent) newBlueprint(id manifest.BlueprintID, info agent.BlueprintInfo, 
 	maps.Copy(b.images, imgs)
 	for _, sliceID := range slices.Sorted(maps.Keys(info.Slices)) {
 		for _, desc := range info.Slices[sliceID].Replicas {
-			rp, err := a.newReplica(b, sliceID, desc)
-			if err != nil {
-				return nil, err
-			}
-			b.replicas = append(b.replicas, rp)
+			b.replicas = append(b.replicas, a.newReplica(b, sliceID, desc))
 		}
 	}
-	return b, nil
+	return b
 }
 
 // Returns replica desc of b, which runs in slice sliceID.
 //
-// Its workers use the replica's environment variables.
-func (a *Agent) newReplica(b *blueprint, sliceID string, desc manifest.Replica) (*replica, error) {
+// Its workers use the variables of the replica's environment.
+func (a *Agent) newReplica(b *blueprint, sliceID string, desc bundle.Replica) *replica {
 	rp := &replica{
 		desc:   desc,
 		slice:  sliceID,
 		cgroup: sliceCgroup(b.namespace, sliceID),
 	}
-	env := b.info.Environments[desc.Environment].Variables
+	env := b.info.Envs[desc.Env].Vars
 	for _, w := range desc.Workers {
-		delays, err := retry.NewBackoff(a.restarts, restartReset)
-		if err != nil {
-			return nil, err
-		}
+		delays := a.restarts
 		rp.workers = append(rp.workers, &worker{
 			desc: w,
 			opts: agent.ExecOptions{
 				Env: env,
 			},
 			cgroup: workerCgroup(rp.cgroup, desc.ID, w.Name),
-			delays: delays,
+			delays: &delays,
 		})
 	}
-	return rp, nil
+	return rp
 }
 
 // Returns the blueprint with identity id.
 //
 // Fails with [agent.ErrBlueprintNotFound] when the instance does not have it.
-func (a *Agent) blueprint(id manifest.BlueprintID) (*blueprint, error) {
+func (a *Agent) blueprint(id bundle.BlueprintID) (*blueprint, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	b, ok := a.blueprints[id]

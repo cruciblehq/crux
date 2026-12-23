@@ -12,14 +12,14 @@ import (
 //
 // An identifier locates a resource without specifying a particular version.
 // It names either a resource in a registry, by registry, namespace, and name,
-// or a local package archive file that holds the resource. Use [ParseIdentifier]
-// to construct valid identifiers.
+// or a local bundle that holds the resource. Use [ParseIdentifier] to construct
+// valid identifiers.
 type Identifier struct {
 	typ       string   // Resource type (e.g., "widget"). Lowercase alphabetic only.
 	registry  Registry // Registry (e.g., "https://hub.cruciblehq.xyz"). Zero when not specified.
 	namespace string   // Resource namespace. Empty when not specified.
 	name      string   // Resource name. Empty for a local file.
-	file      string   // The local package archive's path. Empty for a resource in a registry.
+	file      string   // The local bundle's path. Empty for a resource in a registry.
 }
 
 // Parses an identifier string.
@@ -40,7 +40,7 @@ type Identifier struct {
 //   - name: just the resource name
 //   - namespace/name: namespace and resource name
 //   - registry/namespace/name: registry URL, namespace, and resource name
-//   - file:path: a local package archive that holds the resource
+//   - file:path: a local bundle that holds the resource
 //
 // The registry URL starts with https:// or http://, and may have a path of its
 // own. The last two segments are always the namespace and name. A local file
@@ -57,36 +57,35 @@ func ParseIdentifier(s, contextType string) (*Identifier, error) {
 	return p.parse(contextType)
 }
 
-// Creates an identifier from its fields.
+// Returns an identifier from its fields.
 //
-// The type and name are required. The registry may be zero and the namespace
-// empty, since callers apply defaults. Returns the validation error of
-// [Identifier.Validate] when a field is not valid.
-func NewIdentifier(typ string, registry Registry, namespace, name string) (*Identifier, error) {
-	id := &Identifier{
+// The registry may be zero and the namespace empty, since callers apply
+// defaults. Fails with [ErrInvalidIdentifier] when the fields are not valid
+// ([Identifier.Validate]).
+func NewIdentifier(typ string, registry Registry, namespace, name string) (Identifier, error) {
+	id := Identifier{
 		typ:       typ,
 		registry:  registry,
 		namespace: namespace,
 		name:      name,
 	}
 	if err := id.Validate(); err != nil {
-		return nil, err
+		return Identifier{}, err
 	}
 	return id, nil
 }
 
-// Creates an identifier for the resource of type typ held in the local
-// package archive at path.
+// Returns an identifier for the resource of type typ held in the local
+// bundle at path.
 //
-// Returns the validation error of [Identifier.Validate] when a field is not
-// valid.
-func NewLocalIdentifier(typ, path string) (*Identifier, error) {
-	id := &Identifier{
+// Fails with [ErrInvalidIdentifier] when typ or path is not valid.
+func NewLocalIdentifier(typ, path string) (Identifier, error) {
+	id := Identifier{
 		typ:  typ,
 		file: path,
 	}
 	if err := id.Validate(); err != nil {
-		return nil, err
+		return Identifier{}, err
 	}
 	return id, nil
 }
@@ -151,13 +150,12 @@ func (id *Identifier) Resolve(base string) *Identifier {
 	return &clone
 }
 
-// Whether the identifier names a local package archive rather than a
-// resource in a registry.
+// Whether the identifier names a local bundle rather than a resource in a registry.
 func (id *Identifier) IsLocal() bool {
 	return id.file != ""
 }
 
-// The local package archive's path. Empty for a resource in a registry.
+// The local bundle's path. Empty for a resource in a registry.
 func (id *Identifier) LocalPath() string {
 	return id.file
 }

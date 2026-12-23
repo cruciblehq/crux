@@ -116,7 +116,9 @@ func (a *Authority) AwaitInstance(ctx context.Context, name, addr string) error 
 	defer cancel()
 	delays, err := retry.NewExponential(instanceRetryInitial, 2, instanceRetryMax)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Blame(crex.BlameDeveloper).
+			Err()
 	}
 	for attempt := 1; ; attempt++ {
 		err := a.instanceReady(ctx, name, addr)

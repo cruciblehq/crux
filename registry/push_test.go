@@ -24,19 +24,12 @@ func createReleaseErrorServer(t *testing.T, code ErrorCode) *Client {
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	client, err := NewClient(reference.MustParseRegistry(srv.URL), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return client
+	return testClient(t, reference.MustParseRegistry(srv.URL), nil)
 }
 
 func TestPush_InvalidVersion(t *testing.T) {
-	src, err := NewSource(reference.MustParseRegistry("http://127.0.0.1:1"), "acme", t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = src.Push(context.Background(), "acme/api", "service", "1.0", strings.NewReader("archive"))
+	src := testSource(t, reference.MustParseRegistry("http://127.0.0.1:1"), t.TempDir())
+	err := src.Push(context.Background(), "acme/api", "service", "1.0", strings.NewReader("archive"))
 	if !errors.Is(err, ErrInvalidVersion) {
 		t.Errorf("Push() = %v, want %v", err, ErrInvalidVersion)
 	}

@@ -8,13 +8,17 @@ import (
 	"time"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/retry"
 )
 
 func testAgent(t *testing.T) *Agent {
 	t.Helper()
-	restarts, err := retry.NewConstant(time.Second)
+	strategy, err := retry.NewConstant(time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarts, err := retry.NewBackoff(strategy, restartReset)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,10 +26,10 @@ func testAgent(t *testing.T) *Agent {
 	return &Agent{
 		namespace:    DefaultNamespace,
 		blueprintDir: filepath.Join(stateDir, blueprintDirName),
-		restarts:     restarts,
+		restarts:     *restarts,
 		leases:       make(map[agent.LeaseID]*lease),
 		containers:   make(map[agent.ContainerID]*container),
-		blueprints:   make(map[manifest.BlueprintID]*blueprint),
+		blueprints:   make(map[bundle.BlueprintID]*blueprint),
 	}
 }
 

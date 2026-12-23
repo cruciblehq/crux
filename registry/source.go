@@ -17,34 +17,44 @@ import (
 type Source struct {
 	registry         reference.Registry // Registry used when a reference names none.
 	namespace        string             // Namespace used when a reference names none.
-	cache            string             // The local archive cache's directory.
+	cache            string             // The local bundle cache's directory.
 	credentials      Credentials        // Supplies each registry's credential; nil for none.
 	noLocalResources bool               // Whether local resources are refused.
 }
 
-// Creates a new [Source] with the given registry, namespace, cache directory,
+// Returns a new [Source] with the given registry, namespace, cache directory,
 // and credentials.
 //
-// The registry, namespace, and cache directory are required, and a missing one
-// is a defect of the caller: it fails with [ErrMissingRegistry],
-// [ErrMissingNamespace], or [ErrMissingCache]. credentials may be nil, and
-// then no credential is sent.
+// credentials may be nil, and then no credential is sent. Fails with
+// [ErrMissingRegistry], [ErrMissingNamespace], or [ErrMissingCache] when
+// registry, namespace, or cacheDir is missing.
 func NewSource(registry reference.Registry, namespace, cacheDir string, credentials Credentials) (Source, error) {
-	if registry.IsZero() {
-		return Source{}, crex.Developerf(ErrMissingRegistry, "no registry was given")
-	}
-	if namespace == "" {
-		return Source{}, crex.Developerf(ErrMissingNamespace, "no default namespace was given")
-	}
-	if cacheDir == "" {
-		return Source{}, crex.Developerf(ErrMissingCache, "no cache directory was given")
-	}
-	return Source{
+	s := Source{
 		registry:    registry,
 		namespace:   namespace,
 		cache:       cacheDir,
 		credentials: credentials,
-	}, nil
+	}
+	if err := s.Validate(); err != nil {
+		return Source{}, err
+	}
+	return s, nil
+}
+
+// Fails with [ErrMissingRegistry], [ErrMissingNamespace], or [ErrMissingCache]
+// when the source lacks its registry, namespace, or cache directory. A missing
+// one is a defect of whoever built the source.
+func (s Source) Validate() error {
+	if s.registry.IsZero() {
+		return crex.Developerf(ErrMissingRegistry, "no registry was given")
+	}
+	if s.namespace == "" {
+		return crex.Developerf(ErrMissingNamespace, "no default namespace was given")
+	}
+	if s.cache == "" {
+		return crex.Developerf(ErrMissingCache, "no cache directory was given")
+	}
+	return nil
 }
 
 // Registry used when a reference names none.
@@ -86,9 +96,9 @@ func (s Source) Parse(resourceType, ref string) (*reference.Reference, error) {
 //
 // The source's registry and namespace apply when ref names none, as with
 // [Source.Parse]. A resource in a registry is pulled through a client that
-// carries the registry's credential, if any. A local package archive is
-// copied into the cache without a client, unless the source refuses local
-// resources ([Source.Admit]).
+// carries the registry's credential, if any. A local bundle is copied into
+// the cache without a client, unless the source refuses local resources
+// ([Source.Admit]).
 func (s Source) Pull(ctx context.Context, ref *reference.Reference) (*PullResult, error) {
 	if err := s.Admit(ref); err != nil {
 		return nil, err
@@ -103,9 +113,28 @@ func (s Source) Pull(ctx context.Context, ref *reference.Reference) (*PullResult
 
 	var client *Client
 	if !ref.IsLocal() {
-		if client, err = NewClient(ref.Registry(), s.credentials, nil); err != nil {
+		client, err = NewClient(ref.Registry(), s.credentials, nil)
+		if err != nil {
 			return nil, err
 		}
 	}
 	return Pull(ctx, client, localCache, ref)
+}
+
+// Reads the registry's information about the resource ref names.
+//
+// The source's registry and namespace apply when ref names none, as with
+// [Source.Parse]. The request goes through a client that carries the registry's
+// credential, if any. A local bundle is in no registry, so a local ref fails
+// with [ErrUnsupportedLocalResource].
+func (s Source) ReadResource(ctx context.Context, ref *reference.Reference) (*Resource, error) {
+	if ref.IsLocal() {
+		return nil, crex.Newf(ErrUnsupportedLocalResource, "%q is a local resource, which is in no registry", ref)
+	}
+	ref = ref.WithDefaults(s.registry, s.namespace)
+	client, err := NewClient(ref.Registry(), s.credentials, nil)
+	if err != nil {
+		return nil, err
+	}
+	return client.ReadResource(ctx, ref.Namespace(), ref.Name())
 }

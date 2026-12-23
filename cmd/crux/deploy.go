@@ -13,6 +13,7 @@ import (
 	"github.com/cruciblehq/crux/compute"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 	"github.com/cruciblehq/crux/resource"
@@ -20,7 +21,7 @@ import (
 )
 
 // Environment a service deployed on its own gets.
-const serviceEnvironment = "default"
+const serviceEnv = "default"
 
 // Description of errors from the deploy command.
 const descDeploy = "cannot deploy"
@@ -33,20 +34,18 @@ type DeployCmd struct {
 
 // Deploys the project in the directory set by -C through the provider.
 //
-// A blueprint is deployed from the plan 'crux build' compiled. A service is
-// deployed on its own from the package 'crux build' made, wrapped in a
-// blueprint named after the service, at the service version. Nothing is built
-// here. Every version of the blueprint already on the instance is stopped and
-// removed first, then the packages of local resources are imported, and the
-// blueprint is created and started.
+// A blueprint is deployed from the plan compiled by 'crux build'. A service is
+// deployed on its own from the bundle, wrapped in a blueprint named after the
+// service, at the service version. Nothing is built here. Every version of the
+// blueprint already on the instance is stopped and removed, then the bundles of
+// local resources are imported, and the blueprint is created and started.
 func (c *DeployCmd) Run(ctx context.Context) error {
 	return crex.From(blameUserForRefusal(c.deploy(ctx))).
 		Description(descDeploy).
 		Err()
 }
 
-// Performs the deployment for [DeployCmd.Run], which describes any error it
-// returns.
+// Performs the deployment for [DeployCmd.Run].
 func (c *DeployCmd) deploy(ctx context.Context) error {
 	man, err := readProjectManifest()
 	if err != nil {
@@ -60,7 +59,7 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := admitServices(src, p.Services); err != nil {
+	if err := admitAllServices(src, p.Services); err != nil {
 		return err
 	}
 	computeID, instance, err := c.target(p)
@@ -73,7 +72,10 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 	}
 	defer a.Close()
 
-	id, info := agent.BlueprintInfoFor(p, computeID)
+	id, info, err := agent.BlueprintInfoFor(p, computeID)
+	if err != nil {
+		return err
+	}
 	slog.Info("deploying...",
 		"blueprint", id,
 		"provider", c.Provider,
@@ -87,11 +89,11 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 
 // Deploys the blueprint id with info on a's instance.
 //
-// Every version of the blueprint already on the instance is stopped and
-// removed first, then the packages of local resources are imported, and
-// the blueprint is created and started.
-func deployTo(ctx context.Context, a agent.Agent, id manifest.BlueprintID, info agent.BlueprintInfo) error {
-	if _, err := removeBlueprints(ctx, a, id.Name); err != nil {
+// Every version of the blueprint already on the instance is stopped and removed
+// first, then the bundles of local resources are imported, and the blueprint is
+// created and started.
+func deployTo(ctx context.Context, a agent.Agent, id bundle.BlueprintID, info agent.BlueprintInfo) error {
+	if _, err := removeAllBlueprints(ctx, a, id.Name); err != nil {
 		return err
 	}
 	if err := importLocalResources(ctx, a, info.Services); err != nil {
@@ -104,7 +106,7 @@ func deployTo(ctx context.Context, a agent.Agent, id manifest.BlueprintID, info 
 }
 
 // Returns the plan to deploy for the project whose manifest is man.
-func (c *DeployCmd) plan(ctx context.Context, src registry.Source, man *manifest.Manifest) (*manifest.Plan, error) {
+func (c *DeployCmd) plan(ctx context.Context, src registry.Source, man *manifest.Manifest) (*bundle.Plan, error) {
 	switch man.Resource.Type {
 	case manifest.TypeBlueprint:
 		return builtPlan()
@@ -123,7 +125,7 @@ func (c *DeployCmd) plan(ctx context.Context, src registry.Source, man *manifest
 //
 // The plan must name its blueprint and version, since the instance tags
 // everything it runs with them.
-func builtPlan() (*manifest.Plan, error) {
+func builtPlan() (*bundle.Plan, error) {
 	path := filepath.Join(resource.BuildDir(rootCmd.Context), manifest.PlanFile)
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -139,16 +141,13 @@ func builtPlan() (*manifest.Plan, error) {
 			Err()
 	}
 	defer f.Close()
-	p, err := manifest.DecodePlan(f)
+	p, err := bundle.DecodePlan(f)
+	if err == nil {
+		err = p.Validate()
+	}
 	if err != nil {
 		return nil, crex.From(err).
 			Reason("the plan at %s is not valid", path).
-			Recovery("Run 'crux build' again.").
-			Err()
-	}
-	if err := p.BlueprintID().Validate(); err != nil {
-		return nil, crex.From(err).
-			Reason("the plan at %s does not name a valid blueprint version", path).
 			Recovery("Run 'crux build' again.").
 			Err()
 	}
@@ -158,15 +157,15 @@ func builtPlan() (*manifest.Plan, error) {
 // Compiles the plan of a service deployed on its own.
 //
 // The service becomes the only service of a blueprint named after it,
-// from the package 'crux build' made, at the service version.
-func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *manifest.Manifest) (*manifest.Plan, error) {
-	ref, err := packageReference()
+// from the bundle 'crux build' made, at the service version.
+func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *manifest.Manifest) (*bundle.Plan, error) {
+	ref, err := bundleReference()
 	if err != nil {
 		return nil, err
 	}
 	cfg := &manifest.Blueprint{
-		Services: []manifest.Ref{
-			{ID: resourceID(man.Resource.Name), Ref: ref.String()},
+		Services: []manifest.ServiceRef{
+			{Ref: manifest.Ref{ID: resourceID(man.Resource.Name), Ref: ref.String()}},
 		},
 	}
 	res := manifest.Resource{
@@ -175,25 +174,29 @@ func (c *DeployCmd) servicePlan(ctx context.Context, src registry.Source, man *m
 		Description: man.Resource.Description,
 		Version:     man.Resource.Version,
 	}
-	p, err := blueprint.NewBuilder(src, rootCmd.Context, serviceEnvironment, res, manifest.Compute{}).Plan(ctx, cfg)
+	builder, err := blueprint.NewBuilder(src, rootCmd.Context, serviceEnv, res, bundle.Compute{})
 	if err != nil {
 		return nil, err
 	}
-	if err := p.BlueprintID().Validate(); err != nil {
+	p, err := builder.Plan(ctx, cfg)
+	if errors.Is(err, bundle.ErrInvalidBlueprintID) {
 		return nil, crex.From(err).
 			Reason("service %q at version %q cannot be deployed as a blueprint", man.Resource.Name, man.Resource.Version).
 			Recovery("Write resource.name in crucible.yaml as namespace/name.").
 			Blame(crex.BlameUser).
 			Err()
 	}
+	if err != nil {
+		return nil, err
+	}
 	return p, nil
 }
 
-// Returns the reference of the package 'crux build' made for the project's
+// Returns the reference of the bundle 'crux build' made for the project's
 // service, as a local resource.
-func packageReference() (*reference.Reference, error) {
-	pkg := resource.PackagePath(rootCmd.Context)
-	if _, err := os.Stat(pkg); errors.Is(err, fs.ErrNotExist) {
+func bundleReference() (*reference.Reference, error) {
+	path := resource.BundlePath(rootCmd.Context)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil, crex.From(err).
 			Reason("the service has not been built").
 			Recovery("Run 'crux build' first.").
@@ -201,14 +204,14 @@ func packageReference() (*reference.Reference, error) {
 			Err()
 	} else if err != nil {
 		return nil, crex.From(crex.Explain(err)).
-			Reason("the package at %s could not be read", pkg).
+			Reason("the bundle at %s could not be read", path).
 			Err()
 	}
-	id, err := reference.NewLocalIdentifier(string(manifest.TypeService), pkg)
+	id, err := reference.NewLocalIdentifier(string(manifest.TypeService), path)
 	if err != nil {
 		return nil, err
 	}
-	return reference.New(id, "", nil)
+	return reference.New(id, nil, nil)
 }
 
 // Returns the compute of plan p that the provider runs, and the instance that
@@ -216,13 +219,13 @@ func packageReference() (*reference.Reference, error) {
 //
 // Only the local provider can be deployed to. Its one instance runs the one
 // local compute of the plan.
-func (c *DeployCmd) target(p *manifest.Plan) (string, string, error) {
+func (c *DeployCmd) target(p *bundle.Plan) (string, string, error) {
 	if err := checkProvider(c.Provider); err != nil {
 		return "", "", err
 	}
 	var found []string
 	for id, cp := range p.Infrastructure.Compute {
-		if cp.Type == manifest.ComputeTypeLocal {
+		if cp.Type == bundle.ComputeTypeLocal {
 			found = append(found, id)
 		}
 	}
@@ -266,7 +269,7 @@ func connectAgent(ctx context.Context, provider, instance, description string) (
 
 // Stops and removes every version of the blueprint named name on the instance,
 // and returns how many versions it removed.
-func removeBlueprints(ctx context.Context, a agent.Agent, name string) (int, error) {
+func removeAllBlueprints(ctx context.Context, a agent.Agent, name string) (int, error) {
 	blueprints, err := a.ListBlueprints(ctx)
 	if err != nil {
 		return 0, err
@@ -285,7 +288,7 @@ func removeBlueprints(ctx context.Context, a agent.Agent, name string) (int, err
 }
 
 // Stops blueprint id on the instance when it is running, and removes it.
-func removeBlueprint(ctx context.Context, a agent.Agent, id manifest.BlueprintID) error {
+func removeBlueprint(ctx context.Context, a agent.Agent, id bundle.BlueprintID) error {
 	state, err := a.ReadBlueprint(ctx, id)
 	if err != nil {
 		return err
@@ -300,8 +303,8 @@ func removeBlueprint(ctx context.Context, a agent.Agent, id manifest.BlueprintID
 	return a.RemoveBlueprint(ctx, id)
 }
 
-// Imports the package of every local resource among services into the agent.
-func importLocalResources(ctx context.Context, a agent.Agent, services []manifest.Ref) error {
+// Imports the bundle of every local resource among services into the agent.
+func importLocalResources(ctx context.Context, a agent.Agent, services []bundle.Service) error {
 	for _, s := range services {
 		ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
 		if err != nil {
@@ -310,31 +313,31 @@ func importLocalResources(ctx context.Context, a agent.Agent, services []manifes
 		if !ref.IsLocal() {
 			continue
 		}
-		if err := importPackage(ctx, a, ref.LocalPath()); err != nil {
+		if err := importBundle(ctx, a, ref.LocalPath()); err != nil {
 			return crex.AtName(err, "service", s.ID)
 		}
 	}
 	return nil
 }
 
-// Imports the package archive at path into the agent.
+// Imports the bundle at path into the agent.
 //
-// The agent checks the archive against the digest the blueprint names when the
+// The agent checks the bundle against the digest the blueprint names when the
 // blueprint is created.
-func importPackage(ctx context.Context, a agent.Agent, path string) error {
+func importBundle(ctx context.Context, a agent.Agent, path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Reason("the package at %s could not be read", path).
+			Reason("the bundle at %s could not be read", path).
 			Err()
 	}
 	defer f.Close()
-	_, err = a.ImportPackage(ctx, f)
+	_, err = a.ImportBundle(ctx, f)
 	return err
 }
 
 // Returns an error when src refuses a service of a plan ([registry.Source.Admit]).
-func admitServices(src registry.Source, services []manifest.Ref) error {
+func admitAllServices(src registry.Source, services []bundle.Service) error {
 	for _, s := range services {
 		ref, err := reference.Parse(s.Ref, string(manifest.TypeService))
 		if err != nil {

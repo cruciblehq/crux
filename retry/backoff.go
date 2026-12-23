@@ -19,22 +19,34 @@ type Backoff struct {
 	attempt  int           // Attempts counted since the last reset.
 }
 
-// Creates a backoff that waits as strategy says and starts the count over
+// Returns a backoff that waits as strategy says and starts the count over
 // after an attempt that ran for at least reset.
 //
-// A zero reset never starts over. Returns [ErrInvalidStrategy] when strategy
-// is nil or reset is negative.
+// A zero reset never starts over. Fails with [ErrInvalidStrategy] when
+// strategy is nil or invalid, or reset is negative.
 func NewBackoff(strategy Strategy, reset time.Duration) (*Backoff, error) {
-	if strategy == nil {
-		return nil, crex.Newf(ErrInvalidStrategy, "backoff with reset %s has no strategy", reset)
-	}
-	if reset < 0 {
-		return nil, crex.Newf(ErrInvalidStrategy, "backoff reset %s is negative", reset)
-	}
-	return &Backoff{
+	b := &Backoff{
 		strategy: strategy,
 		reset:    reset,
-	}, nil
+	}
+	if err := b.Validate(); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// Validates the backoff.
+//
+// Fails with [ErrInvalidStrategy] when it has no strategy, that strategy is
+// invalid, or the reset is negative.
+func (b *Backoff) Validate() error {
+	if b.strategy == nil {
+		return crex.Newf(ErrInvalidStrategy, "backoff with reset %s has no strategy", b.reset)
+	}
+	if b.reset < 0 {
+		return crex.Newf(ErrInvalidStrategy, "backoff reset %s is negative", b.reset)
+	}
+	return b.strategy.Validate()
 }
 
 // Returns the wait before the next attempt, given how long the last one ran.

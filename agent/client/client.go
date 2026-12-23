@@ -43,7 +43,7 @@ var errorCodes = map[agent.ErrorCode]struct {
 	agent.ErrorCodeBlueprintNotRunning:      {agent.ErrBlueprintNotRunning, subject.blueprintName, "blueprint %s is not running"},
 	agent.ErrorCodeUnsupportedLocalResource: {agent.ErrUnsupportedLocalResource, nil, "the instance does not accept local resources"},
 	agent.ErrorCodeUnsupportedFile:          {agent.ErrUnsupportedFile, nil, "a file in the container cannot be stored in an image"},
-	agent.ErrorCodeInvalidDigest:            {agent.ErrInvalidDigest, nil, "a package does not have the digest its reference names"},
+	agent.ErrorCodeInvalidDigest:            {agent.ErrInvalidDigest, nil, "a bundle does not have the digest its reference names"},
 	agent.ErrorCodeAgentNotEnrolled:         {agent.ErrNotEnrolled, nil, "the instance is not enrolled"},
 	agent.ErrorCodeAgentEnrolled:            {nil, nil, "the instance is already enrolled"},
 	agent.ErrorCodeEndpointNotFound:         {agent.ErrEndpointNotFound, nil, reasonVersionMismatch},
@@ -132,7 +132,7 @@ func (c *Client) Close() error {
 	if c.closed.Swap(true) {
 		return nil
 	}
-	c.endLeases()
+	c.endAllLeases()
 	c.http.CloseIdleConnections()
 	return nil
 }
@@ -154,12 +154,18 @@ func (c *Client) call(ctx context.Context, method, path string, s subject, in me
 	return decodeResponse(resp, s, status, out.mediaType, out.value)
 }
 
-// Sends a request with the body in.
+// Sends a request with body in.
 //
+// Fails with an error if the body is not valid according to [codec.Validatable].
 // The zero message sends no body. The caller must close the response body.
 func (c *Client) send(ctx context.Context, method, path string, in message) (*http.Response, error) {
 	if in.mediaType == "" {
 		return c.do(ctx, method, path, nil, "", nil)
+	}
+	if body, ok := in.value.(codec.Validatable); ok {
+		if err := body.Validate(); err != nil {
+			return nil, err
+		}
 	}
 	body, err := codec.Encode(in.value, agent.BodyFormat)
 	if err != nil {
@@ -291,9 +297,10 @@ func operationError(e *agent.Error, s subject) error {
 	return b.Err()
 }
 
-// Reads r to the end and decodes it into out.
+// Reads r to the end, decodes it into out, and validates out when it is a
+// [codec.Validatable].
 //
-// A body that does not decode is the fault of cruxd.
+// A body that does not decode, or is not valid, is the fault of cruxd.
 func decodeBody(r io.Reader, out any) error {
 	data, err := io.ReadAll(r)
 	if err != nil {
@@ -308,6 +315,14 @@ func decodeBody(r io.Reader, out any) error {
 			Reason("the answer of cruxd does not decode").
 			Blame(crex.BlameSystem).
 			Err()
+	}
+	if answer, ok := out.(codec.Validatable); ok {
+		if err := answer.Validate(); err != nil {
+			return crex.From(err).
+				Is(ErrCruxd).
+				Blame(crex.BlameSystem).
+				Err()
+		}
 	}
 	return nil
 }

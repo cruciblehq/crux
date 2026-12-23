@@ -26,6 +26,8 @@ const (
 // Value of [runtime.GOARCH] on 64-bit ARM.
 const goarchARM64 = "arm64"
 
+const reasonMachineReference = "the machine image reference is not valid"
+
 // Ensures the default machine disk image is available in the local cache.
 //
 // Downloads it from reg if it is not cached yet. Returns the local
@@ -125,17 +127,24 @@ func cachedMachineImagePath() (string, error) {
 // The parts of the reference are constants, so a reference that cannot be
 // built is a defect.
 func machineReference(reg reference.Registry) (*reference.Reference, error) {
-	id, err := reference.NewIdentifier(machineType, reg, machineNamespace, machineName)
+	version, err := reference.ParseVersion(machineVersion)
 	if err != nil {
 		return nil, crex.From(err).
-			Reason("the identifier of the machine image is not valid").
+			Reason("the machine image version is not valid").
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
-	ref, err := reference.New(id, machineVersion, nil)
+	id, err := reference.NewIdentifier(machineType, reg, machineNamespace, machineName)
 	if err != nil {
 		return nil, crex.From(err).
-			Reason("the reference of the machine image is not valid").
+			Reason(reasonMachineReference).
+			Blame(crex.BlameDeveloper).
+			Err()
+	}
+	ref, err := reference.New(id, version.Constraint(), nil)
+	if err != nil {
+		return nil, crex.From(err).
+			Reason(reasonMachineReference).
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
