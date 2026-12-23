@@ -19,7 +19,7 @@ func (c *RegistryListCmd) Run(_ context.Context) error {
 
 	defaultName := cfg.defaultName()
 	for _, e := range cfg.all() {
-		credential, err := registryCredential(e.Name)
+		credential, err := readRegistryCredential(e.Name)
 		if err != nil {
 			return err
 		}

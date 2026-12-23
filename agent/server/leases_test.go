@@ -61,13 +61,13 @@ func TestCreateLease(t *testing.T) {
 	<-leaseCtx.Done()
 }
 
-func TestEndLeases(t *testing.T) {
+func TestEndAllLeases(t *testing.T) {
 	a := &fakeAgent{leases: make(chan context.Context, 1)}
 	s := newServer(t, a)
 	resp := testLease(t, context.Background(), s)
 	leaseCtx := <-a.leases
 
-	s.EndLeases()
+	s.EndAllLeases()
 	<-leaseCtx.Done()
 	if _, err := io.ReadAll(resp.Body); err != nil {
 		t.Errorf("ReadAll() = %v, want the response to end cleanly", err)

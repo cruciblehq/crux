@@ -70,7 +70,7 @@ func (c *UndeployCmd) undeploy(ctx context.Context) error {
 // Fails with [agent.ErrBlueprintNotFound] when the instance has no version of
 // it.
 func undeployFrom(ctx context.Context, a agent.Agent, name string) error {
-	removed, err := removeBlueprints(ctx, a, name)
+	removed, err := removeAllBlueprints(ctx, a, name)
 	if err != nil {
 		return err
 	}

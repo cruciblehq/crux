@@ -46,36 +46,36 @@ func TestValidateVersionString_Invalid_BuildMetadata(t *testing.T) {
 	}
 }
 
-func TestValidateTimestamps_Valid_Equal(t *testing.T) {
-	if err := validateTimestamps(1, 1); err != nil {
-		t.Errorf("validateTimestamps(1, 1) = %v, want nil", err)
+func TestValidateAllTimestamps_Valid_Equal(t *testing.T) {
+	if err := validateAllTimestamps(1, 1); err != nil {
+		t.Errorf("validateAllTimestamps(1, 1) = %v, want nil", err)
 	}
 }
 
-func TestValidateTimestamps_Valid_UpdatedAfterCreated(t *testing.T) {
-	if err := validateTimestamps(1, 2); err != nil {
-		t.Errorf("validateTimestamps(1, 2) = %v, want nil", err)
+func TestValidateAllTimestamps_Valid_UpdatedAfterCreated(t *testing.T) {
+	if err := validateAllTimestamps(1, 2); err != nil {
+		t.Errorf("validateAllTimestamps(1, 2) = %v, want nil", err)
 	}
 }
 
-func TestValidateTimestamps_Invalid_ZeroCreated(t *testing.T) {
-	err := validateTimestamps(0, 1)
+func TestValidateAllTimestamps_Invalid_ZeroCreated(t *testing.T) {
+	err := validateAllTimestamps(0, 1)
 	if !errors.Is(err, ErrInvalidTimestamp) {
-		t.Errorf("validateTimestamps(0, 1) = %v, want %v", err, ErrInvalidTimestamp)
+		t.Errorf("validateAllTimestamps(0, 1) = %v, want %v", err, ErrInvalidTimestamp)
 	}
 }
 
-func TestValidateTimestamps_Invalid_ZeroUpdated(t *testing.T) {
-	err := validateTimestamps(1, 0)
+func TestValidateAllTimestamps_Invalid_ZeroUpdated(t *testing.T) {
+	err := validateAllTimestamps(1, 0)
 	if !errors.Is(err, ErrInvalidTimestamp) {
-		t.Errorf("validateTimestamps(1, 0) = %v, want %v", err, ErrInvalidTimestamp)
+		t.Errorf("validateAllTimestamps(1, 0) = %v, want %v", err, ErrInvalidTimestamp)
 	}
 }
 
-func TestValidateTimestamps_Invalid_UpdatedBeforeCreated(t *testing.T) {
-	err := validateTimestamps(2, 1)
+func TestValidateAllTimestamps_Invalid_UpdatedBeforeCreated(t *testing.T) {
+	err := validateAllTimestamps(2, 1)
 	if !errors.Is(err, ErrInvalidTimestamp) {
-		t.Errorf("validateTimestamps(2, 1) = %v, want %v", err, ErrInvalidTimestamp)
+		t.Errorf("validateAllTimestamps(2, 1) = %v, want %v", err, ErrInvalidTimestamp)
 	}
 }
 

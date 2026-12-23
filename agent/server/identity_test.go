@@ -222,8 +222,8 @@ func TestLoadIdentityPreparesEnrollment(t *testing.T) {
 	if !id.root.Equal(ca.root) {
 		t.Error("root does not match the enrollment root")
 	}
-	if id.revocations().Number.Int64() != 1 {
-		t.Errorf("revocations().Number = %s, want 1", id.revocations().Number)
+	if id.revocationList().Number.Int64() != 1 {
+		t.Errorf("revocationList().Number = %s, want 1", id.revocationList().Number)
 	}
 	leaf, err := x509.ParseCertificate(id.certificate().Certificate[0])
 	if err != nil {
@@ -317,7 +317,7 @@ func TestInstallOtherRoot(t *testing.T) {
 	}
 }
 
-func TestUpdateRevocations(t *testing.T) {
+func TestUpdateRevocationList(t *testing.T) {
 	ca := newTestCA(t)
 	state, enrollment, instance := writeEnrollment(t, ca, trust.NewToken())
 	id, err := LoadIdentity(state, enrollment)
@@ -328,32 +328,32 @@ func TestUpdateRevocations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := id.updateRevocations(ca.revocations(t, 3)); err != nil {
-		t.Fatalf("updateRevocations(3) = %v, want nil", err)
+	if err := id.updateRevocationList(ca.revocations(t, 3)); err != nil {
+		t.Fatalf("updateRevocationList(3) = %v, want nil", err)
 	}
-	if id.revocations().Number.Int64() != 3 {
-		t.Errorf("Number = %s, want 3", id.revocations().Number)
+	if id.revocationList().Number.Int64() != 3 {
+		t.Errorf("Number = %s, want 3", id.revocationList().Number)
 	}
-	if err := id.updateRevocations(ca.revocations(t, 2)); err != nil {
-		t.Fatalf("updateRevocations(2) = %v, want nil", err)
+	if err := id.updateRevocationList(ca.revocations(t, 2)); err != nil {
+		t.Fatalf("updateRevocationList(2) = %v, want nil", err)
 	}
-	if id.revocations().Number.Int64() != 3 {
-		t.Errorf("Number after older list = %s, want 3", id.revocations().Number)
+	if id.revocationList().Number.Int64() != 3 {
+		t.Errorf("Number after older list = %s, want 3", id.revocationList().Number)
 	}
 
 	reloaded, err := LoadIdentity(state, enrollment)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reloaded.revocations().Number.Int64() != 3 {
-		t.Errorf("reloaded Number = %s, want 3", reloaded.revocations().Number)
+	if reloaded.revocationList().Number.Int64() != 3 {
+		t.Errorf("reloaded Number = %s, want 3", reloaded.revocationList().Number)
 	}
 }
 
-func TestUpdateRevocationsOtherRoot(t *testing.T) {
+func TestUpdateRevocationListOtherRoot(t *testing.T) {
 	id, _, _ := unenrolledIdentity(t)
 
-	if err := id.updateRevocations(newTestCA(t).revocations(t, 5)); !errors.Is(err, trust.ErrInvalidRevocations) {
-		t.Errorf("updateRevocations() = %v, want %v", err, trust.ErrInvalidRevocations)
+	if err := id.updateRevocationList(newTestCA(t).revocations(t, 5)); !errors.Is(err, trust.ErrInvalidRevocations) {
+		t.Errorf("updateRevocationList() = %v, want %v", err, trust.ErrInvalidRevocations)
 	}
 }

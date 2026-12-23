@@ -79,7 +79,7 @@ func (s idShift) apply(id uint64) (uint32, bool) {
 // [ErrInvalidArchive] when an ID is not among those that move, or an attribute
 // that holds IDs is malformed. All other header fields are kept, except the tar
 // format, which the writer picks again.
-func ShiftIDs(w io.Writer, r io.Reader, from, to, size uint32) error {
+func ShiftAllIDs(w io.Writer, r io.Reader, from, to, size uint32) error {
 	s := idShift{
 		from: from,
 		to:   to,
@@ -134,7 +134,7 @@ func shiftHeader(hdr *tar.Header, s idShift) (*tar.Header, error) {
 			Reason("entry %q belongs to group %d, which is not among the IDs that move", hdr.Name, hdr.Gid).
 			Err()
 	}
-	records, err := shiftRecords(hdr, s)
+	records, err := shiftAllRecords(hdr, s)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +160,7 @@ func shiftHeader(hdr *tar.Header, s idShift) (*tar.Header, error) {
 
 // Returns a copy of hdr's PAX records with the IDs in its extended attributes
 // moved by s.
-func shiftRecords(hdr *tar.Header, s idShift) (map[string]string, error) {
+func shiftAllRecords(hdr *tar.Header, s idShift) (map[string]string, error) {
 	records := maps.Clone(hdr.PAXRecords)
 	var err error
 	for key, value := range records {

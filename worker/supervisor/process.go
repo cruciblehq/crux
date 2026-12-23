@@ -48,7 +48,7 @@ type process struct {
 // The process is killed once the server's end of the control connection closes,
 // since a server that closes it while it runs no longer follows the agent.
 func (s *Socket) startProcess() (*process, error) {
-	ours, theirs, err := newConn(s.assigned)
+	ours, theirs, err := openConn(s.assigned)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func (p *process) killOnClose() {
 
 // Returns the two ends of a new control connection to a server, with a sent
 // over it.
-func newConn(a control.Assignment) (*control.Conn, *control.Conn, error) {
+func openConn(a control.Assignment) (*control.Conn, *control.Conn, error) {
 	ours, theirs, err := control.Pair()
 	if err != nil {
 		return nil, nil, crex.From(err).
@@ -110,7 +110,7 @@ func (s *Socket) spawn(ctl *control.Conn) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer closeFiles(files)
+	defer closeAllFiles(files)
 	if err := cgroup.Create(s.serverCgroup); err != nil {
 		return nil, crex.From(err).
 			Description(descStartServer).
@@ -154,14 +154,14 @@ func (s *Socket) serverFiles(ctl *control.Conn) ([]*os.File, error) {
 	}
 	journal, err := s.connector.dialJournal()
 	if err != nil {
-		closeFiles([]*os.File{listener, end})
+		closeAllFiles([]*os.File{listener, end})
 		return nil, err
 	}
 	return []*os.File{listener, end, journal}, nil
 }
 
 // Closes files, which a running process holds copies of.
-func closeFiles(files []*os.File) {
+func closeAllFiles(files []*os.File) {
 	for _, f := range files {
 		_ = f.Close()
 	}

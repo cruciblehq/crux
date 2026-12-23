@@ -13,7 +13,7 @@ import (
 //
 // Answers 201 with the lease, one JSON object followed by a newline, and its
 // path in the Location header, then keeps the response open. The lease ends
-// when the client closes the request, or when [Server.EndLeases] is called.
+// when the client closes the request, or when [Server.EndAllLeases] is called.
 func (s *Server) createLease(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()

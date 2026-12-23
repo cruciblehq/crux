@@ -48,7 +48,7 @@ var serverSyscalls = append([]uint32{
 // Every other call is answered "not implemented", and a call of another
 // architecture kills cruxw. The filter can never be removed, and every
 // program cruxw would run keeps it. Needs no_new_privs.
-func restrictSyscalls() error {
+func restrictOtherSyscalls() error {
 	filter := serverFilter()
 	prog := unix.SockFprog{
 		Len:    uint16(len(filter)),
@@ -64,7 +64,7 @@ func restrictSyscalls() error {
 	return nil
 }
 
-// Returns the filter [restrictSyscalls] installs.
+// Returns the filter [restrictOtherSyscalls] installs.
 //
 // A seccomp filter is a program in classic BPF, a small language the kernel
 // runs on each syscall. Its instructions load a field of seccomp_data,

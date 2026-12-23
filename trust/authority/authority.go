@@ -89,7 +89,7 @@ func Open(dir string) (*Authority, error) {
 	}
 	a.root = root
 
-	if a.crl, err = a.loadRevocations(); err != nil {
+	if a.crl, err = a.loadRevocationList(); err != nil {
 		return nil, err
 	}
 	if err := a.loadIssuer(); err != nil {
@@ -114,12 +114,12 @@ func readCertificate(path string) (*x509.Certificate, error) {
 }
 
 // Reads the saved revocation list and checks that the root signed it.
-func (a *Authority) loadRevocations() (*x509.RevocationList, error) {
+func (a *Authority) loadRevocationList() (*x509.RevocationList, error) {
 	der, err := os.ReadFile(filepath.Join(a.dir, revocationsFile))
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidState, err)
 	}
-	return trust.ParseRevocations(der, a.root)
+	return trust.ParseRevocationList(der, a.root)
 }
 
 // Reads the private key named name from the key directory.

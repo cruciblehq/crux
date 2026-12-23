@@ -165,9 +165,9 @@ func configureImage(ctx context.Context, conn *containerd.Client, img containerd
 // labels are written. The config set with [container.setImageConfig], if any,
 // replaces the image config. The history entry holds createdBy. Fails with
 // [agent.ErrUnsupportedFile] when a file the container changed has an access
-// control list ([container.refuseACLs]). Returns the new image.
+// control list ([container.refuseAllACLs]). Returns the new image.
 func (c *container) commitDiff(ctx context.Context, createdBy string) (agent.ImageID, error) {
-	if err := c.refuseACLs(ctx); err != nil {
+	if err := c.refuseAllACLs(ctx); err != nil {
 		return "", err
 	}
 	leaseCtx, doneLease, err := c.conn.WithLease(ctx)

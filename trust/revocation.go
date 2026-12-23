@@ -13,7 +13,7 @@ import (
 // keeps the list with the highest number it has seen ([Newer]). The root
 // certificate must allow CRL signing. Agents do not check NextUpdate, because
 // the client sends its newest list on every handshake.
-func ParseRevocations(der []byte, root *x509.Certificate) (*x509.RevocationList, error) {
+func ParseRevocationList(der []byte, root *x509.Certificate) (*x509.RevocationList, error) {
 	crl, err := x509.ParseRevocationList(der)
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidRevocations, err)

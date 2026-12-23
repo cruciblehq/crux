@@ -20,7 +20,7 @@ func (info *ReleaseInfo) Validate() error {
 // Registry's record of a resource at one version.
 //
 // A release is created by uploading its archive, so the size and digest fields
-// are always set. The archive is one build's package, uploaded once and never
+// are always set. The archive is one build's bundle, uploaded once and never
 // changed, so a release and its digest name exactly one build. A public release
 // is final in every other way too. Clients download the archive at [ArchivePath].
 // Includes scoping information to identify the release's location. The media
@@ -53,7 +53,7 @@ func (r *Release) Validate() error {
 	if err := validateDigest(r.Digest); err != nil {
 		return crex.Wrap(ErrInvalidRelease, err)
 	}
-	if err := validateTimestamps(r.CreatedAt, r.UpdatedAt); err != nil {
+	if err := validateAllTimestamps(r.CreatedAt, r.UpdatedAt); err != nil {
 		return crex.Wrap(ErrInvalidRelease, err)
 	}
 	return nil

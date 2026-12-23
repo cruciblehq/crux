@@ -153,7 +153,7 @@ func TestNamesIn(t *testing.T) {
 	}
 }
 
-func TestStreamEntries(t *testing.T) {
+func TestStreamAllEntries(t *testing.T) {
 	cs := contentStore(t)
 	lower := putLayer(t, cs, tarEntry{"etc/a", "lower"}, tarEntry{"etc/b", "lower"}, tarEntry{"usr/a", "lower"})
 	upper := putLayer(t, cs, tarEntry{"etc/a", "upper"})
@@ -163,8 +163,8 @@ func TestStreamEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	if err := streamEntries(context.Background(), cs, layers, entries, &buf); err != nil {
-		t.Fatalf("streamEntries() = %v", err)
+	if err := streamAllEntries(context.Background(), cs, layers, entries, &buf); err != nil {
+		t.Fatalf("streamAllEntries() = %v", err)
 	}
 	got := map[string]string{}
 	tr := tar.NewReader(&buf)
@@ -191,15 +191,15 @@ func TestStreamEntries(t *testing.T) {
 	}
 }
 
-func TestStreamEntriesMissingLayer(t *testing.T) {
+func TestStreamAllEntriesMissingLayer(t *testing.T) {
 	missing := ocispec.Descriptor{
 		MediaType: ocispec.MediaTypeImageLayer,
 		Digest:    digest.FromString("missing"),
 		Size:      7,
 	}
 	entries := map[string]ocispec.Descriptor{"/a": missing}
-	err := streamEntries(context.Background(), contentStore(t), []ocispec.Descriptor{missing}, entries, io.Discard)
+	err := streamAllEntries(context.Background(), contentStore(t), []ocispec.Descriptor{missing}, entries, io.Discard)
 	if !errors.Is(err, ErrContainer) {
-		t.Errorf("streamEntries() = %v, want %v", err, ErrContainer)
+		t.Errorf("streamAllEntries() = %v, want %v", err, ErrContainer)
 	}
 }

@@ -74,7 +74,7 @@ func (r *Resource) Validate() error {
 	if err := validateCount(r.ReleaseCount); err != nil {
 		return crex.Wrap(ErrInvalidResource, err)
 	}
-	if err := validateTimestamps(r.CreatedAt, r.UpdatedAt); err != nil {
+	if err := validateAllTimestamps(r.CreatedAt, r.UpdatedAt); err != nil {
 		return crex.Wrap(ErrInvalidResource, err)
 	}
 	return nil

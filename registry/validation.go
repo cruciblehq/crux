@@ -26,7 +26,7 @@ func validateVersionString(version string) error {
 //
 // Both createdAt and updatedAt must be positive unix epochs, and updatedAt
 // must not precede createdAt.
-func validateTimestamps(createdAt, updatedAt int64) error {
+func validateAllTimestamps(createdAt, updatedAt int64) error {
 	if createdAt <= 0 {
 		return crex.Newf(ErrInvalidTimestamp, "creation time %d is not a positive unix time", createdAt)
 	}

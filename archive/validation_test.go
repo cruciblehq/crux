@@ -98,14 +98,14 @@ func TestValidateHardlinkThroughSymlinkOutside(t *testing.T) {
 	}
 }
 
-func TestValidatePathComponentsMissing(t *testing.T) {
+func TestValidateAllPathComponentsMissing(t *testing.T) {
 	dest := t.TempDir()
-	if err := validatePathComponents(dest, filepath.Join(dest, "a", "b")); err != nil {
-		t.Errorf("validatePathComponents() = %v, want nil", err)
+	if err := validateAllPathComponents(dest, filepath.Join(dest, "a", "b")); err != nil {
+		t.Errorf("validateAllPathComponents() = %v, want nil", err)
 	}
 }
 
-func TestValidatePathComponentsSymlinkInside(t *testing.T) {
+func TestValidateAllPathComponentsSymlinkInside(t *testing.T) {
 	dest := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dest, "real"), 0o755); err != nil {
 		t.Fatal(err)
@@ -113,27 +113,27 @@ func TestValidatePathComponentsSymlinkInside(t *testing.T) {
 	if err := os.Symlink("real", filepath.Join(dest, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePathComponents(dest, filepath.Join(dest, "link", "a")); err != nil {
-		t.Errorf("validatePathComponents() = %v, want nil", err)
+	if err := validateAllPathComponents(dest, filepath.Join(dest, "link", "a")); err != nil {
+		t.Errorf("validateAllPathComponents() = %v, want nil", err)
 	}
 }
 
-func TestValidatePathComponentsSymlinkOutside(t *testing.T) {
+func TestValidateAllPathComponentsSymlinkOutside(t *testing.T) {
 	dest := t.TempDir()
 	if err := os.Symlink(t.TempDir(), filepath.Join(dest, "out")); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePathComponents(dest, filepath.Join(dest, "out", "a")); !errors.Is(err, ErrInvalidPath) {
-		t.Errorf("validatePathComponents() = %v, want %v", err, ErrInvalidPath)
+	if err := validateAllPathComponents(dest, filepath.Join(dest, "out", "a")); !errors.Is(err, ErrInvalidPath) {
+		t.Errorf("validateAllPathComponents() = %v, want %v", err, ErrInvalidPath)
 	}
 }
 
-func TestValidatePathComponentsDanglingSymlink(t *testing.T) {
+func TestValidateAllPathComponentsDanglingSymlink(t *testing.T) {
 	dest := t.TempDir()
 	if err := os.Symlink("missing", filepath.Join(dest, "dangling")); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePathComponents(dest, filepath.Join(dest, "dangling", "a")); !errors.Is(err, ErrInvalidPath) {
-		t.Errorf("validatePathComponents() = %v, want %v", err, ErrInvalidPath)
+	if err := validateAllPathComponents(dest, filepath.Join(dest, "dangling", "a")); !errors.Is(err, ErrInvalidPath) {
+		t.Errorf("validateAllPathComponents() = %v, want %v", err, ErrInvalidPath)
 	}
 }

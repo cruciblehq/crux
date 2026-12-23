@@ -10,15 +10,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/worker"
 	"github.com/cruciblehq/crux/worker/control"
 )
 
 var (
-	testBlueprint = manifest.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
-	testReplica   = manifest.Replica{ID: "api-1", Service: "api"}
-	testWorker    = manifest.Worker{Name: "main"}
+	testBlueprint = bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
+	testReplica   = bundle.Replica{ID: "api-1", Service: "api"}
+	testWorker    = bundle.Worker{Name: "main"}
 )
 
 // The last ID of the first block the agent assigns.
@@ -73,7 +73,7 @@ func newConnectorWithJournal(t *testing.T, program string) (*Connector, <-chan [
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
 	journal, entries := testJournal(t)
-	o, err := newJournaledConnector(base, program, nil, journal, slog.New(slog.NewTextHandler(testLog{t}, nil)))
+	o, err := openJournaledConnector(base, program, nil, journal, slog.New(slog.NewTextHandler(testLog{t}, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestNewConnectorEmptiesDir(t *testing.T) {
 	if err := os.WriteFile(dir+"/left", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o, err := NewConnector(dir, "/usr/local/bin/cruxw", nil, nil)
+	o, err := OpenConnector(dir, "/usr/local/bin/cruxw", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestConnectorOpen_Root(t *testing.T) {
 }
 
 func TestConnectorOpen_InvalidIdentity(t *testing.T) {
-	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(manifest.BlueprintID{}, testReplica, testWorker, "/crux/worker", testServerID); !errors.Is(err, control.ErrInvalidAssignment) {
+	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(bundle.BlueprintID{}, testReplica, testWorker, "/crux/worker", testServerID); !errors.Is(err, control.ErrInvalidAssignment) {
 		t.Errorf("Open() = %v, want %v", err, control.ErrInvalidAssignment)
 	}
 }
@@ -159,7 +159,7 @@ func TestDialJournal(t *testing.T) {
 }
 
 func TestDialJournalMissing(t *testing.T) {
-	o, err := newJournaledConnector(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"), nil)
+	o, err := openJournaledConnector(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

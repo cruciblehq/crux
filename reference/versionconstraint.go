@@ -207,7 +207,7 @@ func parseConstraintGroup(s string) (constraintGroup, error) {
 		return constraintGroup{}, crex.Newf(ErrInvalidVersionConstraint, "version constraint group %q has no constraints", s)
 	}
 
-	constraints, err := parseTokens(tokens)
+	constraints, err := parseAllTokens(tokens)
 	if err != nil {
 		return constraintGroup{}, err
 	}
@@ -231,12 +231,12 @@ func isHyphenOperator(token string) bool {
 // When a hyphen token is encountered, the preceding token becomes the lower
 // bound (>=) and the following token becomes the upper bound (<=). Multiple
 // hyphen ranges are supported.
-func parseTokens(tokens []string) ([]constraint, error) {
+func parseAllTokens(tokens []string) ([]constraint, error) {
 	if len(tokens) == 0 {
 		return nil, nil
 	}
 
-	if err := validateHyphenPositions(tokens); err != nil {
+	if err := validateAllHyphenPositions(tokens); err != nil {
 		return nil, err
 	}
 
@@ -283,7 +283,7 @@ func parseHyphenRange(lower, upper string) ([]constraint, error) {
 //
 // A hyphen must have a version token before and after it. Consecutive hyphens,
 // leading hyphens, and trailing hyphens are invalid.
-func validateHyphenPositions(tokens []string) error {
+func validateAllHyphenPositions(tokens []string) error {
 	for i, token := range tokens {
 		if !isHyphenOperator(token) {
 			continue
@@ -395,7 +395,7 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 	}
 
 	c := constraint{operator: op}
-	if err := c.setNumbers(match, version); err != nil {
+	if err := c.setAllNumbers(match, version); err != nil {
 		return constraint{}, err
 	}
 	if match[4] != "" {
@@ -408,7 +408,7 @@ func parseSingleConstraint(op, version string) (constraint, error) {
 
 // Sets c's major, minor, and patch numbers from match, the submatches of
 // [versionPattern] in version. The minor and patch numbers may be missing.
-func (c *constraint) setNumbers(match []string, version string) error {
+func (c *constraint) setAllNumbers(match []string, version string) error {
 	major, err := strconv.Atoi(match[1])
 	if err != nil {
 		return crex.Newf(ErrInvalidVersionConstraint, "major version %q in %q is not a number", match[1], version)
@@ -487,7 +487,7 @@ func parseWildcard(s string) (constraint, error) {
 	// Validation leaves one wildcard at most, and only at the end.
 	s = strings.TrimSuffix(s, ".x")
 	s = strings.TrimSuffix(s, ".X")
-	return parseWildcardParts(strings.Split(s, "."))
+	return parseAllWildcardParts(strings.Split(s, "."))
 }
 
 // Returns s without its = operator. A wildcard takes no other operator.
@@ -506,7 +506,7 @@ func stripWildcardOperator(s string) (string, error) {
 
 // Returns the equality constraint on the major and the optional minor version
 // that parts, the numbers before a wildcard, give.
-func parseWildcardParts(parts []string) (constraint, error) {
+func parseAllWildcardParts(parts []string) (constraint, error) {
 	c := constraint{operator: opEqual}
 	if len(parts) >= 1 && parts[0] != "" {
 		major, err := strconv.Atoi(parts[0])

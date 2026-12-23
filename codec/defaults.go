@@ -17,7 +17,7 @@ const defaultTag = "default"
 // A default is applied only when the field's key is absent from the source map
 // src. Fields that were explicitly provided in the input (even as zero) are
 // never overwritten.
-func (c *Codec) applyDefaults(v reflect.Value, src map[string]any) error {
+func (c *Codec) applyMissingDefaults(v reflect.Value, src map[string]any) error {
 	v = deref(v)
 	if v.Kind() != reflect.Struct {
 		return nil
@@ -34,15 +34,15 @@ func (c *Codec) applyDefaults(v reflect.Value, src map[string]any) error {
 // Applies the default for a single struct field.
 //
 // If the field is a struct or a non-nil pointer to a struct, it recurses via
-// [Codec.applyDefaults] with a nested map. Otherwise the default is applied
-// only when the field's key is absent from src. Values provided explicitly are
-// never overwritten.
+// [Codec.applyMissingDefaults] with a nested map. Otherwise the default is
+// applied only when the field's key is absent from src. Values provided
+// explicitly are never overwritten.
 func (c *Codec) applyFieldDefault(field reflect.Value, sf reflect.StructField, src map[string]any) error {
 	rawTag := sf.Tag.Get(c.tag)
 	name, _, _ := strings.Cut(rawTag, ",")
 
 	if shouldRecurseInto(field) {
-		return c.applyDefaults(field, nestedSource(src, name))
+		return c.applyMissingDefaults(field, nestedSource(src, name))
 	}
 
 	if src != nil {

@@ -26,7 +26,7 @@ const parentViewSuffix = "parent"
 //
 // The changes are exactly what the snapshot's upper directory holds, so only
 // those files are read, from that directory, with the IDs of the container's
-// block, which the layer moves back to image IDs ([archive.ShiftIDs]). The
+// block, which the layer moves back to image IDs ([archive.ShiftAllIDs]). The
 // parent is mounted read only and unmapped, only to tell an added file from a
 // changed or removed one.
 func (c *container) writeDiff(ctx context.Context) (ocispec.Descriptor, digest.Digest, error) {
@@ -81,7 +81,7 @@ func (c *container) writeLayerOfChanges(ctx context.Context, base, upper string)
 	digester := digest.SHA256.Digester()
 	layer, err := writeLayerBlob(ctx, c.conn.ContentStore(), ocispec.MediaTypeImageLayerGzip, func(w io.Writer) error {
 		return compressLayer(w, digester.Hash(), func(tw io.Writer) error {
-			return shiftChanges(ctx, tw, base, upper, c.ids)
+			return shiftAllChanges(ctx, tw, base, upper, c.ids)
 		})
 	})
 	if err != nil {
@@ -94,20 +94,20 @@ func (c *container) writeLayerOfChanges(ctx context.Context, base, upper string)
 // archive, with the IDs of ids moved to image IDs.
 //
 // The changes are written on a goroutine of their own, through a pipe that
-// [archive.ShiftIDs] reads. Returns once that goroutine has ended, so nothing
-// reads base or upper afterwards.
-func shiftChanges(ctx context.Context, w io.Writer, base, upper string, ids idBlock) error {
+// [archive.ShiftAllIDs] reads. Returns once that goroutine has ended, so
+// nothing reads base or upper afterwards.
+func shiftAllChanges(ctx context.Context, w io.Writer, base, upper string, ids idBlock) error {
 	pr, pw := io.Pipe()
 	written := make(chan error, 1)
 	go func() {
 		err := crex.Catch(func() error {
-			return writeChanges(ctx, pw, base, upper)
+			return writeAllChanges(ctx, pw, base, upper)
 		})
 		_ = pw.CloseWithError(err)
 		written <- err
 	}()
-	err := archive.ShiftIDs(w, pr, uint32(ids), 0, mappedIDs)
-	// Unblocks the writer when ShiftIDs stopped before the end.
+	err := archive.ShiftAllIDs(w, pr, uint32(ids), 0, mappedIDs)
+	// Unblocks the writer when ShiftAllIDs stopped before the end.
 	_ = pr.CloseWithError(io.ErrClosedPipe)
 	// A writer that failed on its own caused the reader's failure; one that
 	// failed on the closed pipe did not.
@@ -142,7 +142,7 @@ func compressLayer(w, uncompressed io.Writer, write func(io.Writer) error) error
 // Removed files and directories whose content was replaced become OCI
 // whiteouts. The archive is written by containerd's own writer, as for
 // containerd's diffs.
-func writeChanges(ctx context.Context, w io.Writer, base, upper string) error {
+func writeAllChanges(ctx context.Context, w io.Writer, base, upper string) error {
 	cw := ctrarchive.NewChangeWriter(w, upper)
 	err := fs.DiffDirChanges(ctx, base, upper, fs.DiffSourceOverlayFS, cw.HandleChange)
 	if closeErr := cw.Close(); err == nil {

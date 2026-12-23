@@ -12,7 +12,7 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/netns"
 	"github.com/cruciblehq/crux/retry"
 	"github.com/cruciblehq/crux/worker/supervisor"
@@ -42,7 +42,7 @@ const everyPortUnprivileged = "0"
 // supervisor while it runs, and the caller that starts or stops the blueprint
 // otherwise. mu protects running and restarts, which are read from outside.
 type worker struct {
-	desc     manifest.Worker    // Worker as the description gives it.
+	desc     bundle.Worker      // Worker as the description gives it.
 	opts     agent.ExecOptions  // Container spec and environment of the main process.
 	cgroup   string             // Cgroup path of the worker, relative to the cgroup root.
 	delays   *retry.Backoff     // Delays before restarts.
@@ -58,7 +58,7 @@ type worker struct {
 
 // Starts each worker of b, with no restarts counted, and stops at the first
 // that fails to start.
-func (a *Agent) startWorkers(ctx context.Context, b *blueprint) error {
+func (a *Agent) startAllWorkers(ctx context.Context, b *blueprint) error {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			w.mu.Lock()
@@ -94,13 +94,18 @@ func (a *Agent) startWorker(ctx context.Context, b *blueprint, rp *replica, w *w
 		_ = netns.Remove(path)
 		return err
 	}
+	w.setRunning(ctr, path)
+	return nil
+}
+
+// Keeps that w runs in ctr from now, with its network namespace at path.
+func (w *worker) setRunning(ctr *container, path string) {
 	w.ctr = ctr
 	w.netns = path
 	w.started = time.Now()
 	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.running = true
-	w.mu.Unlock()
-	return nil
 }
 
 // Creates a network namespace at path, with the relaxation every container's
@@ -193,7 +198,7 @@ func (a *Agent) closeSocket(w *worker) error {
 
 // Closes the sockets of b's workers, logging the sockets that fail to close,
 // since the agent is closing.
-func (a *Agent) closeSockets(b *blueprint) {
+func (a *Agent) closeAllSockets(b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := a.closeSocket(w); err != nil {
@@ -259,10 +264,15 @@ func (a *Agent) superviseWorker(ctx context.Context, b *blueprint, rp *replica, 
 			logFailure("cannot start a worker again", "cruxd starts the worker again after the next delay. If it keeps failing, check the service image and that containerd is running.", err, "blueprint", b.id)
 			continue
 		}
-		w.mu.Lock()
-		w.restarts++
-		w.mu.Unlock()
+		w.countRestart()
 	}
+}
+
+// Counts one more restart of w.
+func (w *worker) countRestart() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.restarts++
 }
 
 // Waits for the container of w to exit, then removes it.
@@ -289,16 +299,12 @@ func (a *Agent) awaitWorkerExit(ctx context.Context, b *blueprint, rp *replica, 
 // their sockets, and removes its cgroups.
 //
 // Cleanup goes on when ctx ends.
-func (a *Agent) stopWorkers(ctx context.Context, b *blueprint) error {
-	b.cancel()
-	b.done.Wait()
+func (a *Agent) stopAllWorkers(ctx context.Context, b *blueprint) error {
+	b.stopSupervision()
 	ctx = context.WithoutCancel(ctx)
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
-			if err := a.discardWorker(ctx, w); err != nil {
-				return atWorker(err, rp.desc, w.desc)
-			}
-			if err := a.closeSocket(w); err != nil {
+			if err := a.stopWorker(ctx, w); err != nil {
 				return atWorker(err, rp.desc, w.desc)
 			}
 		}
@@ -306,8 +312,16 @@ func (a *Agent) stopWorkers(ctx context.Context, b *blueprint) error {
 	return removeNamespaceCgroup(b.namespace)
 }
 
+// Stops and removes the container of w, and closes its socket.
+func (a *Agent) stopWorker(ctx context.Context, w *worker) error {
+	if err := a.discardWorker(ctx, w); err != nil {
+		return err
+	}
+	return a.closeSocket(w)
+}
+
 // Wraps err, a failure of worker w of replica rp, with where the worker is in
 // its blueprint.
-func atWorker(err error, rp manifest.Replica, w manifest.Worker) error {
+func atWorker(err error, rp bundle.Replica, w bundle.Worker) error {
 	return crex.AtName(crex.AtName(err, "worker", w.Name), "replica", rp.ID)
 }

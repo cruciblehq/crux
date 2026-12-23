@@ -45,11 +45,11 @@ func changedDirs(t *testing.T) (string, string) {
 	return base, upper
 }
 
-func TestWriteChanges(t *testing.T) {
+func TestWriteAllChanges(t *testing.T) {
 	base, upper := changedDirs(t)
 	var out bytes.Buffer
-	if err := writeChanges(context.Background(), &out, base, upper); err != nil {
-		t.Fatalf("writeChanges() = %v", err)
+	if err := writeAllChanges(context.Background(), &out, base, upper); err != nil {
+		t.Fatalf("writeAllChanges() = %v", err)
 	}
 	got := entries(t, out.Bytes())
 	for _, name := range []string{"etc/changed", "etc/added"} {
@@ -62,7 +62,7 @@ func TestWriteChanges(t *testing.T) {
 	}
 }
 
-func TestWriteChangesWhiteout(t *testing.T) {
+func TestWriteAllChangesWhiteout(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("creating an overlay whiteout takes root")
 	}
@@ -71,8 +71,8 @@ func TestWriteChangesWhiteout(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := writeChanges(context.Background(), &out, base, upper); err != nil {
-		t.Fatalf("writeChanges() = %v", err)
+	if err := writeAllChanges(context.Background(), &out, base, upper); err != nil {
+		t.Fatalf("writeAllChanges() = %v", err)
 	}
 	if got := entries(t, out.Bytes()); got["etc/.wh.kept"] == nil {
 		t.Errorf("entry etc/.wh.kept missing, have %v", got)
@@ -84,11 +84,11 @@ func testBlock() idBlock {
 	return idBlock(min(os.Getuid(), os.Getgid()))
 }
 
-func TestShiftChanges(t *testing.T) {
+func TestShiftAllChanges(t *testing.T) {
 	base, upper := changedDirs(t)
 	var out bytes.Buffer
-	if err := shiftChanges(context.Background(), &out, base, upper, testBlock()); err != nil {
-		t.Fatalf("shiftChanges() = %v", err)
+	if err := shiftAllChanges(context.Background(), &out, base, upper, testBlock()); err != nil {
+		t.Fatalf("shiftAllChanges() = %v", err)
 	}
 	hdr := entries(t, out.Bytes())["etc/added"]
 	wantUID, wantGID := os.Getuid()-int(testBlock()), os.Getgid()-int(testBlock())
@@ -97,11 +97,11 @@ func TestShiftChanges(t *testing.T) {
 	}
 }
 
-func TestShiftChangesOwnerOutsideBlock(t *testing.T) {
+func TestShiftAllChangesOwnerOutsideBlock(t *testing.T) {
 	base, upper := changedDirs(t)
-	err := shiftChanges(context.Background(), io.Discard, base, upper, testBlock()+1)
+	err := shiftAllChanges(context.Background(), io.Discard, base, upper, testBlock()+1)
 	if !errors.Is(err, archive.ErrInvalidArchive) {
-		t.Errorf("shiftChanges() = %v, want %v", err, archive.ErrInvalidArchive)
+		t.Errorf("shiftAllChanges() = %v, want %v", err, archive.ErrInvalidArchive)
 	}
 }
 

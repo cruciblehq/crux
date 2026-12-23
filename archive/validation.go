@@ -71,7 +71,7 @@ func validateHardlink(dest, linkname string) (string, error) {
 	if target == "" {
 		return "", crex.Newf(ErrInvalidPath, "hard link target %q is the destination itself", linkname)
 	}
-	if err := validatePathComponents(dest, filepath.Dir(target)); err != nil {
+	if err := validateAllPathComponents(dest, filepath.Dir(target)); err != nil {
 		return "", err
 	}
 	return target, nil
@@ -84,7 +84,7 @@ func validateHardlink(dest, linkname string) (string, error) {
 // tree. This prevents directory traversal attacks via symlinks in intermediate
 // directories. dest must exist. Symlinks in dest's path are resolved before
 // the comparison.
-func validatePathComponents(dest, dir string) error {
+func validateAllPathComponents(dest, dir string) error {
 	cleanDest := filepath.Clean(dest)
 	rel, err := filepath.Rel(cleanDest, dir)
 	if err != nil {

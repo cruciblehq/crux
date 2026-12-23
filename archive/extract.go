@@ -154,7 +154,7 @@ func extractChecked(header *tar.Header, tr *tar.Reader, dest string) error {
 	if target == "" {
 		return nil
 	}
-	if err := validatePathComponents(dest, filepath.Dir(target)); err != nil {
+	if err := validateAllPathComponents(dest, filepath.Dir(target)); err != nil {
 		return err
 	}
 	return extractEntry(header, tr, dest, target)

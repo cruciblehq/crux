@@ -108,7 +108,7 @@ func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path 
 	pr, pw := io.Pipe()
 	go func() {
 		pw.CloseWithError(crex.Catch(func() error {
-			return streamEntries(ctx, cs, mfst.Layers, entries, pw)
+			return streamAllEntries(ctx, cs, mfst.Layers, entries, pw)
 		}))
 	}()
 	return pr, nil
@@ -174,14 +174,14 @@ func (a *Agent) importArchive(ctx context.Context, r io.Reader) (containerd.Imag
 	if err != nil {
 		return nil, err
 	}
-	if err := a.removeImageNames(ctx, imgs, rec.Name); err != nil {
+	if err := a.removeOtherImageNames(ctx, imgs, rec.Name); err != nil {
 		return nil, err
 	}
 	return containerd.NewImage(a.conn, rec), nil
 }
 
 // Removes the names of imgs from the namespace of ctx, except kept.
-func (a *Agent) removeImageNames(ctx context.Context, imgs []images.Image, kept string) error {
+func (a *Agent) removeOtherImageNames(ctx context.Context, imgs []images.Image, kept string) error {
 	is := a.conn.ImageService()
 	for _, img := range imgs {
 		if img.Name == kept {

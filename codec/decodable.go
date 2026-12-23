@@ -51,7 +51,7 @@ func (c *Codec) FromMap(src map[string]any, dst any) error {
 	if err := d.Decode(src); err != nil {
 		return err
 	}
-	return c.applyDefaults(reflect.ValueOf(dst), src)
+	return c.applyMissingDefaults(reflect.ValueOf(dst), src)
 }
 
 // Populates v from data in the given format.
@@ -83,10 +83,10 @@ func (c *Codec) forFormat(f Format) *Codec {
 
 // Decodes a single struct field from a map.
 //
-// Looks up the key from the field's struct tag in src. If present, the raw value is
-// decoded into the field with type coercion and hook dispatch. If absent,
-// the tag-declared default (if any) is applied. Returns a programming error
-// if fieldName does not exist on v's type or v is not a pointer to a struct.
+// Looks up the key from the field's struct tag in src. If present, the raw
+// value is decoded into the field with type coercion and hook dispatch. If
+// absent, the default (if any) is applied. Returns a programming error if
+// fieldName does not exist on v's type or v is not a pointer to a struct.
 func (c *Codec) Field(src map[string]any, v any, fieldName string) error {
 	field, sf, err := structField(v, fieldName)
 	if err != nil {
@@ -104,11 +104,10 @@ func (c *Codec) Field(src map[string]any, v any, fieldName string) error {
 	field.Set(decoded)
 
 	nested, _ := rawVal.(map[string]any)
-	return c.applyDefaults(field, nested)
+	return c.applyMissingDefaults(field, nested)
 }
 
-// Returns the field named name of the struct v points to, with its
-// description.
+// Returns the field named name of the struct v points to, with its description.
 //
 // Fails with an error that blames the developer when v is not a pointer to a
 // struct, or the struct has no such field.

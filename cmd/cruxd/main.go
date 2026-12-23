@@ -101,19 +101,19 @@ func serve(logger *slog.Logger, opts options) error {
 	}
 	s := server.New(agent, id, build)
 	srv := newServer(s, s.TLSConfig())
-	srv.RegisterOnShutdown(s.EndLeases)
+	srv.RegisterOnShutdown(s.EndAllLeases)
 	return run(logger, srv, ln)
 }
 
 // Starts the agent on containerd with opts and the workers' sockets
-// ([openSockets]), then recovers the instance's state ([recoverAgent]).
+// ([openConnector]), then recovers the instance's state ([recoverAgent]).
 func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
-	sockets, err := openSockets(opts, logger)
+	sockets, err := openConnector(opts, logger)
 	if err != nil {
 		return nil, err
 	}
 	cfg := agentConfig(opts)
-	agent, err := containerd.New(cfg, sockets)
+	agent, err := containerd.Open(cfg, sockets)
 	if err != nil {
 		return nil, crex.From(err).
 			Description(descStartAgent).
@@ -142,13 +142,13 @@ func agentConfig(opts options) containerd.Config {
 // Checks that the user and group IDs the agent assigns are free, and returns
 // the connector of the workers' sockets. The servers log to journald, with cruxd's
 // flags, and their failures go to logger.
-func openSockets(opts options, logger *slog.Logger) (*supervisor.Connector, error) {
+func openConnector(opts options, logger *slog.Logger) (*supervisor.Connector, error) {
 	if err := containerd.CheckIDs(); err != nil {
 		return nil, crex.From(err).
 			Description(descStartAgent).
 			Err()
 	}
-	sockets, err := supervisor.NewConnector(socketDir(), opts.Cruxw, opts.Log.args(), logger)
+	sockets, err := supervisor.OpenConnector(socketDir(), opts.Cruxw, opts.Log.args(), logger)
 	if err != nil {
 		return nil, crex.From(err).
 			Recovery("Make sure that %s can be written, then restart cruxd.", socketDir()).

@@ -53,15 +53,9 @@ func (b *Builder) Build(ctx context.Context, recipe manifest.Recipe, entrypoint 
 	if err != nil {
 		return crex.Wrap(ErrBuild, err)
 	}
-	defer func() {
-		// cruxd also removes the lease when the request that holds it ends, so
-		// a failure here is handled.
-		if err := b.agent.RemoveLease(context.WithoutCancel(ctx), lease); err != nil {
-			slog.Debug("lease of the build was not removed", "error", err)
-		}
-	}()
+	defer b.removeLease(ctx, lease)
 
-	ctr, err := b.runStages(ctx, lease, recipe)
+	ctr, err := b.runAllStages(ctx, lease, recipe)
 	if err != nil {
 		return err
 	}
@@ -71,11 +65,21 @@ func (b *Builder) Build(ctx context.Context, recipe manifest.Recipe, entrypoint 
 	return b.exportImage(ctx, ctr, w)
 }
 
+// Removes the build's lease, even when ctx has ended.
+//
+// cruxd also removes the lease when the request that holds it ends, so a
+// failure here is handled, and only logged at debug level.
+func (b *Builder) removeLease(ctx context.Context, lease agent.LeaseID) {
+	if err := b.agent.RemoveLease(context.WithoutCancel(ctx), lease); err != nil {
+		slog.Debug("lease of the build was not removed", "error", err)
+	}
+}
+
 // Runs recipe's stages in order in the lease, and returns the container of the
 // last stage.
 //
 // Each earlier stage's container is removed when the next stage starts.
-func (b *Builder) runStages(ctx context.Context, lease agent.LeaseID, recipe manifest.Recipe) (agent.ContainerID, error) {
+func (b *Builder) runAllStages(ctx context.Context, lease agent.LeaseID, recipe manifest.Recipe) (agent.ContainerID, error) {
 	stageImages := make(map[string]agent.ImageID)
 	var current agent.ContainerID
 	for i := range recipe {

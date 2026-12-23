@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/retry"
 	"github.com/cruciblehq/crux/worker"
 	"github.com/cruciblehq/crux/worker/control"
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Description of errors from [NewConnector].
+// Description of errors from [OpenConnector].
 const descCreateConnector = "cannot prepare the sockets of the workers"
 
 // User ID of root.
@@ -46,13 +46,13 @@ type Connector struct {
 // dir is reset: created again, empty, and reachable only by the current user.
 // A server that exits on its own is started again, and its exit goes to logger.
 // A nil logger discards it.
-func NewConnector(dir, program string, args []string, logger *slog.Logger) (*Connector, error) {
-	return newJournaledConnector(dir, program, args, journalSocket, logger)
+func OpenConnector(dir, program string, args []string, logger *slog.Logger) (*Connector, error) {
+	return openJournaledConnector(dir, program, args, journalSocket, logger)
 }
 
-// Creates the connector as [NewConnector] does, with the servers writing their log
-// to the journald socket at journal.
-func newJournaledConnector(dir, program string, args []string, journal string, logger *slog.Logger) (*Connector, error) {
+// Creates the connector as [OpenConnector] does, with the servers writing their
+// log to the journald socket at journal.
+func openJournaledConnector(dir, program string, args []string, journal string, logger *slog.Logger) (*Connector, error) {
 	restarts, err := retry.NewExponential(minRestartDelay, 2, maxRestartDelay)
 	if err != nil {
 		return nil, crex.From(err).
@@ -130,7 +130,7 @@ func (o *Connector) dialJournal() (*os.File, error) {
 // of its own below it ([control.ServerCgroup]), and answers only processes in
 // the other cgroups below it. It runs as serverID, which no other process may
 // use. Fails with [ErrInvalidUserID] when serverID is root's.
-func (o *Connector) Open(id manifest.BlueprintID, replica manifest.Replica, w manifest.Worker, cgroupPath string, serverID uint32) (*Socket, error) {
+func (o *Connector) Open(id bundle.BlueprintID, replica bundle.Replica, w bundle.Worker, cgroupPath string, serverID uint32) (*Socket, error) {
 	if serverID == rootID {
 		return nil, crex.Fail(ErrInvalidUserID).
 			Description(descOpenSocket).

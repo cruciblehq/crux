@@ -35,7 +35,7 @@ func (a *Agent) ImportContainerFiles(ctx context.Context, id agent.ContainerID, 
 // r must be an uncompressed tar archive. Entries are applied as absolute paths
 // within the container filesystem, preserving all permissions, timestamps, and
 // ownership, which moves from image IDs to the IDs of the container's block
-// ([archive.ShiftIDs]). OCI whiteout entries follow standard layer semantics.
+// ([archive.ShiftAllIDs]). OCI whiteout entries follow standard layer semantics.
 // Changes accumulate in the snapshot. The container's main process is not
 // affected. The tar is written to the content store and applied by the
 // containerd diff service, which mounts the snapshot itself. The agent never
@@ -59,7 +59,7 @@ func (c *container) importFiles(ctx context.Context, r io.Reader) error {
 	}
 
 	desc, err := writeLayerBlob(leaseCtx, c.conn.ContentStore(), ocispec.MediaTypeImageLayer, func(w io.Writer) error {
-		return archive.ShiftIDs(w, r, 0, uint32(c.ids), mappedIDs)
+		return archive.ShiftAllIDs(w, r, 0, uint32(c.ids), mappedIDs)
 	})
 	if err != nil {
 		return err

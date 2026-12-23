@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 func testRecord(running bool) blueprintRecord {
@@ -26,12 +26,12 @@ func TestBlueprintRecordRoundTrip(t *testing.T) {
 	if err := writeBlueprintRecord(dir, in); err != nil {
 		t.Fatalf("writeBlueprintRecord() = %v", err)
 	}
-	records, err := readBlueprintRecords(dir)
+	records, err := readAllBlueprintRecords(dir)
 	if err != nil {
-		t.Fatalf("readBlueprintRecords() = %v", err)
+		t.Fatalf("readAllBlueprintRecords() = %v", err)
 	}
 	if len(records) != 1 {
-		t.Fatalf("readBlueprintRecords() = %d records, want 1", len(records))
+		t.Fatalf("readAllBlueprintRecords() = %d records, want 1", len(records))
 	}
 	if !reflect.DeepEqual(records[0], in) {
 		t.Errorf("record = %+v, want %+v", records[0], in)
@@ -46,12 +46,12 @@ func TestWriteBlueprintRecordReplacesRunning(t *testing.T) {
 	if err := writeBlueprintRecord(dir, testRecord(false)); err != nil {
 		t.Fatal(err)
 	}
-	records, err := readBlueprintRecords(dir)
+	records, err := readAllBlueprintRecords(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(records) != 1 {
-		t.Fatalf("readBlueprintRecords() = %d records, want 1", len(records))
+		t.Fatalf("readAllBlueprintRecords() = %d records, want 1", len(records))
 	}
 	if records[0].Running {
 		t.Error("Running = true, want false")
@@ -73,7 +73,7 @@ func TestBlueprintRecordMode(t *testing.T) {
 }
 
 func TestBlueprintRecordPath(t *testing.T) {
-	got := blueprintRecordPath("/state", manifest.BlueprintID{
+	got := blueprintRecordPath("/state", bundle.BlueprintID{
 		Name:    "acme/shop",
 		Version: "1.2.3",
 	})
@@ -82,13 +82,13 @@ func TestBlueprintRecordPath(t *testing.T) {
 	}
 }
 
-func TestReadBlueprintRecordsMissingDirectory(t *testing.T) {
-	records, err := readBlueprintRecords("/does/not/exist")
+func TestReadAllBlueprintRecordsMissingDirectory(t *testing.T) {
+	records, err := readAllBlueprintRecords("/does/not/exist")
 	if err != nil {
-		t.Errorf("readBlueprintRecords() = %v, want nil", err)
+		t.Errorf("readAllBlueprintRecords() = %v, want nil", err)
 	}
 	if len(records) != 0 {
-		t.Errorf("readBlueprintRecords() = %d records, want 0", len(records))
+		t.Errorf("readAllBlueprintRecords() = %d records, want 0", len(records))
 	}
 }
 
@@ -100,12 +100,12 @@ func TestRemoveBlueprintRecord(t *testing.T) {
 	if err := removeBlueprintRecord(dir, testBlueprintID); err != nil {
 		t.Fatalf("removeBlueprintRecord() = %v", err)
 	}
-	records, err := readBlueprintRecords(dir)
+	records, err := readAllBlueprintRecords(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(records) != 0 {
-		t.Errorf("readBlueprintRecords() = %d records, want 0", len(records))
+		t.Errorf("readAllBlueprintRecords() = %d records, want 0", len(records))
 	}
 }
 

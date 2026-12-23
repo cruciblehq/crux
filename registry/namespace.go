@@ -57,7 +57,7 @@ func (ns *Namespace) Validate() error {
 	if err := validateCount(ns.ResourceCount); err != nil {
 		return crex.Wrap(ErrInvalidNamespace, err)
 	}
-	if err := validateTimestamps(ns.CreatedAt, ns.UpdatedAt); err != nil {
+	if err := validateAllTimestamps(ns.CreatedAt, ns.UpdatedAt); err != nil {
 		return crex.Wrap(ErrInvalidNamespace, err)
 	}
 	return nil

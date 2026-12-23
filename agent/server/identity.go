@@ -110,7 +110,7 @@ func load(dir string) (*Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	crl, err := loadRevocations(dir, root)
+	crl, err := loadRevocationList(dir, root)
 	if err != nil {
 		return nil, err
 	}
@@ -173,12 +173,12 @@ func loadCertificate(dir, name string) (*x509.Certificate, error) {
 }
 
 // Reads the revocation list saved in dir and checks that root signed it.
-func loadRevocations(dir string, root *x509.Certificate) (*x509.RevocationList, error) {
+func loadRevocationList(dir string, root *x509.Certificate) (*x509.RevocationList, error) {
 	der, err := os.ReadFile(filepath.Join(dir, revocationsFile))
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidIdentity, err)
 	}
-	crl, err := trust.ParseRevocations(der, root)
+	crl, err := trust.ParseRevocationList(der, root)
 	if err != nil {
 		return nil, crex.Wrap(ErrInvalidIdentity, err)
 	}
@@ -262,7 +262,7 @@ func (i *Identity) certificate() *tls.Certificate {
 }
 
 // Returns the newest revocation list the agent has seen.
-func (i *Identity) revocations() *x509.RevocationList {
+func (i *Identity) revocationList() *x509.RevocationList {
 	i.mu.RLock()
 	defer i.mu.RUnlock()
 	return i.crl
@@ -273,7 +273,7 @@ func (i *Identity) revocations() *x509.RevocationList {
 // The config reads the certificate and revocation list on every handshake, so
 // it follows enrollment and newer lists without being rebuilt.
 func (i *Identity) tlsConfig() *tls.Config {
-	return trust.ServerConfig(i.certificate, i.root, i.revocations)
+	return trust.ServerConfig(i.certificate, i.root, i.revocationList)
 }
 
 // Returns the token proof for the TLS session in state.
@@ -368,8 +368,8 @@ func (i *Identity) checkCertificate(der []byte) (*x509.Certificate, error) {
 // An older or equal list is ignored. Before enrollment the list is kept only
 // in memory, and enrollment saves it. Returns an error when the list is not
 // valid.
-func (i *Identity) updateRevocations(der []byte) error {
-	crl, err := trust.ParseRevocations(der, i.root)
+func (i *Identity) updateRevocationList(der []byte) error {
+	crl, err := trust.ParseRevocationList(der, i.root)
 	if err != nil {
 		return err
 	}

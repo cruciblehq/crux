@@ -17,7 +17,7 @@ func shiftEntry(t *testing.T, hdr *tar.Header, from, to uint32) (*tar.Header, er
 	t.Helper()
 	data := tarBytes(t, entry{hdr, ""})
 	var out bytes.Buffer
-	if err := ShiftIDs(&out, bytes.NewReader(data), from, to, testSize); err != nil {
+	if err := ShiftAllIDs(&out, bytes.NewReader(data), from, to, testSize); err != nil {
 		return nil, err
 	}
 	return readHeaders(t, out.Bytes())[hdr.Name], nil
@@ -51,34 +51,34 @@ func xattr(hdr *tar.Header, name string) string {
 	return hdr.PAXRecords[paxXattrPrefix+name]
 }
 
-func TestShiftIDsOwnersDown(t *testing.T) {
+func TestShiftAllIDsOwnersDown(t *testing.T) {
 	hdr, err := shiftEntry(t, &tar.Header{Name: "f", Typeflag: tar.TypeReg, Mode: 0o644, Uid: int(testBase), Gid: int(testBase) + 5}, testBase, 0)
 	if err != nil {
-		t.Fatalf("ShiftIDs() = %v", err)
+		t.Fatalf("ShiftAllIDs() = %v", err)
 	}
 	if hdr.Uid != 0 || hdr.Gid != 5 {
 		t.Errorf("owner = %d:%d, want 0:5", hdr.Uid, hdr.Gid)
 	}
 }
 
-func TestShiftIDsOwnersUp(t *testing.T) {
+func TestShiftAllIDsOwnersUp(t *testing.T) {
 	hdr, err := shiftEntry(t, &tar.Header{Name: "f", Typeflag: tar.TypeReg, Mode: 0o644, Uid: 7, Gid: 9}, 0, testBase)
 	if err != nil {
-		t.Fatalf("ShiftIDs() = %v", err)
+		t.Fatalf("ShiftAllIDs() = %v", err)
 	}
 	if hdr.Uid != int(testBase)+7 || hdr.Gid != int(testBase)+9 {
 		t.Errorf("owner = %d:%d, want %d:%d", hdr.Uid, hdr.Gid, testBase+7, testBase+9)
 	}
 }
 
-func TestShiftIDsOwnerOutside(t *testing.T) {
+func TestShiftAllIDsOwnerOutside(t *testing.T) {
 	_, err := shiftEntry(t, &tar.Header{Name: "f", Typeflag: tar.TypeReg, Mode: 0o644, Uid: int(testSize), Gid: 0}, 0, testBase)
 	if !errors.Is(err, ErrInvalidArchive) {
-		t.Errorf("ShiftIDs() = %v, want %v", err, ErrInvalidArchive)
+		t.Errorf("ShiftAllIDs() = %v, want %v", err, ErrInvalidArchive)
 	}
 }
 
-func TestShiftIDsCapabilityToRevision2(t *testing.T) {
+func TestShiftAllIDsCapabilityToRevision2(t *testing.T) {
 	hdr, err := shiftEntry(t, &tar.Header{
 		Name:       "bin",
 		Typeflag:   tar.TypeReg,
@@ -88,14 +88,14 @@ func TestShiftIDsCapabilityToRevision2(t *testing.T) {
 		PAXRecords: map[string]string{paxXattrPrefix + xattrCapability: capability(capRevision3, testBase)},
 	}, testBase, 0)
 	if err != nil {
-		t.Fatalf("ShiftIDs() = %v", err)
+		t.Fatalf("ShiftAllIDs() = %v", err)
 	}
 	if got, want := xattr(hdr, xattrCapability), capability(capRevision2, 0); got != want {
 		t.Errorf("capability = %x, want %x", got, want)
 	}
 }
 
-func TestShiftIDsCapabilityRoot(t *testing.T) {
+func TestShiftAllIDsCapabilityRoot(t *testing.T) {
 	hdr, err := shiftEntry(t, &tar.Header{
 		Name:       "bin",
 		Typeflag:   tar.TypeReg,
@@ -103,14 +103,14 @@ func TestShiftIDsCapabilityRoot(t *testing.T) {
 		PAXRecords: map[string]string{paxXattrPrefix + xattrCapability: capability(capRevision3, 3)},
 	}, 0, testBase)
 	if err != nil {
-		t.Fatalf("ShiftIDs() = %v", err)
+		t.Fatalf("ShiftAllIDs() = %v", err)
 	}
 	if got, want := xattr(hdr, xattrCapability), capability(capRevision3, testBase+3); got != want {
 		t.Errorf("capability = %x, want %x", got, want)
 	}
 }
 
-func TestShiftIDsCapabilityRevision2Unchanged(t *testing.T) {
+func TestShiftAllIDsCapabilityRevision2Unchanged(t *testing.T) {
 	v2 := capability(capRevision2, 0)
 	hdr, err := shiftEntry(t, &tar.Header{
 		Name:       "bin",
@@ -119,14 +119,14 @@ func TestShiftIDsCapabilityRevision2Unchanged(t *testing.T) {
 		PAXRecords: map[string]string{paxXattrPrefix + xattrCapability: v2},
 	}, 0, testBase)
 	if err != nil {
-		t.Fatalf("ShiftIDs() = %v", err)
+		t.Fatalf("ShiftAllIDs() = %v", err)
 	}
 	if got := xattr(hdr, xattrCapability); got != v2 {
 		t.Errorf("capability = %x, want %x", got, v2)
 	}
 }
 
-func TestShiftIDsCapabilityMalformed(t *testing.T) {
+func TestShiftAllIDsCapabilityMalformed(t *testing.T) {
 	_, err := shiftEntry(t, &tar.Header{
 		Name:       "bin",
 		Typeflag:   tar.TypeReg,
@@ -134,11 +134,11 @@ func TestShiftIDsCapabilityMalformed(t *testing.T) {
 		PAXRecords: map[string]string{paxXattrPrefix + xattrCapability: capability(capRevision3, 0)[:capSizeV2]},
 	}, 0, testBase)
 	if !errors.Is(err, ErrInvalidArchive) {
-		t.Errorf("ShiftIDs() = %v, want %v", err, ErrInvalidArchive)
+		t.Errorf("ShiftAllIDs() = %v, want %v", err, ErrInvalidArchive)
 	}
 }
 
-func TestShiftIDsACL(t *testing.T) {
+func TestShiftAllIDsACL(t *testing.T) {
 	hdr, err := shiftEntry(t, &tar.Header{
 		Name:       "f",
 		Typeflag:   tar.TypeReg,
@@ -146,14 +146,14 @@ func TestShiftIDsACL(t *testing.T) {
 		PAXRecords: map[string]string{paxXattrPrefix + xattrACLAccess: acl(7, 9)},
 	}, 0, testBase)
 	if err != nil {
-		t.Fatalf("ShiftIDs() = %v", err)
+		t.Fatalf("ShiftAllIDs() = %v", err)
 	}
 	if got, want := xattr(hdr, xattrACLAccess), acl(testBase+7, testBase+9); got != want {
 		t.Errorf("acl = %x, want %x", got, want)
 	}
 }
 
-func TestShiftIDsACLMalformed(t *testing.T) {
+func TestShiftAllIDsACLMalformed(t *testing.T) {
 	_, err := shiftEntry(t, &tar.Header{
 		Name:       "f",
 		Typeflag:   tar.TypeReg,
@@ -161,25 +161,25 @@ func TestShiftIDsACLMalformed(t *testing.T) {
 		PAXRecords: map[string]string{paxXattrPrefix + xattrACLDefault: acl(7, 9)[:10]},
 	}, 0, testBase)
 	if !errors.Is(err, ErrInvalidArchive) {
-		t.Errorf("ShiftIDs() = %v, want %v", err, ErrInvalidArchive)
+		t.Errorf("ShiftAllIDs() = %v, want %v", err, ErrInvalidArchive)
 	}
 }
 
-func TestShiftIDsKeepsWhiteouts(t *testing.T) {
+func TestShiftAllIDsKeepsWhiteouts(t *testing.T) {
 	hdr, err := shiftEntry(t, &tar.Header{Name: "etc/.wh.hostname", Typeflag: tar.TypeReg}, testBase, 0)
 	if err != nil {
-		t.Fatalf("ShiftIDs() = %v", err)
+		t.Fatalf("ShiftAllIDs() = %v", err)
 	}
 	if hdr.Uid != 0 || hdr.Gid != 0 {
 		t.Errorf("owner = %d:%d, want 0:0", hdr.Uid, hdr.Gid)
 	}
 }
 
-func TestShiftIDsKeepsContent(t *testing.T) {
+func TestShiftAllIDsKeepsContent(t *testing.T) {
 	data := tarBytes(t, entry{&tar.Header{Name: "f", Typeflag: tar.TypeReg, Mode: 0o644, Size: 5}, "hello"})
 	var out bytes.Buffer
-	if err := ShiftIDs(&out, bytes.NewReader(data), 0, testBase, testSize); err != nil {
-		t.Fatalf("ShiftIDs() = %v", err)
+	if err := ShiftAllIDs(&out, bytes.NewReader(data), 0, testBase, testSize); err != nil {
+		t.Fatalf("ShiftAllIDs() = %v", err)
 	}
 	tr := tar.NewReader(&out)
 	if _, err := tr.Next(); err != nil {

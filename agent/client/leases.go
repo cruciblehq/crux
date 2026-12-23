@@ -58,7 +58,7 @@ func (c *Client) endLease(id agent.LeaseID) {
 }
 
 // Ends the requests that hold the client's leases.
-func (c *Client) endLeases() {
+func (c *Client) endAllLeases() {
 	c.mu.Lock()
 	ends := c.leases
 	c.leases = make(map[agent.LeaseID]func())

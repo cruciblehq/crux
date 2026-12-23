@@ -58,7 +58,7 @@ func (o *stepOutput) writer(stream string) io.Writer {
 //
 // Does nothing when debug logging is enabled, since the lines were already
 // logged as they arrived.
-func (o *stepOutput) logErrors(ctx context.Context) {
+func (o *stepOutput) logAllErrors(ctx context.Context) {
 	if slog.Default().Enabled(ctx, slog.LevelDebug) {
 		return
 	}

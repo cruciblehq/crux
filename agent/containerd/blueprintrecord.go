@@ -10,7 +10,7 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xos"
 )
 
@@ -22,7 +22,7 @@ const (
 
 // What the agent keeps of a blueprint across restarts.
 type blueprintRecord struct {
-	ID      manifest.BlueprintID     `codec:"id"`      // The blueprint's identity.
+	ID      bundle.BlueprintID       `codec:"id"`      // The blueprint's identity.
 	Info    agent.BlueprintInfo      `codec:"info"`    // Description the blueprint was created from, without its token.
 	Images  map[string]agent.ImageID `codec:"images"`  // Each service's image in the blueprint's store, by service ID.
 	Running bool                     `codec:"running"` // Whether the blueprint is running.
@@ -30,8 +30,7 @@ type blueprintRecord struct {
 
 // Writes rec into dir as its blueprint's record.
 //
-// Only the current user can read the record, since environments can hold
-// secrets.
+// Only the current user can read the record, since environments can hold secrets.
 func writeBlueprintRecord(dir string, rec blueprintRecord) error {
 	data, err := codec.Encode(rec, blueprintFormat)
 	if err != nil {
@@ -47,7 +46,7 @@ func writeBlueprintRecord(dir string, rec blueprintRecord) error {
 //
 // A missing directory holds no records. A record that cannot be decoded is an
 // error.
-func readBlueprintRecords(dir string) ([]blueprintRecord, error) {
+func readAllBlueprintRecords(dir string) ([]blueprintRecord, error) {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -85,7 +84,7 @@ func readBlueprintRecord(path string) (blueprintRecord, error) {
 // Removes the record of blueprint id from dir.
 //
 // A missing record is not an error.
-func removeBlueprintRecord(dir string, id manifest.BlueprintID) error {
+func removeBlueprintRecord(dir string, id bundle.BlueprintID) error {
 	if err := os.Remove(blueprintRecordPath(dir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return crex.Wrap(ErrBlueprint, err)
 	}
@@ -93,6 +92,6 @@ func removeBlueprintRecord(dir string, id manifest.BlueprintID) error {
 }
 
 // Returns the path of the record of blueprint id in dir.
-func blueprintRecordPath(dir string, id manifest.BlueprintID) string {
+func blueprintRecordPath(dir string, id bundle.BlueprintID) string {
 	return filepath.Join(dir, fmt.Sprintf("%s%s", id, blueprintRecordExt))
 }

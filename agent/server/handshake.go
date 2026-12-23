@@ -21,7 +21,7 @@ func (s *Server) handshake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.Revocations) > 0 {
-		if err := s.identity.updateRevocations(req.Revocations); err != nil {
+		if err := s.identity.updateRevocationList(req.Revocations); err != nil {
 			fail(w, err)
 			return
 		}

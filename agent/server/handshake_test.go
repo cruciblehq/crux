@@ -47,8 +47,8 @@ func TestHandshakeRevocations(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 	}
-	if n := id.revocations().Number.Int64(); n != 2 {
-		t.Errorf("revocations().Number = %d, want 2", n)
+	if n := id.revocationList().Number.Int64(); n != 2 {
+		t.Errorf("revocationList().Number = %d, want 2", n)
 	}
 }
 

@@ -20,7 +20,7 @@ const upperDirOption = "upperdir="
 // loses one falls back to its mode bits, whose group bits then hold the
 // list's mask, so committing it could widen who may use the file. Fails with
 // [agent.ErrUnsupportedFile] naming the first such file.
-func (c *container) refuseACLs(ctx context.Context) error {
+func (c *container) refuseAllACLs(ctx context.Context) error {
 	dir, err := c.upperDir(ctx)
 	if err != nil {
 		return err

@@ -29,19 +29,19 @@ func (ca testCA) revocations(t *testing.T, number int64, revoked ...*x509.Certif
 
 func (ca testCA) crl(t *testing.T, number int64, revoked ...*x509.Certificate) *x509.RevocationList {
 	t.Helper()
-	crl, err := ParseRevocations(ca.revocations(t, number, revoked...), ca.root)
+	crl, err := ParseRevocationList(ca.revocations(t, number, revoked...), ca.root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return crl
 }
 
-func TestParseRevocations(t *testing.T) {
+func TestParseRevocationList(t *testing.T) {
 	ca := newTestCA(t)
 
-	crl, err := ParseRevocations(ca.revocations(t, 4, ca.issuer), ca.root)
+	crl, err := ParseRevocationList(ca.revocations(t, 4, ca.issuer), ca.root)
 	if err != nil {
-		t.Fatalf("ParseRevocations() = %v, want nil", err)
+		t.Fatalf("ParseRevocationList() = %v, want nil", err)
 	}
 	if crl.Number.Int64() != 4 {
 		t.Errorf("Number = %s, want 4", crl.Number)
@@ -51,20 +51,20 @@ func TestParseRevocations(t *testing.T) {
 	}
 }
 
-func TestParseRevocationsOtherRoot(t *testing.T) {
+func TestParseRevocationListOtherRoot(t *testing.T) {
 	ca := newTestCA(t)
 	other := newTestCA(t)
 
-	if _, err := ParseRevocations(other.revocations(t, 1), ca.root); !errors.Is(err, ErrInvalidRevocations) {
-		t.Errorf("ParseRevocations() = %v, want %v", err, ErrInvalidRevocations)
+	if _, err := ParseRevocationList(other.revocations(t, 1), ca.root); !errors.Is(err, ErrInvalidRevocations) {
+		t.Errorf("ParseRevocationList() = %v, want %v", err, ErrInvalidRevocations)
 	}
 }
 
-func TestParseRevocationsMalformed(t *testing.T) {
+func TestParseRevocationListMalformed(t *testing.T) {
 	ca := newTestCA(t)
 
-	if _, err := ParseRevocations([]byte("not a list"), ca.root); !errors.Is(err, ErrInvalidRevocations) {
-		t.Errorf("ParseRevocations() = %v, want %v", err, ErrInvalidRevocations)
+	if _, err := ParseRevocationList([]byte("not a list"), ca.root); !errors.Is(err, ErrInvalidRevocations) {
+		t.Errorf("ParseRevocationList() = %v, want %v", err, ErrInvalidRevocations)
 	}
 }
 

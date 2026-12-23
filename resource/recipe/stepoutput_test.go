@@ -75,7 +75,7 @@ func TestStepOutputLogsAtDebug(t *testing.T) {
 	}
 }
 
-func TestStepOutputLogErrors(t *testing.T) {
+func TestStepOutputLogAllErrors(t *testing.T) {
 	records := captureLogs(t, slog.LevelInfo)
 	var out stepOutput
 	w := out.writer(logStreamStderr)
@@ -83,7 +83,7 @@ func TestStepOutputLogErrors(t *testing.T) {
 		fmt.Fprintf(w, "line %d\n", i)
 	}
 
-	out.logErrors(context.Background())
+	out.logAllErrors(context.Background())
 
 	if len(*records) != keptOutputLines {
 		t.Fatalf("len(records) = %d, want %d", len(*records), keptOutputLines)
@@ -94,12 +94,12 @@ func TestStepOutputLogErrors(t *testing.T) {
 	}
 }
 
-func TestStepOutputLogErrorsSkippedAtDebug(t *testing.T) {
+func TestStepOutputLogAllErrorsSkippedAtDebug(t *testing.T) {
 	records := captureLogs(t, slog.LevelDebug)
 	var out stepOutput
 	fmt.Fprintln(out.writer(logStreamStderr), "failed")
 
-	out.logErrors(context.Background())
+	out.logAllErrors(context.Background())
 
 	if len(*records) != 1 {
 		t.Errorf("len(records) = %d, want 1", len(*records))

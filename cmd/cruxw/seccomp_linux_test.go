@@ -15,7 +15,7 @@ func filteredChild() string {
 	if err := setNoNewPrivs(); err != nil {
 		return err.Error()
 	}
-	if err := restrictSyscalls(); err != nil {
+	if err := restrictOtherSyscalls(); err != nil {
 		return err.Error()
 	}
 	if os.Getpid() <= 0 {
@@ -33,7 +33,7 @@ func filteredChild() string {
 	return ""
 }
 
-func TestRestrictSyscalls(t *testing.T) {
+func TestRestrictOtherSyscalls(t *testing.T) {
 	runChild(t, "seccomp")
 }
 

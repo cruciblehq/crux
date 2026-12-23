@@ -71,7 +71,7 @@ func openSocket(dir string, o *Connector, a control.Assignment, serverID uint32)
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
-	s, err := newSocket(dir, o, a, serverID)
+	s, err := listenSocket(dir, o, a, serverID)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func openSocket(dir string, o *Connector, a control.Assignment, serverID uint32)
 // Kills whatever an earlier run left in the cgroup of a's server, listens in
 // dir, and returns the socket, to be served as serverID. Nothing serves the
 // socket yet.
-func newSocket(dir string, o *Connector, a control.Assignment, serverID uint32) (*Socket, error) {
+func listenSocket(dir string, o *Connector, a control.Assignment, serverID uint32) (*Socket, error) {
 	serverCgroup := control.ServerCgroup(a.Cgroup)
 	if err := killLeftovers(context.Background(), serverCgroup); err != nil {
 		return nil, crex.From(err).

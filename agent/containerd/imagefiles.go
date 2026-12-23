@@ -28,7 +28,7 @@ func collectLayerEntries(ctx context.Context, cs content.Store, layers []ocispec
 	srcClean := path.Clean(src)
 	entries := make(map[string]ocispec.Descriptor)
 	for _, layer := range layers {
-		if err := scanLayerRefs(ctx, cs, layer, srcClean, entries); err != nil {
+		if err := scanLayer(ctx, cs, layer, srcClean, entries); err != nil {
 			return nil, err
 		}
 	}
@@ -39,7 +39,7 @@ func collectLayerEntries(ctx context.Context, cs content.Store, layers []ocispec
 // matching path under srcClean.
 //
 // Whiteout entries are applied. File data is always discarded without buffering.
-func scanLayerRefs(ctx context.Context, cs content.Store, layer ocispec.Descriptor, srcClean string, entries map[string]ocispec.Descriptor) error {
+func scanLayer(ctx context.Context, cs content.Store, layer ocispec.Descriptor, srcClean string, entries map[string]ocispec.Descriptor) error {
 	lr, err := openLayerReader(ctx, cs, layer)
 	if err != nil {
 		return err
@@ -119,7 +119,7 @@ func applyWhiteout(entries map[string]ocispec.Descriptor, layer ocispec.Descript
 //
 // Layers are visited in their original order. Only the winning entry per path
 // is streamed; no file data is buffered.
-func streamEntries(ctx context.Context, cs content.Store, layers []ocispec.Descriptor, entries map[string]ocispec.Descriptor, w io.Writer) error {
+func streamAllEntries(ctx context.Context, cs content.Store, layers []ocispec.Descriptor, entries map[string]ocispec.Descriptor, w io.Writer) error {
 	tw := tar.NewWriter(w)
 	for _, layer := range layers {
 		names := namesIn(entries, layer)

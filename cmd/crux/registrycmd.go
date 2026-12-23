@@ -153,7 +153,7 @@ func registryCredentialPath(name string) string {
 }
 
 // Returns the credential stored for the registry called name, or an empty string.
-func registryCredential(name string) (string, error) {
+func readRegistryCredential(name string) (string, error) {
 	credential, err := os.ReadFile(registryCredentialPath(name))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
@@ -252,7 +252,7 @@ func (rc registryCredentials) Credential(_ context.Context, r reference.Registry
 	if !ok {
 		return "", nil
 	}
-	return registryCredential(name)
+	return readRegistryCredential(name)
 }
 
 // Checks that name can name a registry, as [registryNameRule] describes.

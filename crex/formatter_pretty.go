@@ -60,7 +60,7 @@ func (f *PrettyFormatter) Write(w io.Writer, rctx *RecordContext) error {
 		return true
 	})
 	sb.WriteString("\n")
-	f.writeFields(&sb, append(errFields, attrFields...))
+	f.writeAllFields(&sb, append(errFields, attrFields...))
 	_, err := io.WriteString(w, sb.String())
 	return err
 }
@@ -155,7 +155,7 @@ func flatten(attr slog.Attr) []slog.Attr {
 // Writes fields one per line, indented below the message, with values aligned.
 //
 // A value of more than one line keeps its alignment on the next lines.
-func (f *PrettyFormatter) writeFields(sb *strings.Builder, fields []slog.Attr) {
+func (f *PrettyFormatter) writeAllFields(sb *strings.Builder, fields []slog.Attr) {
 	width := 0
 	for _, field := range fields {
 		width = max(width, len(field.Key))

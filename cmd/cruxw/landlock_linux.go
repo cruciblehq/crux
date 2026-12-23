@@ -65,7 +65,7 @@ func restrictAccess() error {
 	if err := allowProc(ruleset); err != nil {
 		return err
 	}
-	return restrictThreads(ruleset)
+	return restrictAllThreads(ruleset)
 }
 
 // Returns the version of the kernel's Landlock interface.
@@ -137,7 +137,7 @@ func allowProc(ruleset int) error {
 }
 
 // Restricts every thread of cruxw to ruleset.
-func restrictThreads(ruleset int) error {
+func restrictAllThreads(ruleset int) error {
 	_, _, errno := syscall.AllThreadsSyscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(ruleset), 0, 0)
 	if errno == syscall.ENOTSUP {
 		return cgoError(errno, descRestrict)

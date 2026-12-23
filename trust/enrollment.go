@@ -39,7 +39,7 @@ func (e Enrollment) Verify() (*x509.Certificate, *x509.RevocationList, error) {
 	if _, ok := root.PublicKey.(ed25519.PublicKey); !ok {
 		return nil, nil, crex.Newf(ErrInvalidEnrollment, "root certificate has key type %T where an Ed25519 key is expected", root.PublicKey)
 	}
-	crl, err := ParseRevocations(e.Revocations, root)
+	crl, err := ParseRevocationList(e.Revocations, root)
 	if err != nil {
 		return nil, nil, crex.Wrap(ErrInvalidEnrollment, err)
 	}
