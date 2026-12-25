@@ -81,7 +81,7 @@ func (m *Manifest) validateConfig() error {
 	}
 	v, ok := m.Config.(codec.Validatable)
 	if !ok {
-		return crex.Newf(ErrInvalidManifest, "config type %T is not validatable", m.Config)
+		return crex.Newf(ErrInvalidManifest, "configuration type %T is not validatable", m.Config)
 	}
 	if err := v.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidManifest, err)

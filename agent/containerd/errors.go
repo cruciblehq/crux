@@ -8,6 +8,6 @@ var (
 	ErrContainer     = crex.New("container operation failed")
 	ErrBlueprint     = crex.New("blueprint operation failed")
 	ErrPull          = crex.New("pull failed")
-	ErrInvalidConfig = crex.New("invalid config")
+	ErrInvalidConfig = crex.New("invalid configuration")
 	ErrIDExists      = crex.New("user or group ID exists")
 )

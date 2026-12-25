@@ -50,7 +50,7 @@ func (c *Compute) Validate() error {
 	}
 	v, ok := c.Config.(codec.Validatable)
 	if !ok {
-		return crex.Newf(ErrInvalidCompute, "config type %T is not validatable", c.Config)
+		return crex.Newf(ErrInvalidCompute, "configuration type %T is not validatable", c.Config)
 	}
 	if err := v.Validate(); err != nil {
 		return err

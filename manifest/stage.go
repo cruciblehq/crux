@@ -74,7 +74,7 @@ func (s *Stage) Validate() error {
 	}
 
 	if len(s.Args) > 0 && s.From == "" {
-		return crex.Newf(ErrInvalidStage, "the stage has args but no base image to pass them to")
+		return crex.Newf(ErrInvalidStage, "the stage has arguments but no base image to pass them to")
 	}
 	if err := s.Args.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidStage, err)

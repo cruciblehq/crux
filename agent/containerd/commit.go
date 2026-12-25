@@ -272,7 +272,7 @@ func gcLabels(config ocispec.Descriptor, layers []ocispec.Descriptor) map[string
 func writeConfigBlob(ctx context.Context, cs content.Store, cfg ocispec.Image) (ocispec.Descriptor, error) {
 	data, err := json.Marshal(cfg)
 	if err != nil {
-		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "encode config")
+		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "encode image configuration")
 	}
 	desc := ocispec.Descriptor{
 		MediaType: ocispec.MediaTypeImageConfig,
@@ -283,7 +283,7 @@ func writeConfigBlob(ctx context.Context, cs content.Store, cfg ocispec.Image) (
 		fmt.Sprintf("%s-%s", configBlobRefPrefix, desc.Digest.Encoded()),
 		bytes.NewReader(data), desc,
 	); err != nil {
-		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "write config")
+		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "write image configuration")
 	}
 	return desc, nil
 }

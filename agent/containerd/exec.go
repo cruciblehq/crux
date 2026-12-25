@@ -103,7 +103,7 @@ func (c *container) execProcess(ctx context.Context, stdout, stderr io.Writer, c
 func (c *container) startExec(ctx context.Context, creator cio.Creator, command string, opts *agent.ExecOptions) (containerd.Process, <-chan containerd.ExitStatus, error) {
 	spec, err := c.ctr.Spec(ctx)
 	if err != nil {
-		return nil, nil, crex.Wrapf(ErrContainer, err, "could not get container spec")
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not get the container's spec")
 	}
 	proc, err := buildExecProcess(spec, command, opts)
 	if err != nil {

@@ -236,7 +236,7 @@ func (b *Builder) stagePath(ctx context.Context, stageName string, img agent.Ima
 	}
 	cfg, err := b.agent.ReadImageConfig(ctx, img)
 	if err != nil {
-		return "", crex.Wrapf(ErrBuild, err, "read config of stage %q", stageName)
+		return "", crex.Wrapf(ErrBuild, err, "read image configuration of stage %q", stageName)
 	}
 	return path.Join(cmp.Or(cfg.WorkingDir, "/"), srcPath), nil
 }
@@ -256,11 +256,11 @@ func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.ContainerID, 
 
 	cfg, err := b.agent.ReadContainerImageConfig(ctx, ctr)
 	if err != nil {
-		return crex.Wrapf(ErrBuild, err, "read config")
+		return crex.Wrapf(ErrBuild, err, "read image configuration")
 	}
 	applyConfigModifiers(&cfg, step)
 	if err := b.agent.UpdateContainerImageConfig(ctx, ctr, cfg); err != nil {
-		return crex.Wrapf(ErrBuild, err, "write config")
+		return crex.Wrapf(ErrBuild, err, "write image configuration")
 	}
 	return nil
 }

@@ -44,8 +44,8 @@ func TestComputeValidate_NotValidatable(t *testing.T) {
 		Type:   ComputeTypeLocal,
 		Config: "raw",
 	}
-	if err := c.Validate(); !errors.Is(err, ErrInvalidCompute) || crex.Reason(err) != "config type string is not validatable" {
-		t.Errorf("Validate() = %v, want %v for the config type", err, ErrInvalidCompute)
+	if err := c.Validate(); !errors.Is(err, ErrInvalidCompute) || crex.Reason(err) != "configuration type string is not validatable" {
+		t.Errorf("Validate() = %v, want %v for the configuration type", err, ErrInvalidCompute)
 	}
 }
 

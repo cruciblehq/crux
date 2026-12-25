@@ -227,11 +227,11 @@ func readImageConfig(ctx context.Context, cs content.Store, target ocispec.Descr
 	}
 	configData, err := content.ReadBlob(ctx, cs, mfst.Config)
 	if err != nil {
-		return ocispec.Manifest{}, ocispec.Image{}, crex.Wrapf(ErrContainer, err, "could not read image config")
+		return ocispec.Manifest{}, ocispec.Image{}, crex.Wrapf(ErrContainer, err, "could not read image configuration")
 	}
 	var cfg ocispec.Image
 	if err := json.Unmarshal(configData, &cfg); err != nil {
-		return ocispec.Manifest{}, ocispec.Image{}, crex.Wrapf(ErrContainer, err, "could not decode image config")
+		return ocispec.Manifest{}, ocispec.Image{}, crex.Wrapf(ErrContainer, err, "could not decode image configuration")
 	}
 	return mfst, cfg, nil
 }

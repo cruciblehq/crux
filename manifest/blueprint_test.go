@@ -206,7 +206,7 @@ func TestBlueprintValidate(t *testing.T) {
 					{Ref: Ref{ID: "api", Ref: ""}},
 				},
 			},
-			"the ref names no resource (at service 1)",
+			"the reference names no resource (at service 1)",
 		},
 		{
 			"missing service id",
@@ -215,7 +215,7 @@ func TestBlueprintValidate(t *testing.T) {
 					{Ref: Ref{Ref: "ns/api 1.0.0"}},
 				},
 			},
-			`the service with ref "ns/api 1.0.0" has no ID (at service 1)`,
+			`the service with reference "ns/api 1.0.0" has no ID (at service 1)`,
 		},
 		{
 			"duplicate service id",

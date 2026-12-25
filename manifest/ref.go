@@ -42,7 +42,7 @@ func (r *Ref) Validate() error {
 		}
 	}
 	if r.Ref == "" {
-		return crex.Newf(ErrInvalidRef, "the ref names no resource")
+		return crex.Newf(ErrInvalidRef, "the reference names no resource")
 	}
 	if err := r.Args.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidRef, err)
@@ -59,7 +59,7 @@ func (r *Ref) validateService() error {
 		return crex.Wrap(ErrInvalidService, err)
 	}
 	if r.ID == "" {
-		return crex.Newf(ErrInvalidService, "the service with ref %q has no ID", r.Ref)
+		return crex.Newf(ErrInvalidService, "the service with reference %q has no ID", r.Ref)
 	}
 	if _, err := reference.Parse(r.Ref, string(TypeService)); err != nil {
 		return crex.AtName(crex.Wrap(ErrInvalidService, err), "service", r.ID)

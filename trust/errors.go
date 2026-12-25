@@ -3,7 +3,7 @@ package trust
 import "github.com/cruciblehq/crux/crex"
 
 var (
-	ErrInvalidInstanceID  = crex.New("invalid instance id")
+	ErrInvalidInstanceID  = crex.New("invalid instance ID")
 	ErrInvalidRevocations = crex.New("invalid revocation list")
 	ErrInvalidProof       = crex.New("invalid enrollment proof")
 	ErrInvalidEnrollment  = crex.New("invalid enrollment")
