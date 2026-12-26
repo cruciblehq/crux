@@ -20,12 +20,14 @@ const (
 	machineType      = "machine"         // Registry resource type for the machine image.
 	machineNamespace = "crucible"        // Registry namespace for the machine image.
 	machineName      = "machine-default" // Registry resource name for the machine image.
-	machineVersion   = "0.7.0"           // Pinned machine image version.
+	machineVersion   = "0.8.0"           // Pinned machine image version.
 )
 
 // Value of [runtime.GOARCH] on 64-bit ARM.
 const goarchARM64 = "arm64"
 
+// Reason of a failure to build the pinned machine image's reference from its
+// constants.
 const reasonMachineReference = "the machine image reference is not valid"
 
 // Ensures the default machine disk image is available in the local cache.
