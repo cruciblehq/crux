@@ -36,7 +36,7 @@ func (c *Client) ExportImage(ctx context.Context, image agent.ImageID, w io.Writ
 		return err
 	}
 	if _, err := io.Copy(w, resp.Body); err != nil {
-		return crex.Wrap(ErrCruxd, err)
+		return crex.Wrapf(ErrCruxd, err, "the archive of image %s could not be received", image)
 	}
 	return nil
 }
@@ -64,7 +64,7 @@ func (c *Client) ExportImageFiles(ctx context.Context, image agent.ImageID, path
 	return resp.Body, nil
 }
 
-// Returns the image's config.
+// Returns the image's configuration.
 func (c *Client) ReadImageConfig(ctx context.Context, image agent.ImageID) (agent.ImageConfig, error) {
 	var cfg agent.ImageConfig
 	if err := c.call(ctx, http.MethodGet, agent.ImageConfigPath(image), subject{image: image}, message{}, http.StatusOK, message{

@@ -60,9 +60,8 @@ func NewBuilder(src registry.Source, dir, env string, resource manifest.Resource
 
 // Builds the blueprint described by cfg and writes its plan to w.
 //
-// The plan references every service but does not include the service
-// manifests or their runtime configs. The deployer pulls those separately
-// when needed.
+// The plan references every service but does not include the service manifests
+// or their runtime configurations. The deployer pulls those separately.
 func (b *Builder) Build(ctx context.Context, cfg *manifest.Blueprint, w io.Writer) error {
 	p, err := b.Plan(ctx, cfg)
 	if err != nil {
@@ -284,7 +283,7 @@ func validateEnv(schema *manifest.Schema, env *manifest.Env) error {
 }
 
 // Loads a service's manifest and returns the service as the plan holds it,
-// without its ingress, with the manifest's resource and config.
+// without its ingress, with the manifest's resource and configuration.
 //
 // The service is pulled through the builder's source, from its registry or by
 // copying the local bundle it names, resolved against the builder's directory
@@ -333,7 +332,7 @@ func readConfig[T any](dir string) (T, error) {
 func readManifest(dir string) (*manifest.Manifest, error) {
 	f, err := os.Open(filepath.Join(dir, manifest.ManifestFile))
 	if err != nil {
-		return nil, crex.Wrap(ErrBuildPlan, crex.Explain(err))
+		return nil, crex.Wrapf(ErrBuildPlan, crex.Explain(err), "file %s could not be opened", filepath.Join(dir, manifest.ManifestFile))
 	}
 	defer f.Close()
 	return manifest.Decode(f)

@@ -183,7 +183,7 @@ func (s *Socket) supervise(ctx context.Context, delays *retry.Backoff) {
 			p, err := s.startProcess()
 			if err != nil {
 				crex.LogError(s.logger, crex.From(err).
-					Recovery("cruxd starts the server again after the next delay. If it keeps failing, check the cruxw program.").
+					Description("cannot start the server of a worker's socket again").
 					Err())
 				continue
 			}
@@ -221,14 +221,12 @@ func (s *Socket) awaitProcessExit(ctx context.Context) (time.Duration, bool) {
 	}
 	crex.LogError(s.logger, b.
 		Description("the server of a worker's socket exited").
-		Recovery("cruxd starts the server again after a delay.").
 		Err())
 	_ = s.process.conn.Close()
 	s.process = nil
 	if err := killLeftovers(ctx, s.serverCgroup); err != nil {
 		crex.LogError(s.logger, crex.From(err).
 			Description("cannot kill what the server of a worker's socket left").
-			Recovery("cruxd starts the server again after a delay, and kills what is left again first.").
 			Err())
 	}
 	return ran, true

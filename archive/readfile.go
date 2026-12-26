@@ -32,7 +32,7 @@ func ReadFile(r io.Reader, f Format, name string, maxSize int64) ([]byte, error)
 	}
 	data, err := io.ReadAll(tr)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidArchive, err)
+		return nil, crex.Wrapf(ErrInvalidArchive, err, "file %q in the archive could not be read", name)
 	}
 	return data, nil
 }
@@ -46,7 +46,7 @@ func findFile(tr *tar.Reader, name string) (*tar.Header, error) {
 			return nil, crex.Newf(ErrFileNotFound, "archive has no regular file %q", name)
 		}
 		if err != nil {
-			return nil, crex.Wrap(ErrInvalidArchive, err)
+			return nil, crex.Wrapf(ErrInvalidArchive, err, "the archive's entries could not be read")
 		}
 		if header.Typeflag == tar.TypeReg && strings.TrimPrefix(header.Name, "./") == name {
 			return header, nil

@@ -34,7 +34,7 @@ func (e Enrollment) Verify() (*x509.Certificate, *x509.RevocationList, error) {
 	}
 	root, err := x509.ParseCertificate(e.Root)
 	if err != nil {
-		return nil, nil, crex.Wrap(ErrInvalidEnrollment, err)
+		return nil, nil, crex.Wrapf(ErrInvalidEnrollment, err, "the root certificate could not be parsed")
 	}
 	if _, ok := root.PublicKey.(ed25519.PublicKey); !ok {
 		return nil, nil, crex.Newf(ErrInvalidEnrollment, "root certificate has key type %T where an Ed25519 key is expected", root.PublicKey)
@@ -61,10 +61,10 @@ func VerifyEnrollment(state tls.ConnectionState, request []byte, proof Proof, to
 	}
 	csr, err := x509.ParseCertificateRequest(request)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidEnrollment, err)
+		return nil, crex.Wrapf(ErrInvalidEnrollment, err, "the certificate request could not be parsed")
 	}
 	if err := csr.CheckSignature(); err != nil {
-		return nil, crex.Wrap(ErrInvalidEnrollment, err)
+		return nil, crex.Wrapf(ErrInvalidEnrollment, err, "the certificate request's signature is not valid")
 	}
 	key, ok := csr.PublicKey.(ed25519.PublicKey)
 	if !ok {

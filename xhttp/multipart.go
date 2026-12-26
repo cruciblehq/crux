@@ -107,7 +107,7 @@ func ReadMultipart(contentType string, body io.Reader, mt xmime.MediaType, f cod
 	}
 	part, err := r.NextRawPart()
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidBody, err)
+		return nil, crex.Wrapf(ErrInvalidBody, err, "the data part could not be read")
 	}
 	if ct := part.Header.Get(HeaderContentType); !xmime.Matches(ct, dataType.String()) {
 		return nil, crex.Newf(ErrUnexpectedContentType, "data part has media type %q where %q is expected", ct, dataType)
@@ -133,14 +133,14 @@ func multipartReader(contentType string, body io.Reader, expected string) (*mult
 func decodeMessagePart(r *multipart.Reader, expected string, f codec.Format, v any) error {
 	part, err := r.NextRawPart()
 	if err != nil {
-		return crex.Wrap(ErrInvalidBody, err)
+		return crex.Wrapf(ErrInvalidBody, err, "the message part could not be read")
 	}
 	if ct := part.Header.Get(HeaderContentType); !xmime.Matches(ct, expected) {
 		return crex.Newf(ErrUnexpectedContentType, "message part has media type %q where %q is expected", ct, expected)
 	}
 	msg, err := io.ReadAll(part)
 	if err != nil {
-		return crex.Wrap(ErrInvalidBody, err)
+		return crex.Wrapf(ErrInvalidBody, err, "the message part could not be read")
 	}
 	if err := codec.Decode(msg, v, f); err != nil {
 		return crex.Wrap(ErrInvalidBody, err)

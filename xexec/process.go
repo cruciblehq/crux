@@ -46,7 +46,7 @@ func Run(ctx context.Context, c Command) (int, error) {
 		return exitErr.ExitCode(), nil
 	}
 	if err != nil {
-		return noExitCode, crex.Wrap(ErrStart, err)
+		return noExitCode, crex.Wrapf(ErrStart, err, "the command could not be started")
 	}
 	return 0, nil
 }

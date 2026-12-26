@@ -30,6 +30,9 @@ const (
 	revocationsFile = "revocations.crl" // DER revocation list.
 )
 
+// Reason of a failure to read a file of the identity, with %s for its path.
+const reasonReadFile = "file %s could not be read"
+
 // Validity of the certificate the agent signs itself before enrollment.
 //
 // crux does not check it, because it trusts the agent through the token
@@ -137,7 +140,7 @@ func load(dir string) (*Identity, error) {
 func loadKey(dir string) (ed25519.PrivateKey, error) {
 	der, err := os.ReadFile(filepath.Join(dir, keyName))
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidIdentity, err)
+		return nil, crex.Wrapf(ErrInvalidIdentity, crex.Explain(err), reasonReadFile, filepath.Join(dir, keyName))
 	}
 	key, err := trust.DecodeKey(der)
 	if err != nil {
@@ -150,7 +153,7 @@ func loadKey(dir string) (ed25519.PrivateKey, error) {
 func loadInstanceID(dir string) (trust.InstanceID, error) {
 	data, err := os.ReadFile(filepath.Join(dir, instanceFile))
 	if err != nil {
-		return "", crex.Wrap(ErrInvalidIdentity, err)
+		return "", crex.Wrapf(ErrInvalidIdentity, crex.Explain(err), reasonReadFile, filepath.Join(dir, instanceFile))
 	}
 	id := trust.InstanceID(data)
 	if err := id.Validate(); err != nil {
@@ -163,11 +166,11 @@ func loadInstanceID(dir string) (trust.InstanceID, error) {
 func loadCertificate(dir, name string) (*x509.Certificate, error) {
 	der, err := os.ReadFile(filepath.Join(dir, name))
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidIdentity, err)
+		return nil, crex.Wrapf(ErrInvalidIdentity, crex.Explain(err), reasonReadFile, filepath.Join(dir, name))
 	}
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidIdentity, err)
+		return nil, crex.Wrapf(ErrInvalidIdentity, err, "file %s holds no valid certificate", filepath.Join(dir, name))
 	}
 	return cert, nil
 }
@@ -176,7 +179,7 @@ func loadCertificate(dir, name string) (*x509.Certificate, error) {
 func loadRevocationList(dir string, root *x509.Certificate) (*x509.RevocationList, error) {
 	der, err := os.ReadFile(filepath.Join(dir, revocationsFile))
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidIdentity, err)
+		return nil, crex.Wrapf(ErrInvalidIdentity, crex.Explain(err), reasonReadFile, filepath.Join(dir, revocationsFile))
 	}
 	crl, err := trust.ParseRevocationList(der, root)
 	if err != nil {
@@ -268,10 +271,10 @@ func (i *Identity) revocationList() *x509.RevocationList {
 	return i.crl
 }
 
-// Returns the TLS config the agent serves with.
+// Returns the TLS configuration the agent serves with.
 //
-// The config reads the certificate and revocation list on every handshake, so
-// it follows enrollment and newer lists without being rebuilt.
+// The configuration reads the certificate and revocation list on every
+// handshake, so it follows enrollment and newer lists without being rebuilt.
 func (i *Identity) tlsConfig() *tls.Config {
 	return trust.ServerConfig(i.certificate, i.root, i.revocationList)
 }
@@ -342,7 +345,7 @@ func (i *Identity) install(der []byte) error {
 func (i *Identity) checkCertificate(der []byte) (*x509.Certificate, error) {
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidCertificate, err)
+		return nil, crex.Wrapf(ErrInvalidCertificate, err, "the certificate could not be parsed")
 	}
 	if !i.key.Public().(ed25519.PublicKey).Equal(cert.PublicKey) {
 		return nil, crex.Newf(ErrInvalidCertificate, "the certificate key does not match the agent key on instance %q", i.instance)
@@ -355,7 +358,7 @@ func (i *Identity) checkCertificate(der []byte) (*x509.Certificate, error) {
 		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	})
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidCertificate, err)
+		return nil, crex.Wrapf(ErrInvalidCertificate, err, "the certificate is not one the instance's roots issued for %s", i.instance.Name())
 	}
 	if err := trust.VerifyServer(chains, i.crl); err != nil {
 		return nil, err

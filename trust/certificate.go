@@ -106,11 +106,11 @@ func Sign(tmpl, parent *x509.Certificate, pub crypto.PublicKey, signer crypto.Si
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, pub, signer)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidCertificate, err)
+		return nil, crex.Wrapf(ErrInvalidCertificate, err, "the certificate could not be signed")
 	}
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidCertificate, err)
+		return nil, crex.Wrapf(ErrInvalidCertificate, err, "the signed certificate could not be parsed")
 	}
 	return cert, nil
 }
@@ -128,11 +128,11 @@ func SignRevocationList(number int64, v Validity, revoked []x509.RevocationListE
 		RevokedCertificateEntries: revoked,
 	}, issuer, signer)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidRevocations, err)
+		return nil, crex.Wrapf(ErrInvalidRevocations, err, "the revocation list could not be signed")
 	}
 	crl, err := x509.ParseRevocationList(der)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidRevocations, err)
+		return nil, crex.Wrapf(ErrInvalidRevocations, err, "the signed revocation list could not be parsed")
 	}
 	return crl, nil
 }

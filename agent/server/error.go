@@ -44,12 +44,23 @@ func fail(w http.ResponseWriter, err error) {
 			xhttp.RequestIDKey, id,
 		)
 	} else {
-		failure := crex.From(err).
-			Description("cannot handle the request").
-			Err()
-		crex.LogError(slog.Default(), failure, xhttp.RequestIDKey, id)
+		crex.LogError(slog.Default(), describedFailure(err), xhttp.RequestIDKey, id)
 	}
 	writeError(w, e.Code, e.Message)
+}
+
+// Returns err as the server logs it.
+//
+// The agent describes each operation that fails, so its description is kept.
+// A failure that reaches the server with no description, such as one of the
+// server itself, is described as the request's.
+func describedFailure(err error) error {
+	if crex.Description(err) != "" {
+		return err
+	}
+	return crex.From(err).
+		Description("cannot handle the request").
+		Err()
 }
 
 // Returns the [agent.Error] that tells the client about err.

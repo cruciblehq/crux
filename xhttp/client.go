@@ -26,7 +26,7 @@ const MaxErrorPayload = 1 << 20
 func NewRequest(ctx context.Context, method, base, path string, query url.Values, body io.Reader) (*http.Request, error) {
 	u, err := url.Parse(base)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidURL, err)
+		return nil, crex.Wrapf(ErrInvalidURL, err, "base %q could not be parsed", base)
 	}
 	u = u.JoinPath(path)
 	u.RawQuery = query.Encode()

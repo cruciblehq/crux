@@ -104,11 +104,11 @@ func Open(dir string) (*Authority, error) {
 func readCertificate(path string) (*x509.Certificate, error) {
 	der, err := os.ReadFile(path)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidState, err)
+		return nil, crex.Wrapf(ErrInvalidState, crex.Explain(err), "file %s could not be read", path)
 	}
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidState, err)
+		return nil, crex.Wrapf(ErrInvalidState, err, "file %s holds no valid certificate", path)
 	}
 	return cert, nil
 }
@@ -117,7 +117,7 @@ func readCertificate(path string) (*x509.Certificate, error) {
 func (a *Authority) loadRevocationList() (*x509.RevocationList, error) {
 	der, err := os.ReadFile(filepath.Join(a.dir, revocationsFile))
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidState, err)
+		return nil, crex.Wrapf(ErrInvalidState, crex.Explain(err), "file %s could not be read", filepath.Join(a.dir, revocationsFile))
 	}
 	return trust.ParseRevocationList(der, a.root)
 }

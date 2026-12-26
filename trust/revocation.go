@@ -16,10 +16,10 @@ import (
 func ParseRevocationList(der []byte, root *x509.Certificate) (*x509.RevocationList, error) {
 	crl, err := x509.ParseRevocationList(der)
 	if err != nil {
-		return nil, crex.Wrap(ErrInvalidRevocations, err)
+		return nil, crex.Wrapf(ErrInvalidRevocations, err, "the revocation list could not be parsed")
 	}
 	if err := crl.CheckSignatureFrom(root); err != nil {
-		return nil, crex.Wrap(ErrInvalidRevocations, err)
+		return nil, crex.Wrapf(ErrInvalidRevocations, err, "the revocation list is not signed by the root")
 	}
 	if crl.Number == nil {
 		return nil, crex.Newf(ErrInvalidRevocations, "the list from %q has no CRL number", crl.Issuer.CommonName)

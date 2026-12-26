@@ -26,7 +26,7 @@ func DecodeRequest(r *http.Request, expected xmime.MediaType, f codec.Format, v 
 	}
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
-		return crex.Wrap(ErrInvalidBody, err)
+		return crex.Wrapf(ErrInvalidBody, err, "the request body could not be read")
 	}
 	if err := codec.Decode(data, v, f); err != nil {
 		return crex.Wrap(ErrInvalidBody, err)

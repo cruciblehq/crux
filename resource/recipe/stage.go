@@ -101,7 +101,7 @@ func (b *Builder) importBase(ctx context.Context, lease agent.LeaseID, stage *ma
 
 	f, err := os.Open(filepath.Join(result.Extracted, manifest.ImageFile))
 	if err != nil {
-		return "", crex.Wrap(ErrBuild, crex.Explain(err))
+		return "", crex.Wrapf(ErrBuild, crex.Explain(err), "file %s could not be opened", filepath.Join(result.Extracted, manifest.ImageFile))
 	}
 	defer f.Close()
 

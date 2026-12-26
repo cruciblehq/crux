@@ -39,7 +39,7 @@ func ensureOutputDir(outputPath string) error {
 		return nil
 	}
 	if err := os.MkdirAll(outputDir, xos.DefaultDirMode); err != nil {
-		return crex.Wrap(ErrFileSystemOperation, err)
+		return crex.Wrapf(ErrFileSystemOperation, crex.Explain(err), "directory %s could not be created", outputDir)
 	}
 	return nil
 }
