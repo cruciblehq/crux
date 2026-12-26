@@ -173,7 +173,9 @@ func putLocal(c *cache.Cache, ref *reference.Reference) (*cache.Entry, error) {
 
 	f, err := os.Open(ref.LocalPath())
 	if err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("bundle file %s could not be opened", ref.LocalPath()).
+			Err()
 	}
 	defer f.Close()
 

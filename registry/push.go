@@ -130,7 +130,9 @@ func createRelease(ctx context.Context, client *Client, cacheDir string, ref *re
 // sync with the registry, so a later pull does not download it again.
 func updateLocalCache(cacheDir, ref string, archive io.ReadSeeker, digest string) error {
 	if _, err := archive.Seek(0, io.SeekStart); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the archive could not be read again from its start").
+			Err()
 	}
 
 	localCache, err := cache.Open(cacheDir)

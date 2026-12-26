@@ -59,8 +59,12 @@ func (f *JournalFormatter) Write(w io.Writer, rctx *RecordContext) error {
 		}
 		writeJournalField(&entry, key, formatValue(field.Value))
 	}
-	_, err := w.Write(entry.Bytes())
-	return err
+	if _, err := w.Write(entry.Bytes()); err != nil {
+		return From(Explain(err)).
+			Reason("the journal entry could not be written").
+			Err()
+	}
+	return nil
 }
 
 // Returns the priority of a journal entry at level.

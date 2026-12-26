@@ -95,6 +95,7 @@ func (c *Conn) nextSize() (int, error) {
 	if err = errors.Join(err, peekErr); err != nil {
 		return 0, crex.From(crex.Explain(err)).
 			Description(descReceive).
+			Reason("the size of the next message could not be read from the socket").
 			Err()
 	}
 	return size, nil

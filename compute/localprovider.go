@@ -229,7 +229,9 @@ func limaStateToState(s lima.InstanceState) InstanceState {
 // Creates a temporary file in p's temporary directory.
 func (p *localProvider) createTemp(pattern string) (*os.File, error) {
 	if err := os.MkdirAll(p.tempDir(), xos.OwnerDirMode); err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("directory %s could not be created", p.tempDir()).
+			Err()
 	}
 	return os.CreateTemp(p.tempDir(), pattern)
 }

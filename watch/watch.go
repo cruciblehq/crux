@@ -3,12 +3,16 @@ package watch
 import (
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sync"
 
 	"github.com/fsnotify/fsnotify"
+
+	"github.com/cruciblehq/crux/crex"
 )
+
+// Reason of a failure to watch a path, with %s for the path.
+const reasonAddPath = "path %s could not be watched"
 
 // Monitors file system paths for changes.
 //
@@ -106,7 +110,9 @@ func WatchAll(paths []string, callback Callback) (*Watcher, error) {
 
 	fsw, err := fsnotify.NewWatcher()
 	if err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the file system watcher could not be created").
+			Err()
 	}
 
 	w := &Watcher{
@@ -130,7 +136,12 @@ func WatchAll(paths []string, callback Callback) (*Watcher, error) {
 // Events for the path will be delivered to the callback. Returns an error if
 // the path cannot be watched.
 func (w *Watcher) Add(path string) error {
-	return w.watcher.Add(path)
+	if err := w.watcher.Add(path); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason(reasonAddPath, path).
+			Err()
+	}
+	return nil
 }
 
 // Adds a path and all its subdirectories to the watcher.
@@ -157,7 +168,9 @@ func (w *Watcher) AddAll(paths []string) error {
 	for i, path := range paths {
 		if err := w.watcher.Add(path); err != nil {
 			w.RemoveAll(paths[:i])
-			return err
+			return crex.From(crex.Explain(err)).
+				Reason(reasonAddPath, path).
+				Err()
 		}
 	}
 
@@ -166,7 +179,12 @@ func (w *Watcher) AddAll(paths []string) error {
 
 // Stops watching a path.
 func (w *Watcher) Remove(path string) error {
-	return w.watcher.Remove(path)
+	if err := w.watcher.Remove(path); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("path %s could not stop being watched", path).
+			Err()
+	}
+	return nil
 }
 
 // Stops watching a path and all its subdirectories.
@@ -176,8 +194,8 @@ func (w *Watcher) Remove(path string) error {
 func (w *Watcher) RemoveRecursive(path string) error {
 	dirs, err := collectDirs(path)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return w.watcher.Remove(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return w.Remove(path)
 		}
 		return err
 	}
@@ -264,6 +282,10 @@ func collectDirs(root string) ([]string, error) {
 
 		return nil
 	})
-
-	return dirs, err
+	if err != nil {
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the directories below %s could not be listed", root).
+			Err()
+	}
+	return dirs, nil
 }

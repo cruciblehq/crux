@@ -52,8 +52,10 @@ func Write(w http.ResponseWriter, mt xmime.MediaType, f codec.Format, status int
 	}
 	w.Header().Set(HeaderContentType, mt.With(f))
 	w.WriteHeader(status)
-	_, err = w.Write(data)
-	return err
+	if _, err := w.Write(data); err != nil {
+		return writeError(err, "the response body could not be written")
+	}
+	return nil
 }
 
 // Serves srv on ln until ctx ends, then shuts it down gracefully.
@@ -74,17 +76,26 @@ func Serve(ctx context.Context, srv *http.Server, ln net.Listener, timeout time.
 
 	select {
 	case err := <-errs:
-		return err
+		return stopError(err)
 	case <-ctx.Done():
 	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return err
+		return crex.From(err).
+			Reason("the requests in progress did not finish within %s", crex.Safe(timeout)).
+			Err()
 	}
 	if err := <-errs; !errors.Is(err, http.ErrServerClosed) {
-		return err
+		return stopError(err)
 	}
 	return nil
+}
+
+// Returns err, the error that stopped a server from serving.
+func stopError(err error) error {
+	return crex.From(crex.Explain(err)).
+		Reason("the server stopped accepting connections").
+		Err()
 }

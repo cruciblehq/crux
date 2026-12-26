@@ -57,17 +57,23 @@ func (j *journalWriter) writeMemfd(p []byte) error {
 func sealedFile(p []byte) (*os.File, error) {
 	fd, err := unix.MemfdCreate("journal", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
 	if err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("a memory file for the journal entry could not be created").
+			Err()
 	}
 	f := os.NewFile(uintptr(fd), "journal")
 	if _, err := f.Write(p); err != nil {
 		f.Close()
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the journal entry could not be written to a memory file").
+			Err()
 	}
 	seals := unix.F_SEAL_SHRINK | unix.F_SEAL_GROW | unix.F_SEAL_WRITE | unix.F_SEAL_SEAL
 	if _, err := unix.FcntlInt(f.Fd(), unix.F_ADD_SEALS, seals); err != nil {
 		f.Close()
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the memory file of the journal entry could not be sealed").
+			Err()
 	}
 	return f, nil
 }
@@ -79,15 +85,23 @@ func sealedFile(p []byte) (*os.File, error) {
 func (j *journalWriter) sendFile(f *os.File) error {
 	raw, err := j.conn.SyscallConn()
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the descriptor of the journald socket could not be obtained").
+			Err()
 	}
 	rights := unix.UnixRights(int(f.Fd()))
 	var sendErr error
-	if err := raw.Write(func(fd uintptr) bool {
+	err = raw.Write(func(fd uintptr) bool {
 		sendErr = unix.Sendmsg(int(fd), nil, rights, nil, 0)
 		return !errors.Is(sendErr, unix.EAGAIN)
-	}); err != nil {
-		return err
+	})
+	if err == nil {
+		err = sendErr
 	}
-	return sendErr
+	if err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("the memory file of the journal entry could not be sent to journald").
+			Err()
+	}
+	return nil
 }

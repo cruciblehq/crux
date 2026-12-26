@@ -6,6 +6,7 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/codec"
+	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/xhttp"
 )
 
@@ -46,9 +47,16 @@ func writeLease(w http.ResponseWriter, id agent.LeaseID) error {
 	w.Header().Set(xhttp.HeaderContentType, agent.MediaTypeLease.With(codec.JSON))
 	w.WriteHeader(http.StatusCreated)
 	if _, err := w.Write(append(data, '\n')); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("lease %s could not be written to the response", id).
+			Err()
 	}
-	return http.NewResponseController(w).Flush()
+	if err := http.NewResponseController(w).Flush(); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("lease %s could not be flushed to the client", id).
+			Err()
+	}
+	return nil
 }
 
 // Removes the lease with its containers and images.

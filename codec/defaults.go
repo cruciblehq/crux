@@ -11,6 +11,10 @@ import (
 // Struct tag key used to declare a field default.
 const defaultTag = "default"
 
+// Reason of a failure to parse a field's default, with %q for the default's
+// text and %v for the field's type.
+const reasonParseDefault = "default %q is not a valid %v"
+
 // Applies the defaults declared in struct tags to unset fields in a struct.
 //
 // Walks v recursively through fields that are structs or pointers to structs.
@@ -122,25 +126,33 @@ func setDefault(field reflect.Value, val string) error {
 	case reflect.Bool:
 		b, err := strconv.ParseBool(val)
 		if err != nil {
-			return err
+			return crex.From(err).
+				Reason(reasonParseDefault, val, crex.Safe(field.Kind())).
+				Err()
 		}
 		field.SetBool(b)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		n, err := strconv.ParseInt(val, 0, field.Type().Bits())
 		if err != nil {
-			return err
+			return crex.From(err).
+				Reason(reasonParseDefault, val, crex.Safe(field.Kind())).
+				Err()
 		}
 		field.SetInt(n)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		n, err := strconv.ParseUint(val, 0, field.Type().Bits())
 		if err != nil {
-			return err
+			return crex.From(err).
+				Reason(reasonParseDefault, val, crex.Safe(field.Kind())).
+				Err()
 		}
 		field.SetUint(n)
 	case reflect.Float32, reflect.Float64:
 		n, err := strconv.ParseFloat(val, field.Type().Bits())
 		if err != nil {
-			return err
+			return crex.From(err).
+				Reason(reasonParseDefault, val, crex.Safe(field.Kind())).
+				Err()
 		}
 		field.SetFloat(n)
 	default:

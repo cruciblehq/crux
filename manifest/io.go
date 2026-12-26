@@ -21,8 +21,7 @@ func As[T any](m *Manifest) (T, error) {
 
 // Decodes a YAML manifest from r.
 //
-// Returns [ErrInvalidManifest] when the data is not a manifest. Errors from r
-// are returned as they are.
+// Returns [ErrInvalidManifest] when the data is not a manifest.
 func Decode(r io.Reader) (*Manifest, error) {
 	var m Manifest
 	if err := decode(r, &m, ErrInvalidManifest); err != nil {
@@ -33,8 +32,7 @@ func Decode(r io.Reader) (*Manifest, error) {
 
 // Encodes m as YAML to w.
 //
-// Returns [ErrInvalidManifest] when m cannot be encoded. Errors from w are
-// returned as they are.
+// Returns [ErrInvalidManifest] when m cannot be encoded.
 func Encode(w io.Writer, m *Manifest) error {
 	return encode(w, m, ErrInvalidManifest)
 }
@@ -45,7 +43,9 @@ func Encode(w io.Writer, m *Manifest) error {
 func decode(r io.Reader, v any, sentinel error) error {
 	data, err := io.ReadAll(r)
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the YAML document could not be read").
+			Err()
 	}
 	if err := codec.Decode(data, v, codec.YAML); err != nil {
 		return crex.Wrap(sentinel, err)
@@ -61,6 +61,10 @@ func encode(w io.Writer, v any, sentinel error) error {
 	if err != nil {
 		return crex.Wrap(sentinel, err)
 	}
-	_, err = w.Write(data)
-	return err
+	if _, err := w.Write(data); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("the YAML document could not be written").
+			Err()
+	}
+	return nil
 }

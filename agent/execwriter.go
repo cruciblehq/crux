@@ -41,7 +41,9 @@ func (e *ExecWriter) Send(msg ExecResponse) error {
 		return crex.Newf(ErrInvalidExecMessage, "encoding has %d bytes, more than the limit of %d", len(data), MaxExecMessageSize)
 	}
 	if _, err := e.w.Write(data); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the execution message could not be written").
+			Err()
 	}
 	if f, ok := e.w.(interface{ Flush() }); ok {
 		f.Flush()

@@ -41,6 +41,12 @@ const (
 	revocationsFile = "revocations.crl" // DER revocation list.
 )
 
+// Reasons of failures on the authority's files, with %s for the path.
+const (
+	reasonReadFile  = "file %s could not be read"
+	reasonCreateDir = "directory %s could not be created"
+)
+
 // Expiry of agent certificates.
 //
 // RFC 5280 reserves this date for certificates with no well defined expiration.
@@ -69,7 +75,9 @@ type Authority struct {
 // a client certificate signed now could outlive it.
 func Open(dir string) (*Authority, error) {
 	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason(reasonCreateDir, dir).
+			Err()
 	}
 	a := &Authority{
 		dir:          dir,
@@ -104,7 +112,7 @@ func Open(dir string) (*Authority, error) {
 func readCertificate(path string) (*x509.Certificate, error) {
 	der, err := os.ReadFile(path)
 	if err != nil {
-		return nil, crex.Wrapf(ErrInvalidState, crex.Explain(err), "file %s could not be read", path)
+		return nil, crex.Wrapf(ErrInvalidState, crex.Explain(err), reasonReadFile, path)
 	}
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
@@ -117,7 +125,7 @@ func readCertificate(path string) (*x509.Certificate, error) {
 func (a *Authority) loadRevocationList() (*x509.RevocationList, error) {
 	der, err := os.ReadFile(filepath.Join(a.dir, revocationsFile))
 	if err != nil {
-		return nil, crex.Wrapf(ErrInvalidState, crex.Explain(err), "file %s could not be read", filepath.Join(a.dir, revocationsFile))
+		return nil, crex.Wrapf(ErrInvalidState, crex.Explain(err), reasonReadFile, filepath.Join(a.dir, revocationsFile))
 	}
 	return trust.ParseRevocationList(der, a.root)
 }
@@ -128,7 +136,7 @@ func (a *Authority) loadRevocationList() (*x509.RevocationList, error) {
 func (a *Authority) loadKey(name string) (ed25519.PrivateKey, error) {
 	der, err := os.ReadFile(filepath.Join(a.keyDir, name))
 	if err != nil {
-		return nil, err
+		return nil, crex.Wrapf(ErrInvalidState, crex.Explain(err), reasonReadFile, filepath.Join(a.keyDir, name))
 	}
 	return trust.DecodeKey(der)
 }
@@ -140,7 +148,9 @@ func (a *Authority) storeKey(name string, key ed25519.PrivateKey) error {
 		return err
 	}
 	if err := os.MkdirAll(a.keyDir, xos.OwnerDirMode); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason(reasonCreateDir, a.keyDir).
+			Err()
 	}
 	return xos.WriteFile(filepath.Join(a.keyDir, name), der, xos.OwnerFileMode)
 }
@@ -171,7 +181,9 @@ func (a *Authority) loadIssuer() error {
 func (a *Authority) create() error {
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Reason("the root key could not be generated").
+			Err()
 	}
 	root, err := trust.Sign(trust.AuthorityTemplate(rootName, trust.ValidFor(trust.RootLifetime), false), nil, pub, key)
 	if err != nil {
@@ -201,7 +213,9 @@ func (a *Authority) create() error {
 func (a *Authority) renewIssuer(rootKey ed25519.PrivateKey) error {
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
-		return err
+		return crex.From(err).
+			Reason("the issuer key could not be generated").
+			Err()
 	}
 	issuer, err := trust.Sign(trust.AuthorityTemplate(issuerName, trust.ValidFor(trust.IssuerLifetime), true), a.root, pub, rootKey)
 	if err != nil {
@@ -221,7 +235,9 @@ func (a *Authority) renewIssuer(rootKey ed25519.PrivateKey) error {
 func (a *Authority) Client() (tls.Certificate, error) {
 	pub, key, err := ed25519.GenerateKey(nil)
 	if err != nil {
-		return tls.Certificate{}, err
+		return tls.Certificate{}, crex.From(err).
+			Reason("the client key could not be generated").
+			Err()
 	}
 	leaf, err := trust.Sign(trust.LeafTemplate(clientName, trust.ValidFor(trust.ClientLifetime), x509.ExtKeyUsageClientAuth), a.issuer, pub, a.issuerKey)
 	if err != nil {

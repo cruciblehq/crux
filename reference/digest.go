@@ -61,7 +61,9 @@ func ParseDigest(s string) (*Digest, error) {
 func ComputeDigest(r io.Reader) (*Digest, error) {
 	h := sha256.New()
 	if _, err := io.Copy(h, r); err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the data to digest could not be read").
+			Err()
 	}
 	return &Digest{
 		Algorithm: digestSHA256,

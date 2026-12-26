@@ -52,7 +52,9 @@ func hasACL(path string) (bool, error) {
 			return true, nil
 		}
 		if !errors.Is(err, unix.ENODATA) && !errors.Is(err, unix.ENOTSUP) {
-			return false, err
+			return false, crex.From(crex.Explain(err)).
+				Reason("attribute %s of file %s could not be read", name, path).
+				Err()
 		}
 	}
 	return false, nil

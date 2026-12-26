@@ -75,6 +75,7 @@ func Serve(ctx context.Context, listener net.Listener, ctl *control.Conn, logger
 	case err := <-served:
 		return crex.From(crex.Explain(err)).
 			Description(descServe).
+			Reason("connections on %s could not be accepted", listener.Addr()).
 			Err()
 	case <-ctx.Done():
 		return s.shutdown(ctx, served, timeout)

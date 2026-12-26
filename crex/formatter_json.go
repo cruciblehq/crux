@@ -42,11 +42,17 @@ func (f *JSONFormatter) Write(w io.Writer, rctx *RecordContext) error {
 
 	data, err := json.Marshal(entry)
 	if err != nil {
-		return err
+		return From(err).
+			Reason("the log record could not be encoded as JSON").
+			Err()
 	}
 
-	_, err = fmt.Fprintln(w, string(data))
-	return err
+	if _, err := fmt.Fprintln(w, string(data)); err != nil {
+		return From(Explain(err)).
+			Reason("the log record could not be written").
+			Err()
+	}
+	return nil
 }
 
 // Recursively resolves a slog.Value to a Go value. A [slog.LogValuer] is

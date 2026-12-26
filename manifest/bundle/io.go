@@ -9,12 +9,13 @@ import (
 
 // Decodes a YAML plan from r.
 //
-// Returns [ErrInvalidPlan] when the data is not a plan. Errors from r are
-// returned as they are.
+// Returns [ErrInvalidPlan] when the data is not a plan.
 func DecodePlan(r io.Reader) (*Plan, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("the plan could not be read").
+			Err()
 	}
 	var p Plan
 	if err := codec.Decode(data, &p, codec.YAML); err != nil {
@@ -25,8 +26,7 @@ func DecodePlan(r io.Reader) (*Plan, error) {
 
 // Validates p and encodes it as YAML to w.
 //
-// Returns [ErrInvalidPlan] when p is not valid or cannot be encoded. Errors
-// from w are returned as they are.
+// Returns [ErrInvalidPlan] when p is not valid or cannot be encoded.
 func EncodePlan(w io.Writer, p *Plan) error {
 	if err := p.Validate(); err != nil {
 		return err
@@ -35,6 +35,10 @@ func EncodePlan(w io.Writer, p *Plan) error {
 	if err != nil {
 		return crex.Wrap(ErrInvalidPlan, err)
 	}
-	_, err = w.Write(data)
-	return err
+	if _, err := w.Write(data); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("the plan could not be written").
+			Err()
+	}
+	return nil
 }

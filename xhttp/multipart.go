@@ -22,6 +22,9 @@ const (
 	typeParam     = "type"     // The message part's media type.
 )
 
+// Reason of a failure to write a part of a multipart body, with %s for the part.
+const reasonWritePart = "the %s part could not be written"
+
 // Writes a body made of a message part followed by a data part.
 //
 // The body is multipart/related (RFC 2387). The message part comes first and
@@ -64,27 +67,37 @@ func (m *MultipartWriter) Write(v any, dataType xmime.MediaType, data io.Reader)
 	}
 	br := bufio.NewReader(data)
 	if _, err := br.Peek(1); err != nil && !errors.Is(err, io.EOF) {
-		return err
+		return writeError(err, "the data part could not be read")
 	}
 	part, err := m.w.CreatePart(textproto.MIMEHeader{
 		HeaderContentType: {m.mt.With(m.f)},
 	})
 	if err != nil {
-		return err
+		return writeError(err, reasonWritePart, "message")
 	}
 	if _, err := part.Write(msg); err != nil {
-		return err
+		return writeError(err, reasonWritePart, "message")
 	}
 	part, err = m.w.CreatePart(textproto.MIMEHeader{
 		HeaderContentType: {dataType.String()},
 	})
 	if err != nil {
-		return err
+		return writeError(err, reasonWritePart, "data")
 	}
 	if _, err := io.Copy(part, br); err != nil {
-		return err
+		return writeError(err, reasonWritePart, "data")
 	}
-	return m.w.Close()
+	if err := m.w.Close(); err != nil {
+		return writeError(err, "the end of the multipart body could not be written")
+	}
+	return nil
+}
+
+// Returns err, a failure to write or read a body, with the reason format gives.
+func writeError(err error, format string, args ...any) error {
+	return crex.From(crex.Explain(err)).
+		Reason(format, args...).
+		Err()
 }
 
 // Decodes a multipart body's message part into v and returns the data part.

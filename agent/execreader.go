@@ -45,7 +45,9 @@ func (e *ExecReader) Next() (ExecResponse, error) {
 		return msg, crex.Newf(ErrInvalidExecMessage, "line is longer than %d bytes", MaxExecMessageSize)
 	}
 	if err != nil {
-		return msg, err
+		return msg, crex.From(crex.Explain(err)).
+			Reason("the stream of execution messages could not be read").
+			Err()
 	}
 	return msg, io.EOF
 }

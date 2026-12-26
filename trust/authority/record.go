@@ -66,7 +66,9 @@ func readRecord(dir, name string) (record, error) {
 		return record{}, crex.Newf(ErrRecordNotFound, reasonRecordNotFound, name)
 	}
 	if err != nil {
-		return record{}, err
+		return record{}, crex.From(crex.Explain(err)).
+			Reason("file %s could not be read", recordPath(dir, name)).
+			Err()
 	}
 	var r record
 	if err := codec.Decode(data, &r, codec.JSON); err != nil {
@@ -100,13 +102,20 @@ func removeRecord(dir, name string) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return crex.Newf(ErrRecordNotFound, reasonRecordNotFound, name)
 	}
-	return err
+	if err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("file %s could not be removed", recordPath(dir, name)).
+			Err()
+	}
+	return nil
 }
 
 // Writes the record for the instance name to dir.
 func writeRecord(dir, name string, r record) error {
 	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("directory %s could not be created", dir).
+			Err()
 	}
 	data, err := codec.Encode(r, codec.JSON)
 	if err != nil {

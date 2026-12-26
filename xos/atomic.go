@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/cruciblehq/crux/crex"
 )
 
 // Name prefix of the temporary files [CreateAtomic] creates.
@@ -31,7 +33,9 @@ type AtomicFile struct {
 func CreateAtomic(dir string, mode os.FileMode) (*AtomicFile, error) {
 	f, err := os.CreateTemp(dir, fmt.Sprintf("%s*", TempPrefix))
 	if err != nil {
-		return nil, err
+		return nil, crex.From(crex.Explain(err)).
+			Reason("a temporary file could not be created in %s", dir).
+			Err()
 	}
 	return &AtomicFile{
 		f:    f,
@@ -72,16 +76,28 @@ func (a *AtomicFile) Commit(dest string) error {
 
 // Runs the steps of [AtomicFile.Commit].
 func (a *AtomicFile) finish(dest string) error {
+	name := a.f.Name()
 	if err := a.f.Chmod(a.mode); err != nil {
-		return err
+		return fileError(err, "the mode of file %s could not be set", name)
 	}
 	if err := a.f.Sync(); err != nil {
-		return err
+		return fileError(err, "file %s could not be written to disk", name)
 	}
 	if err := a.f.Close(); err != nil {
-		return err
+		return fileError(err, "file %s could not be closed", name)
 	}
-	return os.Rename(a.f.Name(), dest)
+	if err := os.Rename(name, dest); err != nil {
+		return fileError(err, "file %s could not be moved to %s", name, dest)
+	}
+	return nil
+}
+
+// Returns err, a failure of the operating system on a file, with the reason
+// format gives.
+func fileError(err error, format string, args ...any) error {
+	return crex.From(crex.Explain(err)).
+		Reason(format, args...).
+		Err()
 }
 
 // Closes and removes the temporary file.
@@ -93,7 +109,10 @@ func (a *AtomicFile) Abort() error {
 	}
 	a.done = true
 	a.f.Close()
-	return os.Remove(a.f.Name())
+	if err := os.Remove(a.f.Name()); err != nil {
+		return fileError(err, "temporary file %s could not be removed", a.f.Name())
+	}
+	return nil
 }
 
 // Writes data to path atomically with the given mode.

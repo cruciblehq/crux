@@ -10,6 +10,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go"
 	ocispecv1 "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/xos"
 )
 
@@ -37,7 +38,9 @@ func writeScratchTar(w io.Writer, arch string) error {
 
 	layout, err := json.Marshal(ocispecv1.ImageLayout{Version: ocispecv1.ImageLayoutVersion})
 	if err != nil {
-		return err
+		return crex.From(err).
+			Reason("the OCI layout marker could not be encoded").
+			Err()
 	}
 	if err := writeTarEntry(tw, ocispecv1.ImageLayoutFile, layout); err != nil {
 		return err
@@ -56,7 +59,12 @@ func writeScratchTar(w io.Writer, arch string) error {
 	if err := writeScratchIndex(tw, mfstDigest, mfstSize); err != nil {
 		return err
 	}
-	return tw.Close()
+	if err := tw.Close(); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("the end of the scratch image archive could not be written").
+			Err()
+	}
+	return nil
 }
 
 // Writes the scratch image configuration blob for linux/arch and returns its
@@ -86,7 +94,9 @@ func writeScratchManifest(tw *tar.Writer, configDigest godigest.Digest, configSi
 		Layers: []ocispecv1.Descriptor{},
 	})
 	if err != nil {
-		return "", 0, err
+		return "", 0, crex.From(err).
+			Reason("the scratch image manifest could not be encoded").
+			Err()
 	}
 	d, err := writeBlob(tw, mfst)
 	return d, int64(len(mfst)), err
@@ -116,7 +126,9 @@ func writeScratchIndex(tw *tar.Writer, mfstDigest godigest.Digest, mfstSize int6
 		},
 	})
 	if err != nil {
-		return err
+		return crex.From(err).
+			Reason("the scratch image index could not be encoded").
+			Err()
 	}
 	return writeTarEntry(tw, ocispecv1.ImageIndexFile, index)
 }
@@ -136,8 +148,14 @@ func writeTarEntry(tw *tar.Writer, name string, data []byte) error {
 		Typeflag: tar.TypeReg,
 	}
 	if err := tw.WriteHeader(hdr); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the header of entry %q could not be written to the archive", name).
+			Err()
 	}
-	_, err := tw.Write(data)
-	return err
+	if _, err := tw.Write(data); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("entry %q could not be written to the archive", name).
+			Err()
+	}
+	return nil
 }

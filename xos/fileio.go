@@ -5,6 +5,12 @@ import (
 	"path/filepath"
 )
 
+// Reasons of failures on a directory, with %s for its path.
+const (
+	reasonReadDir   = "directory %s could not be read"
+	reasonRemoveDir = "directory %s could not be removed"
+)
+
 // Default permission modes.
 const (
 
@@ -35,16 +41,16 @@ func RemoveDirIfEmpty(dir string) error {
 		if os.IsNotExist(err) {
 			return nil
 		}
-		return err
+		return fileError(err, reasonReadDir, dir)
 	}
 	if len(entries) > 0 {
 		return nil
 	}
 	err = os.Remove(dir)
-	if os.IsNotExist(err) {
-		return nil
+	if err != nil && !os.IsNotExist(err) {
+		return fileError(err, reasonRemoveDir, dir)
 	}
-	return err
+	return nil
 }
 
 // Removes dir and each parent while it is empty, stopping before root.
@@ -59,13 +65,13 @@ func RemoveEmptyParents(dir, root string) error {
 			continue
 		}
 		if err != nil {
-			return err
+			return fileError(err, reasonReadDir, current)
 		}
 		if len(entries) > 0 {
 			return nil
 		}
 		if err := os.Remove(current); err != nil && !os.IsNotExist(err) {
-			return err
+			return fileError(err, reasonRemoveDir, current)
 		}
 	}
 	return nil
@@ -85,7 +91,7 @@ func IsInside(path, root string) bool {
 func ListSubdirs(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, err
+		return nil, fileError(err, reasonReadDir, dir)
 	}
 	var names []string
 	for _, e := range entries {
@@ -103,7 +109,7 @@ func PathExists(path string) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, err
+		return false, fileError(err, "path %s could not be checked", path)
 	}
 	return true, nil
 }

@@ -130,7 +130,10 @@ func streamAllEntries(ctx context.Context, cs content.Store, layers []ocispec.De
 			return err
 		}
 	}
-	return tw.Close()
+	if err := tw.Close(); err != nil {
+		return crex.Wrapf(ErrContainer, err, "the end of the archive could not be written")
+	}
+	return nil
 }
 
 // Returns the paths in entries whose winning entry is in layer.

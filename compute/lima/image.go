@@ -32,14 +32,23 @@ func ImportMachineImage(_ context.Context, path string) (string, error) {
 func RemoveMachineImage(_ context.Context, id, tempDir string) error {
 	abs, err := filepath.Abs(id)
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the absolute path of machine image %s could not be found", id).
+			Err()
 	}
 	prefix, err := filepath.Abs(tempDir)
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the absolute path of directory %s could not be found", tempDir).
+			Err()
 	}
 	if !xos.IsInside(abs, prefix) {
 		return nil
 	}
-	return os.Remove(abs)
+	if err := os.Remove(abs); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("machine image file %s could not be removed", abs).
+			Err()
+	}
+	return nil
 }

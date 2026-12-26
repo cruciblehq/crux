@@ -61,8 +61,12 @@ func (f *PrettyFormatter) Write(w io.Writer, rctx *RecordContext) error {
 	})
 	sb.WriteString("\n")
 	f.writeAllFields(&sb, append(errFields, attrFields...))
-	_, err := io.WriteString(w, sb.String())
-	return err
+	if _, err := io.WriteString(w, sb.String()); err != nil {
+		return From(Explain(err)).
+			Reason("the log record could not be written").
+			Err()
+	}
+	return nil
 }
 
 // Writes the record's groups, if any, and its level, as in "[error]: ".

@@ -13,6 +13,7 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
+// Description of errors from extracting an archive.
 const descExtractArchive = "cannot extract archive"
 
 // Extracts the archive r in format f into the new directory dest.
@@ -168,7 +169,7 @@ func extractChecked(header *tar.Header, tr *tar.Reader, dest string) error {
 func extractEntry(header *tar.Header, tr *tar.Reader, dest, target string) error {
 	switch header.Typeflag {
 	case tar.TypeDir:
-		return os.MkdirAll(target, os.FileMode(header.Mode)&os.ModePerm)
+		return createDir(target, os.FileMode(header.Mode)&os.ModePerm)
 
 	case tar.TypeReg:
 		if err := removeExisting(target); err != nil {
@@ -195,13 +196,18 @@ func extractSymlink(header *tar.Header, dest, target string) error {
 	if err := validateSymlink(dest, target, header.Linkname); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
+	if err := createDir(filepath.Dir(target), os.ModePerm); err != nil {
 		return err
 	}
 	if err := removeExisting(target); err != nil {
 		return err
 	}
-	return os.Symlink(header.Linkname, target)
+	if err := os.Symlink(header.Linkname, target); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("symlink %s could not be created", target).
+			Err()
+	}
+	return nil
 }
 
 // Creates header's hard link at target, once its link is checked to stay
@@ -211,13 +217,18 @@ func extractHardlink(header *tar.Header, dest, target string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
+	if err := createDir(filepath.Dir(target), os.ModePerm); err != nil {
 		return err
 	}
 	if err := removeExisting(target); err != nil {
 		return err
 	}
-	return os.Link(linkTarget, target)
+	if err := os.Link(linkTarget, target); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("hard link %s could not be created", target).
+			Err()
+	}
+	return nil
 }
 
 // Removes what is at target unless it is a directory.
@@ -230,12 +241,29 @@ func removeExisting(target string) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("file %s could not be checked", target).
+			Err()
 	}
 	if info.IsDir() {
 		return nil
 	}
-	return os.Remove(target)
+	if err := os.Remove(target); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("file %s could not be removed", target).
+			Err()
+	}
+	return nil
+}
+
+// Creates the directory dir with mode perm, and its parents as needed.
+func createDir(dir string, perm os.FileMode) error {
+	if err := os.MkdirAll(dir, perm); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("directory %s could not be created", dir).
+			Err()
+	}
+	return nil
 }
 
 // Extracts a regular file from r to target with the given mode.
@@ -243,17 +271,26 @@ func removeExisting(target string) error {
 // Creates parent directories as needed with [os.ModePerm], subject to the
 // process umask.
 func extractFile(r io.Reader, target string, mode os.FileMode) error {
-	if err := os.MkdirAll(filepath.Dir(target), os.ModePerm); err != nil {
+	if err := createDir(filepath.Dir(target), os.ModePerm); err != nil {
 		return err
 	}
 
 	f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 	if err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("file %s could not be opened", target).
+			Err()
 	}
 	if _, err := io.Copy(f, r); err != nil {
 		_ = f.Close()
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("the entry's data could not be copied to file %s", target).
+			Err()
 	}
-	return f.Close()
+	if err := f.Close(); err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("file %s could not be closed", target).
+			Err()
+	}
+	return nil
 }

@@ -11,6 +11,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// Messages of decoding failures, with %v for the type decoded into. A failed
+// decode keeps the decoder's own text as its reason, since it names the key
+// and the value at fault.
+const (
+	reasonCreateDecoder = "a decoder for %v could not be created"
+	descDecodeValue     = "cannot decode the value into %v"
+)
+
 // Implemented by types that need custom decoding logic.
 //
 // When [Codec.FromMap] encounters a target type that implements this interface
@@ -46,10 +54,14 @@ func (c *Codec) FromMap(src map[string]any, dst any) error {
 		DecodeHook:       c.decoderHook(),
 	})
 	if err != nil {
-		return err
+		return crex.From(err).
+			Reason(reasonCreateDecoder, crex.Safe(reflect.TypeOf(dst))).
+			Err()
 	}
 	if err := d.Decode(src); err != nil {
-		return err
+		return crex.From(err).
+			Description(descDecodeValue, crex.Safe(reflect.TypeOf(dst))).
+			Err()
 	}
 	return c.applyMissingDefaults(reflect.ValueOf(dst), src)
 }
@@ -144,10 +156,14 @@ func (c *Codec) decodeAs(raw any, t reflect.Type) (reflect.Value, error) {
 		DecodeHook:       c.decoderHook(),
 	})
 	if err != nil {
-		return reflect.Value{}, err
+		return reflect.Value{}, crex.From(err).
+			Reason(reasonCreateDecoder, crex.Safe(t)).
+			Err()
 	}
 	if err := d.Decode(raw); err != nil {
-		return reflect.Value{}, err
+		return reflect.Value{}, crex.From(err).
+			Description(descDecodeValue, crex.Safe(t)).
+			Err()
 	}
 	return tmp.Elem(), nil
 }
@@ -192,7 +208,9 @@ func decodeMap(data []byte, f Format) (map[string]any, map[uintptr]Position, err
 	case JSON:
 		var m map[string]any
 		if err := json.Unmarshal(data, &m); err != nil {
-			return nil, nil, err
+			return nil, nil, crex.From(err).
+				Description("cannot parse the data as JSON").
+				Err()
 		}
 		return m, nil, nil
 	case YAML:
@@ -206,14 +224,18 @@ func decodeMap(data []byte, f Format) (map[string]any, map[uintptr]Position, err
 func decodeYAML(data []byte) (map[string]any, map[uintptr]Position, error) {
 	var n yaml.Node
 	if err := yaml.Unmarshal(data, &n); err != nil {
-		return nil, nil, err
+		return nil, nil, crex.From(err).
+			Description("cannot parse the data as YAML").
+			Err()
 	}
 	if len(n.Content) == 0 {
 		return nil, nil, nil
 	}
 	var m map[string]any
 	if err := n.Decode(&m); err != nil {
-		return nil, nil, err
+		return nil, nil, crex.From(err).
+			Description("cannot decode the YAML document into a map").
+			Err()
 	}
 	positions := make(map[uintptr]Position)
 	collectPositions(&n, m, positions)

@@ -315,11 +315,18 @@ func readCredential(prompt string) (string, error) {
 		fmt.Fprint(os.Stderr, prompt)
 		b, err := term.ReadPassword(fd)
 		fmt.Fprintln(os.Stderr)
-		return strings.TrimSpace(string(b)), err
+		if err != nil {
+			return "", crex.From(crex.Explain(err)).
+				Reason("the credential could not be read from the terminal").
+				Err()
+		}
+		return strings.TrimSpace(string(b)), nil
 	}
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
-		return "", err
+		return "", crex.From(crex.Explain(err)).
+			Reason("the credential could not be read from standard input").
+			Err()
 	}
 	return strings.TrimSpace(line), nil
 }

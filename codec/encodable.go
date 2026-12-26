@@ -2,6 +2,7 @@ package codec
 
 import (
 	"encoding/json"
+	"reflect"
 
 	"github.com/go-viper/mapstructure/v2"
 	"gopkg.in/yaml.v3"
@@ -59,10 +60,14 @@ func (c *Codec) ToMap(v any) (map[string]any, error) {
 		Deep:    true,
 	})
 	if err != nil {
-		return nil, err
+		return nil, crex.From(err).
+			Reason("a map encoder for %v could not be created", crex.Safe(reflect.TypeOf(v))).
+			Err()
 	}
 	if err := d.Decode(v); err != nil {
-		return nil, err
+		return nil, crex.From(err).
+			Description("cannot convert a value of %v to a map", crex.Safe(reflect.TypeOf(v))).
+			Err()
 	}
 	return m, nil
 }

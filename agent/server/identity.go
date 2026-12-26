@@ -94,7 +94,9 @@ func removeEnrollment(path string) error {
 		return nil
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("file %s could not be removed", path).
+			Err()
 	}
 	return nil
 }
@@ -226,7 +228,9 @@ func readEnrollment(path string) (trust.Enrollment, error) {
 		return trust.Enrollment{}, crex.Newf(ErrMissingEnrollment, "%q does not exist", path)
 	}
 	if err != nil {
-		return trust.Enrollment{}, err
+		return trust.Enrollment{}, crex.From(crex.Explain(err)).
+			Reason(reasonReadFile, path).
+			Err()
 	}
 	var e trust.Enrollment
 	if err := codec.Decode(data, &e, codec.JSON); err != nil {
@@ -240,7 +244,9 @@ func readEnrollment(path string) (trust.Enrollment, error) {
 func selfSigned(instance trust.InstanceID) (ed25519.PrivateKey, *x509.Certificate, error) {
 	pub, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, crex.From(err).
+			Reason("the agent key could not be generated").
+			Err()
 	}
 	tmpl := trust.LeafTemplate(instance.Name(), trust.ValidFor(enrollCertLifetime), x509.ExtKeyUsageServerAuth, instance.Name())
 	cert, err := trust.Sign(tmpl, nil, pub, key)
@@ -396,7 +402,9 @@ func (i *Identity) updateRevocationList(der []byte) error {
 // enrolled.
 func (i *Identity) save(cert *x509.Certificate) error {
 	if err := os.MkdirAll(i.dir, xos.OwnerDirMode); err != nil {
-		return err
+		return crex.From(crex.Explain(err)).
+			Reason("directory %s could not be created", i.dir).
+			Err()
 	}
 	key, err := trust.EncodeKey(i.key)
 	if err != nil {
