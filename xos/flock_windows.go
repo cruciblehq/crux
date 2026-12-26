@@ -3,7 +3,6 @@
 package xos
 
 import (
-	"context"
 	"errors"
 	"os"
 
@@ -13,14 +12,6 @@ import (
 // Error returned by every file locking function, since only the developers of
 // this package can add locking on Windows.
 var errUnsupportedLocking = crex.Developerf(errors.ErrUnsupported, "file locking is not supported on Windows")
-
-// Acquires an exclusive file lock on f.
-//
-// File locking is not supported on Windows; always fails with
-// [errors.ErrUnsupported].
-func LockWithContext(_ context.Context, _ *os.File) error {
-	return errUnsupportedLocking
-}
 
 // Acquires an exclusive file lock on f.
 //
