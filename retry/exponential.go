@@ -15,11 +15,11 @@ type Exponential struct {
 }
 
 // Returns a strategy that waits initial before the first attempt and factor
-// times the previous wait before each later one, up to max.
+// times the previous wait before each later one, up to the maximum m.
 //
-// A zero max means there is no limit other than the longest [time.Duration].
-// Fails with [ErrInvalidStrategy] when initial or max is negative, or factor
-// is less than 1.
+// A zero maximum means there is no limit other than the longest [time.Duration].
+// Fails with [ErrInvalidStrategy] when initial or m is negative, or factor is
+// less than 1.
 func NewExponential(initial time.Duration, factor float64, m time.Duration) (Exponential, error) {
 	e := Exponential{
 		initial: initial,
@@ -38,7 +38,7 @@ func NewExponential(initial time.Duration, factor float64, m time.Duration) (Exp
 // negative, or the factor is less than 1.
 func (e Exponential) Validate() error {
 	if e.initial < 0 || e.max < 0 || e.factor < 1 {
-		return crex.Newf(ErrInvalidStrategy, "exponential initial %s and max %s must not be negative, and factor %g must be at least 1", e.initial, e.max, e.factor)
+		return crex.Newf(ErrInvalidStrategy, "exponential initial %s and maximum %s must not be negative, and factor %g must be at least 1", e.initial, e.max, e.factor)
 	}
 	return nil
 }

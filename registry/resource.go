@@ -15,7 +15,7 @@ type ResourceInfo struct {
 	Description string `codec:"description"` // Description.
 }
 
-// Validates the resource info.
+// Validates the resource information.
 //
 // The type must contain only lowercase letters ([reference.ValidateType]).
 func (info *ResourceInfo) Validate() error {

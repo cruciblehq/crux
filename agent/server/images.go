@@ -52,7 +52,7 @@ func (s *Server) exportImageFiles(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, files)
 }
 
-// Answers with the image's config.
+// Answers with the image's configuration.
 func (s *Server) readImageConfig(w http.ResponseWriter, r *http.Request) {
 	cfg, err := s.agent.ReadImageConfig(r.Context(), imageID(r))
 	if err != nil {

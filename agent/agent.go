@@ -40,9 +40,9 @@ type Agent interface {
 
 	// Writes the image as an OCI tar archive to w.
 	//
-	// The archive holds all layer blobs, manifests, and config descriptors,
-	// and can be imported again with [Agent.ImportImage]. Fails with an error
-	// when the store has no such image.
+	// The archive holds all layer blobs, manifests, and configuration
+	// descriptors, and can be imported again with [Agent.ImportImage].
+	// Fails with an error when the store has no such image.
 	ExportImage(ctx context.Context, image ImageID, w io.Writer) error
 
 	// Returns the directory at path in the image as a tar stream.
@@ -53,11 +53,11 @@ type Agent interface {
 	// [io.ReadCloser].
 	ExportImageFiles(ctx context.Context, image ImageID, path string) (io.ReadCloser, error)
 
-	// Returns the image's config.
+	// Returns the image's configuration.
 	//
-	// The config holds the execution defaults baked into the image, which are
-	// in effect before [ExecOptions] override them. Fails with an error tagged
-	// [ErrImageNotFound] when the store has no such image.
+	// The configuration holds the execution defaults baked into the image,
+	// which are in effect before [ExecOptions] override them. Fails with an
+	// error tagged [ErrImageNotFound] when the store has no such image.
 	ReadImageConfig(ctx context.Context, image ImageID) (ImageConfig, error)
 
 	// Creates a container from the image, held by the lease.
@@ -102,21 +102,21 @@ type Agent interface {
 	// user and group IDs from 0 to 65534, which every container maps.
 	ImportContainerFiles(ctx context.Context, id ContainerID, r io.Reader) error
 
-	// Returns the config of the image [Agent.CommitContainer] will create.
+	// Returns the configuration of the image [Agent.CommitContainer] will create.
 	//
-	// That is the config set with [Agent.UpdateContainerImageConfig], or the
-	// config of the image the container was created from.
+	// That is the configuration set with [Agent.UpdateContainerImageConfig], or
+	// the configuration of the image the container was created from.
 	ReadContainerImageConfig(ctx context.Context, id ContainerID) (ImageConfig, error)
 
-	// Sets the config of the image [Agent.CommitContainer] will create.
+	// Sets the configuration of the image [Agent.CommitContainer] will create.
 	//
 	// Creates no image and does not affect the writable snapshot.
 	UpdateContainerImageConfig(ctx context.Context, id ContainerID, cfg ImageConfig) error
 
 	// Creates an image from the container's current state.
 	//
-	// The image holds the changes in the writable snapshot and the config of
-	// [Agent.ReadContainerImageConfig], with a history entry with createdBy,
+	// The image holds the changes in the writable snapshot and the configuration
+	// of [Agent.ReadContainerImageConfig], with a history entry with createdBy,
 	// which says how the image was made. The container's lease holds the image.
 	// The container is not affected. Fails with [ErrUnsupportedFile] when a
 	// changed file has something an image cannot store, such as an ACL.

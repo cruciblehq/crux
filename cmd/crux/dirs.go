@@ -41,7 +41,7 @@ func localDataDir() string {
 
 // Returns the directory of the files the local provider can create again.
 //
-// It sits in the cache directory rather than the system temp directory,
+// It sits in the cache directory rather than the system temporary directory,
 // because a fixed name in a directory every user can write to can be taken
 // over by another user.
 func localCacheDir() string {

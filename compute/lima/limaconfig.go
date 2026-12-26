@@ -23,7 +23,7 @@ const (
 	//
 	// The local provider runs all services inside a single Lima VM, so it uses
 	// these fixed values as a baseline and ignores the sizing in the instance
-	// info. Cloud providers map that info to an instance type.
+	// information. Cloud providers map that information to an instance type.
 	defaultLimaCPUs      = 2  // Virtual CPUs allocated to the local VM.
 	defaultLimaMemoryGiB = 2  // Memory in GiB allocated to the local VM.
 	defaultLimaDiskGiB   = 10 // Disk size in GiB allocated to the local VM.
@@ -50,13 +50,13 @@ var limaConfigTemplate *template.Template
 // Values injected into the Lima YAML template.
 //
 // Sizing values (CPUs, Memory, and Disk) are fixed, because the local provider
-// ignores the sizing in the instance info. These values are passed directly to
-// the hypervisor without being validated against host resources, so they are
-// minimum requirements (defaultLimaCPUs, defaultLimaMemoryGiB, and
+// ignores the sizing in the instance information. These values are passed
+// directly to the hypervisor without being validated against host resources,
+// so they are minimum requirements (defaultLimaCPUs, defaultLimaMemoryGiB, and
 // defaultLimaDiskGiB). The VM boots from the disk image at ImagePath, gets the
 // user data at UserDataPath on every boot, and has each port in Ports forwarded
-// to the same port on this computer. The config file is readable only by the
-// user, because it holds the user data.
+// to the same port on this computer. The configuration file is readable only
+// by the user, because it holds the user data.
 type limaConfig struct {
 	Arch         string // Lima architecture identifier ("aarch64" or "x86_64").
 	CPUs         int    // Number of virtual CPUs (defaultLimaCPUs).

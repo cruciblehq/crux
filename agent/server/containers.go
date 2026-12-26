@@ -58,7 +58,7 @@ func (s *Server) importContainerFiles(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Answers with the config of the image the container will commit.
+// Answers with the configuration of the image the container will commit.
 func (s *Server) readContainerImageConfig(w http.ResponseWriter, r *http.Request) {
 	cfg, err := s.agent.ReadContainerImageConfig(r.Context(), containerID(r))
 	if err != nil {
@@ -68,7 +68,7 @@ func (s *Server) readContainerImageConfig(w http.ResponseWriter, r *http.Request
 	_ = xhttp.Write(w, agent.MediaTypeImageConfig, agent.BodyFormat, http.StatusOK, cfg)
 }
 
-// Sets the config of the image the container will commit.
+// Sets the configuration of the image the container will commit.
 func (s *Server) updateContainerImageConfig(w http.ResponseWriter, r *http.Request) {
 	var cfg agent.ImageConfig
 	if err := xhttp.DecodeRequest(r, agent.MediaTypeImageConfig, agent.BodyFormat, &cfg); err != nil {

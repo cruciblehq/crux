@@ -22,7 +22,7 @@ type ExecWriter struct {
 	w io.Writer // Destination stream.
 }
 
-// Returns a writer of exec messages to w.
+// Returns a writer of execution messages to w.
 func NewExecWriter(w io.Writer) *ExecWriter {
 	return &ExecWriter{w: w}
 }

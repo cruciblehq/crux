@@ -34,13 +34,13 @@ const (
 	PatternImage                = "/images/{image}"                                    // One image.
 	PatternImageArchive         = "/images/{image}/archive"                            // OCI archive of an image.
 	PatternImageFiles           = "/images/{image}/files"                              // Files in an image.
-	PatternImageConfig          = "/images/{image}/config"                             // An image's config.
+	PatternImageConfig          = "/images/{image}/config"                             // An image's configuration.
 	PatternContainer            = "/containers/{container}"                            // One container.
 	PatternContainerStart       = "/containers/{container}/start"                      // Start of a container.
 	PatternContainerStop        = "/containers/{container}/stop"                       // Stop of a container.
 	PatternContainerExec        = "/containers/{container}/exec"                       // Command executed in a container.
 	PatternContainerFiles       = "/containers/{container}/files"                      // Files in a container.
-	PatternContainerImageConfig = "/containers/{container}/image/config"               // Config of the image a container will commit.
+	PatternContainerImageConfig = "/containers/{container}/image/config"               // Configuration of the image a container will commit.
 	PatternContainerCommit      = "/containers/{container}/commit"                     // Commit of a container.
 	PatternBlueprintList        = "/blueprints"                                        // Blueprints on the instance.
 	PatternBlueprint            = "/blueprints/{namespace}/{resource}/{version}"       // One blueprint.
@@ -121,7 +121,7 @@ func ImageFilesPath(id ImageID) string {
 	return xhttp.ExpandPath(PatternImageFiles, string(id))
 }
 
-// Returns the path of the config of image id.
+// Returns the path of the configuration of image id.
 func ImageConfigPath(id ImageID) string {
 	return xhttp.ExpandPath(PatternImageConfig, string(id))
 }
@@ -151,7 +151,7 @@ func ContainerFilesPath(id ContainerID) string {
 	return xhttp.ExpandPath(PatternContainerFiles, string(id))
 }
 
-// Returns the path of the config of the image container id will commit.
+// Returns the path of the configuration of the image container id will commit.
 func ContainerImageConfigPath(id ContainerID) string {
 	return xhttp.ExpandPath(PatternContainerImageConfig, string(id))
 }

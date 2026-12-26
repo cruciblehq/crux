@@ -77,7 +77,7 @@ func readExecStream(stream *agent.ExecReader, stdout, stderr io.Writer, s subjec
 	for {
 		msg, err := stream.Next()
 		if errors.Is(err, io.EOF) {
-			return 0, crex.Newf(ErrCruxd, "exec stream ended without a result")
+			return 0, crex.Newf(ErrCruxd, "execution stream ended without a result")
 		}
 		if err != nil {
 			return 0, crex.Wrap(ErrCruxd, err)
@@ -91,8 +91,8 @@ func readExecStream(stream *agent.ExecReader, stdout, stderr io.Writer, s subjec
 	}
 }
 
-// Returns the exit code of msg, the message that ends an exec stream, or the
-// failure it carries.
+// Returns the exit code of msg, the message that ends an execution stream, or
+// the failure it carries.
 //
 // s names the container the command runs in.
 func execResult(msg agent.ExecResponse, s subject) (int, error) {
@@ -101,11 +101,11 @@ func execResult(msg agent.ExecResponse, s subject) (int, error) {
 		return msg.Code, nil
 	case agent.ExecError:
 		if msg.Error == nil {
-			return 0, crex.Newf(ErrCruxd, "exec error message without an error")
+			return 0, crex.Newf(ErrCruxd, "execution error message without an error")
 		}
 		return 0, operationError(msg.Error, s)
 	default:
-		return 0, crex.Newf(ErrCruxd, "unknown exec message type %q", msg.Type)
+		return 0, crex.Newf(ErrCruxd, "unknown execution message type %q", msg.Type)
 	}
 }
 
@@ -119,7 +119,7 @@ func (c *Client) ImportContainerFiles(ctx context.Context, id agent.ContainerID,
 	return checkResponse(resp, subject{container: id}, http.StatusNoContent, "")
 }
 
-// Returns the config of the image the container will commit.
+// Returns the configuration of the image the container will commit.
 func (c *Client) ReadContainerImageConfig(ctx context.Context, id agent.ContainerID) (agent.ImageConfig, error) {
 	var cfg agent.ImageConfig
 	if err := c.call(ctx, http.MethodGet, agent.ContainerImageConfigPath(id), subject{container: id}, message{}, http.StatusOK, message{
@@ -131,7 +131,7 @@ func (c *Client) ReadContainerImageConfig(ctx context.Context, id agent.Containe
 	return cfg, nil
 }
 
-// Sets the config of the image the container will commit.
+// Sets the configuration of the image the container will commit.
 func (c *Client) UpdateContainerImageConfig(ctx context.Context, id agent.ContainerID, cfg agent.ImageConfig) error {
 	return c.call(ctx, http.MethodPatch, agent.ContainerImageConfigPath(id), subject{container: id}, message{
 		agent.MediaTypeImageConfig,

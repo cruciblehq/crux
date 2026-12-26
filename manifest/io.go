@@ -7,9 +7,9 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Returns the manifest config as T.
+// Returns the manifest configuration as T.
 //
-// Returns [ErrInvalidManifest] when the config is not a T.
+// Returns [ErrInvalidManifest] when the configuration is not a T.
 func As[T any](m *Manifest) (T, error) {
 	cfg, ok := m.Config.(T)
 	if !ok {

@@ -139,7 +139,8 @@ func Address() string {
 //
 // Lima 2.x create does not start the instance, so an explicit start call is
 // required. imagePath is the local filesystem path to a QCOW2 disk image.
-// userData and ports go into the VM config. Returns once the VM is running.
+// userData and ports go into the VM configuration. Returns once the VM is
+// running.
 func (v *VM) createAndStartInstance(ctx context.Context, imagePath string, userData []byte, ports []int) error {
 	const description = "cannot create local environment"
 

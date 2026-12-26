@@ -14,10 +14,10 @@ type Linear struct {
 }
 
 // Returns a strategy that waits initial before the first attempt and step
-// more before each later one, up to max.
+// more before each later one, up to the maximum m.
 //
-// A zero max means there is no limit. Fails with [ErrInvalidStrategy] when any
-// of the durations is negative.
+// A zero maximum means there is no limit. Fails with [ErrInvalidStrategy] when
+// any of the durations is negative.
 func NewLinear(initial, step, m time.Duration) (Linear, error) {
 	l := Linear{
 		initial: initial,
@@ -35,7 +35,7 @@ func NewLinear(initial, step, m time.Duration) (Linear, error) {
 // Fails with [ErrInvalidStrategy] when any of its durations is negative.
 func (l Linear) Validate() error {
 	if l.initial < 0 || l.step < 0 || l.max < 0 {
-		return crex.Newf(ErrInvalidStrategy, "linear initial %s, step %s and max %s must not be negative", l.initial, l.step, l.max)
+		return crex.Newf(ErrInvalidStrategy, "linear initial %s, step %s and maximum %s must not be negative", l.initial, l.step, l.max)
 	}
 	return nil
 }

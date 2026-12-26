@@ -85,7 +85,7 @@ func limaOS() string {
 	}
 }
 
-// Lima architecture identifier for the VM YAML config.
+// Lima architecture identifier for the VM YAML configuration.
 func limaArch() string {
 	switch runtime.GOARCH {
 	case goarchARM64:

@@ -127,7 +127,7 @@ func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
 	return agent, nil
 }
 
-// Returns the config of the agent on containerd, with the directories of
+// Returns the configuration of the agent on containerd, with the directories of
 // cruxd and opts.
 func agentConfig(opts options) containerd.Config {
 	return containerd.Config{
@@ -182,7 +182,7 @@ func newServer(handler http.Handler, tlsConfig *tls.Config) *http.Server {
 		TLSConfig: tlsConfig,
 
 		// Request and response bodies can be large (e.g., image archives) and
-		// long (e.g., streaming exec), so r/w timeouts are left unset.
+		// long (e.g., streaming execution), so r/w timeouts are left unset.
 		ReadHeaderTimeout: readHeaderTimeout,
 		IdleTimeout:       idleTimeout,
 	}

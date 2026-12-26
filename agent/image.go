@@ -8,9 +8,9 @@ import (
 
 // OCI image configuration.
 //
-// Alias of the OCI image-spec config type. This carries the execution defaults
-// for an image (entrypoint, cmd, environment variables, working directory,
-// user, exposed ports, and so on).
+// Alias of the configuration type of the OCI image specification. This carries
+// the execution defaults for an image (entrypoint, cmd, environment variables,
+// working directory, user, exposed ports, and so on).
 type ImageConfig = ocispec.ImageConfig
 
 // Identifies an image in the agent's store.

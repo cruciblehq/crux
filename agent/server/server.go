@@ -87,7 +87,7 @@ func (s *Server) handle(method, pattern string, handler http.HandlerFunc) {
 	s.mux.HandleFunc(fmt.Sprintf("%s %s", method, pattern), handler)
 }
 
-// Returns the TLS config the server must be served with.
+// Returns the TLS configuration the server must be served with.
 //
 // The agent presents its identity's certificate, and accepts clients whose
 // certificates chain to its root and are not revoked.

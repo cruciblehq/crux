@@ -25,8 +25,8 @@ const fieldIndent = "  "
 // Example output:
 //
 //	[info]: server started
-//	[error]: cannot load config: file is missing. Run init first.
-//	[error]: cannot save config: the disk could not be written. Free some space.
+//	[error]: cannot load configuration: file is missing. Run init first.
+//	[error]: cannot save configuration: the disk could not be written. Free some space.
 //	  cause: write /etc/app.yaml: no space left on device
 //
 // Example output in verbose mode:
@@ -34,7 +34,7 @@ const fieldIndent = "  "
 //	[info]: server started
 //	  host: localhost
 //	  port: 8080
-//	[error]: cannot save config: the disk could not be written. Free some space.
+//	[error]: cannot save configuration: the disk could not be written. Free some space.
 //	  cause:  write /etc/app.yaml: no space left on device
 //	  path:   /etc/app.yaml
 //	  blame:  system

@@ -97,9 +97,9 @@ func (b *Builder) runAllStages(ctx context.Context, lease agent.LeaseID, recipe 
 
 // Sets the image entrypoint on the container before it is committed.
 //
-// The entrypoint comes from the resource config rather than from a step, so
-// it is applied as an image config update after all stages and steps have
-// run.
+// The entrypoint comes from the resource configuration rather than from a
+// step, so it is applied as an image configuration update after all stages
+// and steps have run.
 func (b *Builder) setEntrypoint(ctx context.Context, ctr agent.ContainerID, entrypoint []string) error {
 	if len(entrypoint) == 0 {
 		return nil

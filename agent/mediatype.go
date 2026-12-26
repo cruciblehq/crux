@@ -31,7 +31,7 @@ const (
 	MediaTypeError             xmime.MediaType = "application/vnd.crucible.agent.error.v0"              // [Error] returned with a failure status.
 )
 
-// Media types for data bodies and the exec stream, used as is.
+// Media types for data bodies and the execution stream, used as is.
 const (
 	MediaTypeImageArchive xmime.MediaType = "application/vnd.crucible.agent.image-archive.v0" // OCI image tar archive.
 	MediaTypeBundle       xmime.MediaType = "application/vnd.crucible.agent.bundle.v0"        // Bundle of a resource, tar.zst.

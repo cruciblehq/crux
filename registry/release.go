@@ -8,11 +8,12 @@ import (
 // Properties a client sets when creating a release.
 //
 // The version is in the URL, and the archive is attached to the request as a
-// second part, so the info has no fields. The media type is [MediaTypeReleaseInfo].
+// second part, so the information has no fields. [MediaTypeReleaseInfo] is the
+// media type.
 type ReleaseInfo struct {
 }
 
-// Validates the release info, which has nothing to check.
+// Validates the release information, which has nothing to check.
 func (info *ReleaseInfo) Validate() error {
 	return nil
 }

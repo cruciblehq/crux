@@ -4,8 +4,8 @@
 // type, and type-specific configuration. A manifest is represented by the
 // [Manifest] struct, which contains a schema version, [Resource] metadata
 // (type, name, version), and a type-specific configuration ([Manifest.Config]).
-// The config field holds a pointer to one of the concrete types, determined by
-// the resource type.
+// The configuration field holds a pointer to one of the concrete types,
+// determined by the resource type.
 //
 // Services and runtimes share a common build pipeline structure called a
 // [Recipe]. A recipe consists of one or more [Stage] values, each with its
@@ -46,7 +46,7 @@
 //
 // Most types in the package have a Validate method that checks structural
 // correctness. Validation cascades from [Manifest.Validate] down through
-// [Resource], the config type, [Recipe], [Stage], [Step], and [Ref].
+// [Resource], the configuration type, [Recipe], [Stage], [Step], and [Ref].
 //
 // Encoding a manifest:
 //

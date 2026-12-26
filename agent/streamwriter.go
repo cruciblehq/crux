@@ -1,8 +1,8 @@
 package agent
 
-// Writer that sends each write as output on one stream of an exec response.
+// Writer that sends each write as output on one stream of an execution response.
 type streamWriter struct {
-	out    *ExecWriter // Writer of the exec response the output messages go to.
+	out    *ExecWriter // Writer of the execution response the output messages go to.
 	stream Stream      // Stream the output messages are tagged with.
 }
 

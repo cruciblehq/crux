@@ -24,7 +24,7 @@ import (
 // Registry settings.
 const (
 	builtinRegistry      = "crucible"        // Registry that is always available, at [DefaultRegistryURL].
-	registriesFile       = "registries.yaml" // File in the config directory that lists the configured registries.
+	registriesFile       = "registries.yaml" // File in the configuration directory that lists the configured registries.
 	registrySecretPrefix = "registry."       // Prefix of the file name in the secrets directory holding a registry's credential.
 )
 

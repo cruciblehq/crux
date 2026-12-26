@@ -36,7 +36,7 @@ func encodeToMap(c *codec.Codec, v any) (map[string]any, error) {
 //
 // On success dst is modified in place and returned. The merge is safe to use
 // for combining two disjoint encoded maps (for example, a manifest envelope
-// and a config block) where key collisions indicate a structural problem.
+// and a configuration block) where key collisions indicate a structural problem.
 func mergeMap(dst, src map[string]any) (map[string]any, error) {
 	for k := range dst {
 		if _, exists := src[k]; exists {

@@ -29,9 +29,9 @@ const ociSchemaVersion = 2
 
 // Writes an empty (scratch) OCI image archive for linux/arch to w.
 //
-// The archive contains an OCI layout marker, a minimal config blob with no
-// layers, a manifest referencing the config, and an index referencing the
-// manifest.
+// The archive contains an OCI layout marker, a minimal configuration blob with
+// no layers, a manifest referencing the configuration, and an index referencing
+// the manifest.
 func writeScratchTar(w io.Writer, arch string) error {
 	tw := tar.NewWriter(w)
 
@@ -59,8 +59,8 @@ func writeScratchTar(w io.Writer, arch string) error {
 	return tw.Close()
 }
 
-// Writes the scratch image config blob for linux/arch and returns its digest
-// and byte length.
+// Writes the scratch image configuration blob for linux/arch and returns its
+// digest and byte length.
 //
 // Kept as a raw JSON literal to avoid encoding/json emitting "config":{} from
 // the zero-value ImageConfig field in ocispecv1.Image.
@@ -70,8 +70,8 @@ func writeScratchConfig(tw *tar.Writer, arch string) (godigest.Digest, int64, er
 	return d, int64(len(config)), err
 }
 
-// Writes the image manifest blob referencing config and returns its digest and
-// byte length.
+// Writes the image manifest blob referencing the configuration and returns its
+// digest and byte length.
 func writeScratchManifest(tw *tar.Writer, configDigest godigest.Digest, configSize int64) (godigest.Digest, int64, error) {
 	mfst, err := json.Marshal(ocispecv1.Manifest{
 		Versioned: ocispec.Versioned{

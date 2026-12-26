@@ -9,7 +9,7 @@ import (
 //
 // A manifest specifies metadata about the resource and its type-specific
 // configuration. The [Manifest.Config] field is polymorphic, its type being
-// determined by [Resource.Type]. Each resource has its own config type.
+// determined by [Resource.Type]. Each resource has its own configuration type.
 type Manifest struct {
 
 	// The manifest format's schema version.
@@ -34,8 +34,8 @@ type Manifest struct {
 // Validates the manifest.
 //
 // The version must be 0. Resource metadata must be valid. Config must be
-// present and match the resource type. The config is validated according
-// to its concrete type.
+// present and match the resource type. The configuration is validated
+// according to its concrete type.
 func (m *Manifest) Validate() error {
 	if m.Version != 0 {
 		return crex.Newf(ErrInvalidManifest, "manifest version %d is not supported", m.Version)
@@ -55,7 +55,7 @@ func (m *Manifest) Validate() error {
 // Validates that Config matches the resource type and is internally valid.
 //
 // Checks that Config is the expected concrete type for the resource type. Then
-// calls the config's Validate method to check its internal consistency.
+// calls the configuration's Validate method to check its internal consistency.
 func (m *Manifest) validateConfig() error {
 	var match bool
 	switch m.Resource.Type {

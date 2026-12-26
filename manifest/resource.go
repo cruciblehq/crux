@@ -16,7 +16,8 @@ type Resource struct {
 	// Discriminator that controls how the rest of the manifest is decoded.
 	//
 	// Must be one of the [ResourceType] values. It is read before any other
-	// field and selects the config type the rest of the manifest decodes into.
+	// field and selects the configuration type the rest of the manifest
+	// decodes into.
 	Type ResourceType `codec:"type"`
 
 	// Identifier for the resource.

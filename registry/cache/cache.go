@@ -325,7 +325,7 @@ func (c *Cache) removeEmptyParents(dir, extracted string) {
 	} {
 		if err := xos.RemoveEmptyParents(pair[0], pair[1]); err != nil {
 			slog.Debug("empty cache directory was not removed",
-				"dir", pair[0],
+				"directory", pair[0],
 				"error", err,
 			)
 		}

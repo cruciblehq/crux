@@ -14,7 +14,7 @@ type ExecReader struct {
 	s *bufio.Scanner // Line scanner over the source stream.
 }
 
-// Returns a reader of exec messages from r.
+// Returns a reader of execution messages from r.
 func NewExecReader(r io.Reader) *ExecReader {
 	s := bufio.NewScanner(r)
 	s.Buffer(make([]byte, 0, bufio.MaxScanTokenSize), MaxExecMessageSize)

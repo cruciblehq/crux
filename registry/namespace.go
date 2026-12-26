@@ -14,7 +14,7 @@ type NamespaceInfo struct {
 	Description string `codec:"description"` // Description.
 }
 
-// Validates the namespace info.
+// Validates the namespace information.
 //
 // Any description is valid, so this always returns nil. It exists so that
 // every wire type has a Validate method.

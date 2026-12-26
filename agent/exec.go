@@ -8,11 +8,11 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Largest encoded exec message in bytes, newline included.
+// Largest encoded execution message in bytes, newline included.
 const MaxExecMessageSize = 16 << 20
 
 // Largest uid or gid a user may name. Runtimes such as runc need IDs that
-// fit in an int32, although the OCI spec types them as uint32.
+// fit in an int32, although the OCI specification types them as uint32.
 const maxUserID = 1<<31 - 1
 
 // Controls how a container process is executed.
@@ -23,7 +23,7 @@ const maxUserID = 1<<31 - 1
 // from a process's options.
 type ExecOptions struct {
 	Shell   string            `codec:"shell,omitempty"`   // Shell for "shell -c command" invocation; defaults to /bin/sh.
-	Env     map[string]string `codec:"env,omitempty"`     // Variables merged into the process environment of the spec.
+	Env     map[string]string `codec:"env,omitempty"`     // Variables merged into the process environment of the specification.
 	Workdir string            `codec:"workdir,omitempty"` // Working directory for the process.
 	User    string            `codec:"user,omitempty"`    // User identity as numeric "uid" or "uid:gid".
 }
@@ -40,7 +40,7 @@ type ExecRequest struct {
 // of type [ExecExit] or [ExecError] ends the response.
 type ExecResponseType string
 
-// Exec response message types.
+// Execution response message types.
 const (
 	ExecOutput ExecResponseType = "output" // Carries a chunk of process output.
 	ExecExit   ExecResponseType = "exit"   // Terminal message reporting the exit code.
@@ -144,7 +144,7 @@ func parseUserID(user, id string) (uint32, error) {
 // ([ExecOptions.Validate]). Fails with [ErrInvalidExecRequest].
 func (r ExecRequest) Validate() error {
 	if r.Command == "" {
-		return crex.Newf(ErrInvalidExecRequest, "the exec request has no command")
+		return crex.Newf(ErrInvalidExecRequest, "the execution request has no command")
 	}
 	if err := r.Options.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidExecRequest, err)

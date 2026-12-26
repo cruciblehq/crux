@@ -246,7 +246,7 @@ func (b *Builder) stagePath(ctx context.Context, stageName string, img agent.Ima
 // Updates the persistent stage state and, for fields visible in the final
 // image (Env, Workdir, User), updates the image configuration as well. Shell
 // changes apply only during the build and are not reflected in the image
-// config.
+// configuration.
 func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState) error {
 	applyStateModifiers(state, step)
 
@@ -269,7 +269,7 @@ func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.ContainerID, 
 // user, and environment variables) to cfg.
 //
 // The variables of step are added sorted by name, so the same step always
-// gives the same config.
+// gives the same configuration.
 func applyConfigModifiers(cfg *agent.ImageConfig, step *manifest.Step) {
 	if step.Workdir != "" {
 		cfg.WorkingDir = step.Workdir

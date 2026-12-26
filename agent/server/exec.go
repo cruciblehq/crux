@@ -28,7 +28,7 @@ func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
 	_ = out.Send(terminal(code, err))
 }
 
-// Returns the terminal exec message for a command's outcome.
+// Returns the terminal execution message for a command's outcome.
 //
 // A command that was executed gives its exit code. A command that could not
 // be executed gives the error that [answer] gives it.
