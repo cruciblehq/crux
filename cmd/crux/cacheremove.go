@@ -11,6 +11,7 @@ import (
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
+// Description of errors from removing entries from the cache.
 const descRemoveCacheEntries = "cannot remove cache entries"
 
 // Represents the 'crux cache remove' command.

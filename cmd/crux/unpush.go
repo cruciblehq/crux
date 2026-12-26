@@ -11,6 +11,7 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
+// Description of errors from removing a release from a registry.
 const descRemoveRelease = "cannot remove release"
 
 // Represents the 'crux unpush' command.

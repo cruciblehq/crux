@@ -50,6 +50,7 @@ var errorCodes = map[agent.ErrorCode]struct {
 	agent.ErrorCodeUnavailable:              {agent.ErrUnavailable, nil, "a service cruxd depends on is unavailable"},
 }
 
+// Reason of a failure of cruxd that names no subject of the request.
 const reasonCruxdFailed = "cruxd failed to complete the request"
 
 // Reason of a request that cruxd does not serve.

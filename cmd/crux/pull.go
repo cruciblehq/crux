@@ -12,6 +12,7 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
+// Description of errors from pulling a resource.
 const descPullResource = "cannot pull resource"
 
 // Represents the 'crux pull' command.

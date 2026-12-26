@@ -16,6 +16,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 )
 
+// Description of errors from importing an image.
 const descImportImage = "cannot import image"
 
 // Represents the 'crux import' command.

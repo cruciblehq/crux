@@ -13,6 +13,7 @@ import (
 	"github.com/cruciblehq/crux/xhttp"
 )
 
+// Message of an error response to a failure whose reason is not public.
 const (
 	errMsgInternal = "the agent failed while handling the request"
 )

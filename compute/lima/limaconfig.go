@@ -32,6 +32,8 @@ const (
 	limaConfigFile = "lima.yaml"
 )
 
+// Description and reason of failures to prepare the Lima home directory and
+// write its configuration file, with %s for the file's path.
 const (
 	descConfigureLima     = "cannot configure local environment"
 	reasonWriteLimaConfig = "the configuration file %s could not be written"

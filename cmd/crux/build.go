@@ -24,6 +24,7 @@ type BuildCmd struct {
 	Env      string `short:"e" help:"Blueprint environment to build against." default:""`
 }
 
+// Description of errors from building a resource.
 const descBuildResource = "cannot build resource"
 
 // Recovery from a manifest that breaks a rule.

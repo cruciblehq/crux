@@ -19,6 +19,7 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
+// Description of errors from checking a machine's build output.
 const descBuildMachine = "cannot build machine"
 
 // Holds the output of a successful [Build] call.

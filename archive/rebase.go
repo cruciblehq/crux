@@ -11,6 +11,7 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
+// Description of errors from writing a rebased archive.
 const descWriteArchive = "cannot write archive"
 
 // Copies every entry of the uncompressed tar stream r to w, renaming the
