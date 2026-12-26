@@ -31,7 +31,8 @@ type lease struct {
 //
 // When ctx ends, the lease is removed at once, or, while requests use it,
 // when the last of them ends.
-func (a *Agent) CreateLease(ctx context.Context) (agent.LeaseID, error) {
+func (a *Agent) CreateLease(ctx context.Context) (_ agent.LeaseID, err error) {
+	defer describe(&err, "cannot create a lease")
 	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
@@ -55,6 +56,7 @@ func (a *Agent) CreateLease(ctx context.Context) (agent.LeaseID, error) {
 // returned. Fails with [agent.ErrLeaseNotFound] when there
 // is no such lease.
 func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
+	defer describe(&err, "cannot remove lease %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -70,7 +72,7 @@ func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 	nsCtx := namespaces.WithNamespace(ctx, a.namespace)
 	for _, img := range imgs {
 		if err := a.conn.ImageService().Delete(nsCtx, string(img)); err != nil && !errdefs.IsNotFound(err) {
-			errs = append(errs, crex.Wrap(ErrContainer, err))
+			errs = append(errs, crex.Wrapf(ErrContainer, err, "image %s could not be deleted", img))
 		}
 	}
 	return errors.Join(errs...)

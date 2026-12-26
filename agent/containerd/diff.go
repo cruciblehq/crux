@@ -69,7 +69,7 @@ func (c *container) withParentMounted(ctx context.Context, f func(base string) e
 	// The lease of ctx holds the view until it ends, when it fails to go now.
 	defer func() { _ = sn.Remove(context.WithoutCancel(ctx), key) }()
 	if err := mount.WithReadonlyTempMount(ctx, mounts, f); err != nil {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "the snapshot's parent could not be mounted")
 	}
 	return nil
 }

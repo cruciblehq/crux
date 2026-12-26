@@ -53,14 +53,14 @@ type container struct {
 	leaseID      string                       // Lease protecting the snapshot and build content from GC.
 	conn         *containerd.Client           // Containerd connection borrowed from the creating Client.
 	img          containerd.Image             // Image the container was created from.
-	config       *ocispec.ImageConfig         // Config of the image a commit creates; nil means use img's config.
+	config       *ocispec.ImageConfig         // Configuration of the image a commit creates; nil means use img's configuration.
 	snapshotID   string                       // Key of the active writable snapshot in the store.
 	snapshotter  string                       // Snapshotter name ("overlayfs").
 	ids          idBlock                      // Block of IDs the container's IDs map onto.
 	pool         *idBlocks                    // Pool ids goes back to when the container is removed; nil when ids belongs to a worker.
 	profile      agent.Profile                // What the container's baseline is relaxed for; none for workers.
 	opts         agent.ExecOptions            // Process settings the main process starts with.
-	mounts       []specs.Mount                // Mounts added to the main process's spec; nil for none.
+	mounts       []specs.Mount                // Mounts added to the main process's specification; nil for none.
 	netns        string                       // Path of the network namespace the main process joins; empty for a new one.
 	mu           sync.Mutex                   // Serializes operations on the container.
 	ctr          containerd.Container         // Container record while running; nil when stopped.
@@ -72,14 +72,15 @@ type container struct {
 //
 // The container gets a persistent writable snapshot with the image as parent,
 // and a block of IDs of its own, which goes back to the pool when it removed.
-// Its main process starts from the baseline spec, relaxed by profile, with opts
-// applied. The lease also holds the image, so the image stays while the
-// container exists. Fails with [agent.ErrInvalidContainerInfo] when image,
+// Its main process starts from the baseline specification, relaxed by profile,
+// with opts applied. The lease also holds the image, so the image stays while
+// the container exists. Fails with [agent.ErrInvalidContainerInfo] when image,
 // profile, or opts is not valid ([agent.ContainerInfo.Validate]),
 // [agent.ErrLeaseNotFound] when there is no such lease,
 // [agent.ErrImageNotFound] when the store has no such image, and [ErrContainer]
 // when every block of IDs is held.
 func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, profile agent.Profile, opts agent.ExecOptions) (_ agent.ContainerID, err error) {
+	defer describe(&err, "cannot create a container from image %s", image)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return "", err
@@ -130,6 +131,7 @@ func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 // Fails with [agent.ErrContainerRunning] when the container
 // is running.
 func (a *Agent) StartContainer(ctx context.Context, id agent.ContainerID) (err error) {
+	defer describe(&err, "cannot start container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -147,6 +149,7 @@ func (a *Agent) StartContainer(ctx context.Context, id agent.ContainerID) (err e
 // Fails with [agent.ErrContainerNotRunning] when the
 // container is not running.
 func (a *Agent) StopContainer(ctx context.Context, id agent.ContainerID) (err error) {
+	defer describe(&err, "cannot stop container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -164,6 +167,7 @@ func (a *Agent) StopContainer(ctx context.Context, id agent.ContainerID) (err er
 // Fails with [agent.ErrContainerRunning] when the container
 // is running.
 func (a *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err error) {
+	defer describe(&err, "cannot remove container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -194,6 +198,7 @@ func (a *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err 
 // before any lease is created. Running containers are killed. Blueprints live
 // in other namespaces and are not affected.
 func (a *Agent) Prune(ctx context.Context) (err error) {
+	defer describe(&err, "cannot prune what an earlier agent left")
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -228,8 +233,8 @@ func (a *Agent) container(id agent.ContainerID) (*container, func(), error) {
 // Creates a container from the image in namespace, with its IDs mapped onto ids.
 //
 // The container's cgroup is created under cgroupParent when it starts. Its
-// main process starts from the baseline spec, with opts applied and mounts
-// added. See [Agent.CreateContainer] for the rest.
+// main process starts from the baseline specification, with opts applied and
+// mounts added. See [Agent.CreateContainer] for the rest.
 func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent string, image agent.ImageID, opts agent.ExecOptions, mounts []specs.Mount, ids idBlock) (*container, error) {
 	ctx = namespaces.WithNamespace(ctx, namespace)
 	img, err := a.unpackedImage(ctx, image)
@@ -263,7 +268,7 @@ func (a *Agent) unpackedImage(ctx context.Context, image agent.ImageID) (contain
 	}
 	// Unpack is idempotent; safe to call even when layers are already present.
 	if err := img.Unpack(ctx, overlayfsSnapshotter); err != nil {
-		return nil, crex.Wrap(ErrContainer, err)
+		return nil, crex.Wrapf(ErrContainer, err, "the layers of image %s could not be unpacked", image)
 	}
 	return img, nil
 }
@@ -311,7 +316,7 @@ func (a *Agent) prepareSnapshot(ctx context.Context, img containerd.Image, ids i
 	snapshotID := fmt.Sprintf("%s-%s", rand.Text(), snapshotIDSuffix)
 	mapped := snapshots.WithLabels(ids.snapshotLabels())
 	if _, err := a.conn.SnapshotService(overlayfsSnapshotter).Prepare(ctx, snapshotID, parent, mapped); err != nil {
-		return "", crex.Wrap(ErrContainer, err)
+		return "", crex.Wrapf(ErrContainer, err, "the container's writable snapshot could not be prepared")
 	}
 	return snapshotID, nil
 }
@@ -329,11 +334,11 @@ func (a *Agent) prepareEmptyParent(ctx context.Context) (string, error) {
 	key := fmt.Sprintf("%s-%s", rand.Text(), emptySnapshotSuffix)
 	active := fmt.Sprintf("%s-%s", key, snapshotIDSuffix)
 	if _, err := sn.Prepare(ctx, active, ""); err != nil {
-		return "", crex.Wrap(ErrContainer, err)
+		return "", crex.Wrapf(ErrContainer, err, "an empty snapshot could not be prepared")
 	}
 	if err := sn.Commit(ctx, key, active); err != nil {
 		_ = sn.Remove(ctx, active)
-		return "", crex.Wrap(ErrContainer, err)
+		return "", crex.Wrapf(ErrContainer, err, "an empty snapshot could not be committed")
 	}
 	return key, nil
 }
@@ -379,7 +384,7 @@ func (c *container) start(ctx context.Context) error {
 	return nil
 }
 
-// Returns the options that build the OCI spec of container record id.
+// Returns the options that build the OCI specification of container record id.
 //
 // The options apply in order, and each changes what the ones before it set:
 //
@@ -463,7 +468,7 @@ func (c *container) stop(ctx context.Context) error {
 		return err
 	}
 	if err := ctr.Delete(cleanupCtx); err != nil && !errdefs.IsNotFound(err) {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "the container's record could not be deleted")
 	}
 	return nil
 }
@@ -490,7 +495,7 @@ func terminate(ctx context.Context, task containerd.Task, exitCh <-chan containe
 	}
 
 	if _, err := task.Delete(ctx); err != nil && !errdefs.IsNotFound(err) {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "the container's main task could not be deleted")
 	}
 	return nil
 }
@@ -513,11 +518,11 @@ func (c *container) remove(ctx context.Context) error {
 	}
 	ctx = namespaces.WithNamespace(ctx, c.namespace)
 	if err := c.conn.SnapshotService(c.snapshotter).Remove(ctx, c.snapshotID); err != nil && !errdefs.IsNotFound(err) {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "the container's writable snapshot could not be removed")
 	}
 	if c.leaseID != "" {
 		if err := c.conn.LeasesService().Delete(ctx, leases.Lease{ID: c.leaseID}); err != nil && !errdefs.IsNotFound(err) {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "the container's lease could not be deleted")
 		}
 	}
 	return nil

@@ -12,10 +12,6 @@ const (
 	DefaultNamespace        = "crux"                            // Containerd namespace for images and the containers created with [Agent.CreateContainer].
 )
 
-// Subdirectory of the agent's runtime directory that holds each worker run's
-// network namespace.
-const netnsDirName = "netns"
-
 // Settings of an [Agent].
 type Config struct {
 
@@ -31,7 +27,7 @@ type Config struct {
 	StateDir string
 
 	// Directory of the agent's files that end with the instance, such as
-	// each worker run's network namespace. It should be in memory.
+	// each container's network namespace. It should be in memory.
 	RuntimeDir string
 
 	// Whether services may be local resources. An agent that serves untrusted
@@ -59,7 +55,7 @@ func (c Config) Validate() error {
 	}
 	if c.Namespace == "" {
 		return crex.Fail(ErrInvalidConfig).
-			Reason("the config names no namespace").
+			Reason("the configuration names no namespace").
 			Err()
 	}
 	return nil

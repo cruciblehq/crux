@@ -15,8 +15,8 @@ import (
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/opencontainers/runtime-spec/specs-go"
 
+	"github.com/cruciblehq/crux/agent/containerd/netns"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/netns"
 )
 
 // Umask of the main process: files it creates are writable only by its user,
@@ -25,6 +25,14 @@ const relaxedUmask uint32 = 0o022
 
 // User the main process runs as when its image names none.
 const imageDefaultUser = "0"
+
+// Setting of a network namespace, given as a path below /proc/sys, that holds
+// the lowest port that takes privilege to listen on, and the value of it that
+// lets processes listen on every port.
+const (
+	unprivilegedPortStart = "net/ipv4/ip_unprivileged_port_start"
+	everyPortUnprivileged = "0"
+)
 
 // Resource limits a process cannot start or run without, lifted to those of
 // containerd: address space, CPU time, data, file size, open files, processes,
@@ -143,7 +151,7 @@ func procMasks(root string) ([]string, error) {
 func maskBelow(root, rel string, masked *[]string) error {
 	entries, err := os.ReadDir(filepath.Join(root, rel))
 	if err != nil {
-		return crex.Wrap(ErrContainer, crex.Explain(err))
+		return crex.Wrapf(ErrContainer, crex.Explain(err), "directory %s could not be read", filepath.Join(root, rel))
 	}
 	for _, e := range entries {
 		path := filepath.Join(rel, e.Name())
@@ -180,18 +188,18 @@ func withImageUser(img containerd.Image) oci.SpecOpts {
 	return func(ctx context.Context, client oci.Client, c *containers.Container, s *specs.Spec) error {
 		spec, err := img.Spec(ctx)
 		if err != nil {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "the configuration of image %s could not be read", img.Name())
 		}
 		user := spec.Config.User
 		if user == "" {
 			user = imageDefaultUser
 		}
 		if err := oci.WithUser(user)(ctx, client, c, s); err != nil {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "user %s of image %s could not be found", user, img.Name())
 		}
 		uid := strconv.FormatUint(uint64(s.Process.User.UID), 10)
 		if err := oci.WithAdditionalGIDs(uid)(ctx, client, c, s); err != nil {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "the groups of user %s of image %s could not be read", user, img.Name())
 		}
 		return nil
 	}
@@ -231,4 +239,27 @@ func withoutCgroupQuotas() oci.SpecOpts {
 // declare their networks yet.
 func bringLoopbackUp(path string) error {
 	return netns.EnableLoopback(path)
+}
+
+// Relaxes the baseline network of every worker container, in the network
+// namespace at path.
+//
+// Each relaxation lifts something a container cannot run without, because
+// nothing expresses yet what each container needs, as [withRelaxationsToRun]
+// does for the specification.
+func relaxNetworkToRun(path string) error {
+	if err := bringLoopbackUp(path); err != nil {
+		return err
+	}
+	return allowEveryPort(path)
+}
+
+// Lets every process in the network namespace at path listen on any port,
+// since services do not declare the ports they listen on yet.
+//
+// Ports below 1024 take privilege so that no user can pose as a service of
+// the system. The namespace holds one container and nothing else, so there
+// is no one to pose as.
+func allowEveryPort(path string) error {
+	return netns.WriteSysctl(path, unprivilegedPortStart, everyPortUnprivileged)
 }

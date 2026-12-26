@@ -16,7 +16,8 @@ import (
 // [agent.ErrUnsupportedLocalResource] when the agent does not accept local
 // resources. Returns the digest of the bundle in the cache. The bundle cache
 // is trimmed afterwards ([Agent.trimCache]).
-func (a *Agent) ImportBundle(_ context.Context, r io.Reader) (string, error) {
+func (a *Agent) ImportBundle(_ context.Context, r io.Reader) (_ string, err error) {
+	defer describe(&err, "cannot import a bundle")
 	if err := a.checkOpen(); err != nil {
 		return "", err
 	}

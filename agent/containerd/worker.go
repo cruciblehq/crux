@@ -2,9 +2,8 @@ package containerd
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
-	"path/filepath"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest/bundle"
-	"github.com/cruciblehq/crux/netns"
 	"github.com/cruciblehq/crux/retry"
 	"github.com/cruciblehq/crux/worker/supervisor"
 )
@@ -25,29 +23,23 @@ const (
 	restartReset    = time.Minute // Time a worker keeps running after which the delay starts over.
 )
 
-// Setting of a network namespace, given as a path below /proc/sys, that holds
-// the lowest port that takes privilege to listen on.
-const unprivilegedPortStart = "net/ipv4/ip_unprivileged_port_start"
-
-// Value of [unprivilegedPortStart] that lets processes listen on every port.
-const everyPortUnprivileged = "0"
-
 // One worker of a replica and the container it runs in.
 //
 // The worker has a cgroup of its own, under its slice's cgroup, which outlives
-// its containers: each container gets a cgroup below it, and so does the server
-// of the worker's socket. The agent creates each container's network namespace
-// before the container and removes it with the container. ctr, netns, socket,
-// started, and delays belong to whoever starts and stops the worker: the
-// supervisor while it runs, and the caller that starts or stops the blueprint
-// otherwise. mu protects running and restarts, which are read from outside.
+// its containers. Each container gets a cgroup below it, and so does the
+// server of the worker's socket. The agent creates each container's network
+// before the container and removes it with the container. ctr, network,
+// socket, started, and delays belong to whoever starts and stops the worker,
+// which is the supervisor while it runs, and the caller that starts or stops
+// the blueprint otherwise. mu protects running and restarts, which are read
+// from outside.
 type worker struct {
 	desc     bundle.Worker      // Worker as the description gives it.
-	opts     agent.ExecOptions  // Container spec and environment of the main process.
+	opts     agent.ExecOptions  // Container specification and environment of the main process.
 	cgroup   string             // Cgroup path of the worker, relative to the cgroup root.
 	delays   *retry.Backoff     // Delays before restarts.
 	ctr      *container         // Container the worker runs in; nil when it has none.
-	netns    string             // Path of ctr's network namespace; empty when the worker has no container.
+	network  network            // Network of ctr's run; zero when the worker has no container.
 	socket   *supervisor.Socket // Socket through which the worker talks to the agent; nil until the worker first starts.
 	ids      idBlock            // Block of IDs of the worker's containers and of its socket's server, held while socket is open.
 	started  time.Time          // When the current container started.
@@ -76,71 +68,54 @@ func (a *Agent) startAllWorkers(ctx context.Context, b *blueprint) error {
 //
 // The container gets w's socket, which is opened when w first starts, and new
 // namespaces of every type, as the baseline sets. runc creates them with the
-// container, except the network namespace, which the agent creates first and
-// the container joins, so the agent can set it up before the container runs
-// ([createNetns]). Its name is random, so no run of a worker ever finds
-// another's namespace.
+// container, except the network namespace, which the agent creates first, with
+// its link to the instance and an address in b's subnet, and the container
+// joins ([Agent.createWorkerNetwork]).
 func (a *Agent) startWorker(ctx context.Context, b *blueprint, rp *replica, w *worker) error {
 	if err := a.openSocket(b, rp, w); err != nil {
-		return atWorker(crex.Wrapf(ErrBlueprint, err, "the worker's socket could not be opened"), rp.desc, w.desc)
+		return atWorker(crex.Wrap(ErrBlueprint, err), rp.desc, w.desc)
 	}
-	path := filepath.Join(a.netnsDir, rand.Text())
-	if err := createNetns(path); err != nil {
-		return atWorker(crex.Wrapf(ErrBlueprint, err, "the worker's network namespace could not be created"), rp.desc, w.desc)
-	}
-	ctr, err := a.runWorker(ctx, b, rp, w, path)
+	n, err := a.createWorkerNetwork(b.subnet)
 	if err != nil {
-		// RemoveAll removes what is left when the agent starts again.
-		_ = netns.Remove(path)
+		return atWorker(crex.Wrap(ErrBlueprint, err), rp.desc, w.desc)
+	}
+	ctr, err := a.runWorker(ctx, b, rp, w, n.netns)
+	if err != nil {
+		// A network left behind is removed when the agent next opens.
+		_ = a.removeNetwork(n)
 		return err
 	}
-	w.setRunning(ctr, path)
+	w.setRunning(ctr, n)
 	return nil
 }
 
-// Keeps that w runs in ctr from now, with its network namespace at path.
-func (w *worker) setRunning(ctr *container, path string) {
+// Creates a worker container's network, with an address in subnet.
+//
+// The network starts from the baseline, which allows nothing
+// ([Agent.createNetwork]), and gets the relaxations every worker
+// container's network gets ([relaxNetworkToRun]). Nothing is left
+// when creating fails.
+func (a *Agent) createWorkerNetwork(subnet netip.Prefix) (network, error) {
+	n, err := a.createNetwork(subnet)
+	if err != nil {
+		return network{}, err
+	}
+	if err := relaxNetworkToRun(n.netns); err != nil {
+		// A network left behind is removed when the agent next opens.
+		_ = a.removeNetwork(n)
+		return network{}, err
+	}
+	return n, nil
+}
+
+// Keeps that w runs in ctr from now, with network n.
+func (w *worker) setRunning(ctr *container, n network) {
 	w.ctr = ctr
-	w.netns = path
+	w.network = n
 	w.started = time.Now()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.running = true
-}
-
-// Creates a network namespace at path, with the relaxation every container's
-// network gets ([bringLoopbackUp]), and every port open to every process
-// ([allowEveryPort]).
-//
-// Nothing is left at path when creating fails.
-func createNetns(path string) error {
-	if err := netns.Create(path); err != nil {
-		return err
-	}
-	if err := prepareNetns(path); err != nil {
-		// RemoveAll removes what is left when the agent starts again.
-		_ = netns.Remove(path)
-		return err
-	}
-	return nil
-}
-
-// Brings loopback up in the network namespace at path, and opens every port
-// in it to every process.
-func prepareNetns(path string) error {
-	if err := bringLoopbackUp(path); err != nil {
-		return err
-	}
-	return allowEveryPort(path)
-}
-
-// Lets every process in the network namespace at path listen on any port.
-//
-// Ports below 1024 take privilege so that no user can pose as a service of
-// the system. The namespace holds one container and nothing else, so there
-// is no one to pose as.
-func allowEveryPort(path string) error {
-	return netns.WriteSysctl(path, unprivilegedPortStart, everyPortUnprivileged)
 }
 
 // Creates and starts a container for w, in the network namespace at netnsPath.
@@ -148,12 +123,12 @@ func (a *Agent) runWorker(ctx context.Context, b *blueprint, rp *replica, w *wor
 	mounts := []specs.Mount{w.socket.Mount()}
 	ctr, err := a.createContainer(ctx, b.namespace, w.cgroup, b.images[rp.desc.Service], w.opts, mounts, w.ids)
 	if err != nil {
-		return nil, atWorker(crex.Wrapf(ErrBlueprint, err, "the worker's container could not be created"), rp.desc, w.desc)
+		return nil, atWorker(crex.Wrap(ErrBlueprint, err), rp.desc, w.desc)
 	}
 	ctr.netns = netnsPath
 	if err := ctr.start(ctx); err != nil {
 		_ = ctr.remove(context.WithoutCancel(ctx))
-		return nil, atWorker(crex.Wrapf(ErrBlueprint, err, "the worker's container could not be started"), rp.desc, w.desc)
+		return nil, atWorker(crex.Wrap(ErrBlueprint, err), rp.desc, w.desc)
 	}
 	return ctr, nil
 }
@@ -196,20 +171,21 @@ func (a *Agent) closeSocket(w *worker) error {
 	return err
 }
 
-// Closes the sockets of b's workers, logging the sockets that fail to close,
-// since the agent is closing.
+// Closes the sockets of b's workers, since the agent is closing.
+//
+// Sockets that fail to close are logged at debug level, since the agent
+// removes what they leave the next time it starts.
 func (a *Agent) closeAllSockets(b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
 			if err := a.closeSocket(w); err != nil {
-				logFailure("cannot close the socket of a worker", "cruxd removes what the socket left the next time it starts.", atWorker(err, rp.desc, w.desc), "blueprint", b.id)
+				logHandledFailure("cannot close the socket of a worker", atWorker(err, rp.desc, w.desc), "blueprint", b.id)
 			}
 		}
 	}
 }
 
-// Stops the container of w, if it has one, and removes it and its network
-// namespace.
+// Stops the container of w, if it has one, and removes it and its network.
 func (a *Agent) discardWorker(ctx context.Context, w *worker) error {
 	if w.ctr == nil {
 		return nil
@@ -221,11 +197,11 @@ func (a *Agent) discardWorker(ctx context.Context, w *worker) error {
 		return err
 	}
 	err := w.ctr.remove(ctx)
-	if nsErr := netns.Remove(w.netns); nsErr != nil {
-		err = errors.Join(err, crex.Wrap(ErrBlueprint, nsErr))
+	if netErr := a.removeNetwork(w.network); netErr != nil {
+		err = errors.Join(err, crex.Wrap(ErrBlueprint, netErr))
 	}
 	w.ctr = nil
-	w.netns = ""
+	w.network = network{}
 	return err
 }
 
@@ -261,7 +237,7 @@ func (a *Agent) superviseWorker(ctx context.Context, b *blueprint, rp *replica, 
 			return
 		}
 		if err := a.startWorker(ctx, b, rp, w); err != nil {
-			logFailure("cannot start a worker again", "cruxd starts the worker again after the next delay. If it keeps failing, check the service image and that containerd is running.", err, "blueprint", b.id)
+			logFailure("cannot start a worker again", "", err, "blueprint", b.id)
 			continue
 		}
 		w.countRestart()
@@ -296,7 +272,7 @@ func (a *Agent) awaitWorkerExit(ctx context.Context, b *blueprint, rp *replica, 
 }
 
 // Stops supervising b, then stops and removes its workers' containers, closes
-// their sockets, and removes its cgroups.
+// their sockets, frees b's subnet, and removes its cgroups.
 //
 // Cleanup goes on when ctx ends.
 func (a *Agent) stopAllWorkers(ctx context.Context, b *blueprint) error {
@@ -309,6 +285,7 @@ func (a *Agent) stopAllWorkers(ctx context.Context, b *blueprint) error {
 			}
 		}
 	}
+	b.subnet = netip.Prefix{}
 	return removeNamespaceCgroup(b.namespace)
 }
 

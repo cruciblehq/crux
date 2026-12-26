@@ -58,8 +58,8 @@ var ordinaryIoctls = []uint64{
 	0x5425,     // TCSBRKP, sends a break of a given length.
 	0x5429,     // TIOCGSID, reads a terminal's session.
 	0x5441,     // TIOCGPTPEER, opens a pseudo-terminal's other side.
-	0x5450,     // FIONCLEX, keeps a file descriptor open across exec.
-	0x5451,     // FIOCLEX, closes a file descriptor on exec.
+	0x5450,     // FIONCLEX, keeps a file descriptor open when a new program is executed.
+	0x5451,     // FIOCLEX, closes a file descriptor when a new program is executed.
 	0x5452,     // FIOASYNC, signals a file descriptor's readiness.
 	0x5460,     // FIOQSIZE, reads a file's size.
 	0x802C542A, // TCGETS2, reads a terminal's settings with any speed.

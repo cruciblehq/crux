@@ -38,7 +38,7 @@ func findACL(dir string) (string, error) {
 		return fs.SkipAll
 	})
 	if err != nil {
-		return "", crex.Wrap(ErrContainer, crex.Explain(err))
+		return "", crex.Wrapf(ErrContainer, crex.Explain(err), "the container's files could not be searched for access control lists")
 	}
 	return found, nil
 }

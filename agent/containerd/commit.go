@@ -20,15 +20,16 @@ import (
 
 // Content store keys of the images a commit writes.
 const (
-	configBlobRefPrefix   = "config"                              // Content store ref key prefix for image config blobs.
+	configBlobRefPrefix   = "config"                              // Content store ref key prefix for image configuration blobs.
 	manifestBlobRefPrefix = "manifest"                            // Content store ref key prefix for image manifest blobs.
-	gcLabelConfig         = "containerd.io/gc.ref.content.config" // Containerd GC label key that links a manifest to its config blob.
+	gcLabelConfig         = "containerd.io/gc.ref.content.config" // Containerd GC label key that links a manifest to its configuration blob.
 	gcLabelLayerFormat    = "containerd.io/gc.ref.content.l.%d"   // Format of the containerd GC label key that links a manifest to its layer at an index.
 	ociSchemaVersion      = 2                                     // Schema version of OCI image manifests.
 )
 
-// Returns the config of the image [Agent.CommitContainer] will create.
+// Returns the configuration of the image [Agent.CommitContainer] will create.
 func (a *Agent) ReadContainerImageConfig(ctx context.Context, id agent.ContainerID) (_ agent.ImageConfig, err error) {
+	defer describe(&err, "cannot read the image configuration of container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return agent.ImageConfig{}, err
@@ -41,8 +42,9 @@ func (a *Agent) ReadContainerImageConfig(ctx context.Context, id agent.Container
 	return ctr.imageConfig(ctx)
 }
 
-// Sets the config of the image [Agent.CommitContainer] will create.
-func (a *Agent) UpdateContainerImageConfig(_ context.Context, id agent.ContainerID, cfg agent.ImageConfig) error {
+// Sets the configuration of the image [Agent.CommitContainer] will create.
+func (a *Agent) UpdateContainerImageConfig(_ context.Context, id agent.ContainerID, cfg agent.ImageConfig) (err error) {
+	defer describe(&err, "cannot update the image configuration of container %s", id)
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
@@ -58,6 +60,7 @@ func (a *Agent) UpdateContainerImageConfig(_ context.Context, id agent.Container
 // Creates an image from the container's current state, held by the
 // lease of the container.
 func (a *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (_ agent.ImageID, err error) {
+	defer describe(&err, "cannot commit container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return "", err
@@ -75,7 +78,7 @@ func (a *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, creat
 	return img, nil
 }
 
-// Sets cfg as the config of the image [container.commit] creates.
+// Sets cfg as the configuration of the image [container.commit] creates.
 //
 // Does not create an image or affect the writable snapshot.
 func (c *container) setImageConfig(cfg ocispec.ImageConfig) {
@@ -84,11 +87,11 @@ func (c *container) setImageConfig(cfg ocispec.ImageConfig) {
 	c.config = &cfg
 }
 
-// Returns the config of the image [container.commit] creates.
+// Returns the configuration of the image [container.commit] creates.
 //
-// That is the config set with [container.setImageConfig], or the config of
-// the image the container was created from. The caller owns the returned
-// struct.
+// That is the configuration set with [container.setImageConfig], or the
+// configuration of the image the container was created from. The caller
+// owns the returned struct.
 func (c *container) imageConfig(ctx context.Context) (ocispec.ImageConfig, error) {
 	c.mu.Lock()
 	config := c.config
@@ -107,12 +110,12 @@ func (c *container) imageConfig(ctx context.Context) (ocispec.ImageConfig, error
 
 // Creates a new image from the container's current state.
 //
-// If the snapshot has no changes to its files and no config is set, returns
-// the image the container was created from. If only a config is set, writes
-// an image that changes only the config, with an empty layer history entry.
-// Otherwise commits the snapshot diff with the config. The new image is named
-// by its manifest's digest. The container is not affected. Adds a history
-// entry with createdBy and the current time.
+// If the snapshot has no changes to its files and no configuration is set,
+// returns the image the container was created from. If only a configuration
+// is set, writes an image that changes only the configuration, with an empty
+// layer history entry. Otherwise commits the snapshot diff with the configuration.
+// The new image is named by its manifest's digest. The container is not affected.
+// Adds a history entry with createdBy and the current time.
 func (c *container) commit(ctx context.Context, createdBy string) (agent.ImageID, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -162,10 +165,10 @@ func configureImage(ctx context.Context, conn *containerd.Client, img containerd
 // to its image.
 //
 // Creates a lease to protect the new blobs from GC until the manifest's GC
-// labels are written. The config set with [container.setImageConfig], if any,
-// replaces the image config. The history entry holds createdBy. Fails with
-// [agent.ErrUnsupportedFile] when a file the container changed has an access
-// control list ([container.refuseAllACLs]). Returns the new image.
+// labels are written. The configuration set with [container.setImageConfig],
+// if any, replaces the image configuration. The history entry holds createdBy.
+// Fails with [agent.ErrUnsupportedFile] when a file the container changed has
+// an access control list ([container.refuseAllACLs]). Returns the new image.
 func (c *container) commitDiff(ctx context.Context, createdBy string) (agent.ImageID, error) {
 	if err := c.refuseAllACLs(ctx); err != nil {
 		return "", err
@@ -185,9 +188,9 @@ func (c *container) commitDiff(ctx context.Context, createdBy string) (agent.Ima
 
 // Creates a new image by appending a layer to img's manifest.
 //
-// The new config includes diffID in its DiffIDs and a history entry stamped
-// with the current time and createdBy. When cfgOverride is not nil it
-// replaces the image config from img. Returns the new image.
+// The new configuration includes diffID in its DiffIDs and a history entry
+// stamped with the current time and createdBy. When cfgOverride is not nil it
+// replaces the image configuration from img. Returns the new image.
 func appendLayerToImage(ctx context.Context, conn *containerd.Client, img containerd.Image, layerDesc ocispec.Descriptor, diffID digest.Digest, cfgOverride *ocispec.ImageConfig, createdBy string) (agent.ImageID, error) {
 	mfst, cfg, err := readImageConfig(ctx, conn.ContentStore(), img.Target())
 	if err != nil {
@@ -222,10 +225,11 @@ func writeNewImage(ctx context.Context, conn *containerd.Client, parentMfst ocis
 	return agent.ImageID(rec.Name), nil
 }
 
-// Writes config and manifest blobs to the content store.
+// Writes configuration and manifest blobs to the content store.
 //
 // GC reference labels are set on the manifest so the garbage collector can
-// trace reachability to config and layer blobs. Returns the manifest descriptor.
+// trace reachability to configuration and layer blobs. Returns the manifest
+// descriptor.
 func writeImageManifest(ctx context.Context, conn *containerd.Client, parentMfst ocispec.Manifest, cfg ocispec.Image, extraLayer *ocispec.Descriptor) (ocispec.Descriptor, error) {
 	cs := conn.ContentStore()
 
@@ -250,8 +254,8 @@ func writeImageManifest(ctx context.Context, conn *containerd.Client, parentMfst
 }
 
 // Returns the labels that let the garbage collector trace a manifest to its
-// config and layer blobs. Without them the garbage collector may remove layer
-// blobs before they are unpacked.
+// configuration and layer blobs. Without them the garbage collector may remove
+// layer blobs before they are unpacked.
 func gcLabels(config ocispec.Descriptor, layers []ocispec.Descriptor) map[string]string {
 	labels := map[string]string{
 		gcLabelConfig: config.Digest.String(),
@@ -262,13 +266,13 @@ func gcLabels(config ocispec.Descriptor, layers []ocispec.Descriptor) map[string
 	return labels
 }
 
-// Writes the given image config to the content store as a blob.
+// Writes the given image configuration to the content store as a blob.
 //
 // The descriptor is computed from the raw JSON bytes before writing, so the
 // digest and size are always consistent with the stored content. The content
 // store ref key is the encoded digest with a [configBlobRefPrefix]. WriteBlob
-// is idempotent, so calling this with an identical config is safe. Returns the
-// descriptor for the written blob.
+// is idempotent, so calling this with an identical configuration is safe.
+// Returns the descriptor for the written blob.
 func writeConfigBlob(ctx context.Context, cs content.Store, cfg ocispec.Image) (ocispec.Descriptor, error) {
 	data, err := json.Marshal(cfg)
 	if err != nil {

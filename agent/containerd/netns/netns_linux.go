@@ -14,14 +14,13 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Descriptions of errors from [ResetDir], [Create], [EnableLoopback],
-// [WriteSysctl], and [Remove].
+// Descriptions of errors from [ResetDir], [Create], [WriteSysctl], and
+// [Remove].
 const (
-	descReset          = "cannot reset the directory of network namespaces"
-	descCreate         = "cannot create a network namespace"
-	descEnableLoopback = "cannot bring loopback up in a network namespace"
-	descWriteSysctl    = "cannot change a setting of a network namespace"
-	descRemove         = "cannot remove a network namespace"
+	descReset       = "cannot reset the directory of network namespaces"
+	descCreate      = "cannot create a network namespace"
+	descWriteSysctl = "cannot change a setting of a network namespace"
+	descRemove      = "cannot remove a network namespace"
 )
 
 // File of the calling thread that refers to its network namespace.
@@ -33,6 +32,9 @@ const sysctlDir = "/proc/sys"
 
 // Name of the loopback interface, which every network namespace has.
 const loopback = "lo"
+
+// Reason of a failure to open a network namespace, with %s for its path.
+const reasonOpenNamespace = "the namespace at %s could not be opened"
 
 // Makes dir an empty directory of network namespaces: creates it if it is
 // missing, makes it a shared mount point, and removes every namespace in it.
@@ -54,7 +56,7 @@ func shareDir(dir string) error {
 	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(descReset).
-			Detail("dir", dir).
+			Detail("directory", dir).
 			Err()
 	}
 	err := unix.Mount("", dir, "", unix.MS_SHARED|unix.MS_REC, "")
@@ -118,12 +120,12 @@ func Create(path string) error {
 
 // Brings loopback up in the network namespace mounted at path.
 func EnableLoopback(path string) error {
-	return onThread(descEnableLoopback, func() error {
-		if err := join(descEnableLoopback, path); err != nil {
-			return err
-		}
-		return upLoopback()
-	})
+	c, err := Dial(path)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return c.SetUp(loopback)
 }
 
 // Writes value to the setting name of the network namespace mounted at path.
@@ -191,12 +193,9 @@ func returning(desc string, fn func() error) error {
 // Moves the calling thread into the network namespace mounted at path, and
 // describes its failures with desc.
 func join(desc, path string) error {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	fd, err := openNamespace(desc, path)
 	if err != nil {
-		return crex.From(crex.Explain(err)).
-			Description(desc).
-			Reason("the namespace at %s could not be opened", path).
-			Err()
+		return err
 	}
 	defer unix.Close(fd)
 	if err := unix.Setns(fd, unix.CLONE_NEWNET); err != nil {
@@ -224,35 +223,6 @@ func enter(path string) error {
 			Err()
 	}
 	return nil
-}
-
-// Brings the loopback interface of the calling thread's network namespace up.
-func upLoopback() error {
-	fd, err := unix.Socket(unix.AF_INET6, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
-	if err != nil {
-		return loopbackError(err)
-	}
-	defer unix.Close(fd)
-	ifr, err := unix.NewIfreq(loopback)
-	if err != nil {
-		return loopbackError(err)
-	}
-	if err := unix.IoctlIfreq(fd, unix.SIOCGIFFLAGS, ifr); err != nil {
-		return loopbackError(err)
-	}
-	ifr.SetUint16(ifr.Uint16() | unix.IFF_UP)
-	if err := unix.IoctlIfreq(fd, unix.SIOCSIFFLAGS, ifr); err != nil {
-		return loopbackError(err)
-	}
-	return nil
-}
-
-// Returns the error of bringing loopback up that failed with err.
-func loopbackError(err error) error {
-	return crex.From(crex.Explain(err)).
-		Description(descEnableLoopback).
-		Reason("loopback could not be brought up").
-		Err()
 }
 
 // Removes the network namespace mounted at path.

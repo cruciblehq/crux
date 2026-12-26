@@ -16,7 +16,7 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Suffix appended to random IDs when naming exec processes.
+// Suffix appended to random IDs when naming the processes of executed commands.
 const execIDSuffix = "exec"
 
 // Executes a command in the running container and returns its exit code.
@@ -25,6 +25,7 @@ const execIDSuffix = "exec"
 // ([agent.ExecRequest.Validate]), and [agent.ErrContainerNotRunning] when the
 // container is not running.
 func (a *Agent) ExecContainer(ctx context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (_ int, err error) {
+	defer describe(&err, "cannot execute a command in container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return 0, err
@@ -103,7 +104,7 @@ func (c *container) execProcess(ctx context.Context, stdout, stderr io.Writer, c
 func (c *container) startExec(ctx context.Context, creator cio.Creator, command string, opts *agent.ExecOptions) (containerd.Process, <-chan containerd.ExitStatus, error) {
 	spec, err := c.ctr.Spec(ctx)
 	if err != nil {
-		return nil, nil, crex.Wrapf(ErrContainer, err, "could not get the container's spec")
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not get the container's specification")
 	}
 	proc, err := buildExecProcess(spec, command, opts)
 	if err != nil {
@@ -112,16 +113,16 @@ func (c *container) startExec(ctx context.Context, creator cio.Creator, command 
 	execID := fmt.Sprintf("%s-%s", rand.Text(), execIDSuffix)
 	process, err := c.task.Exec(ctx, execID, proc, creator)
 	if err != nil {
-		return nil, nil, crex.Wrapf(ErrContainer, err, "could not create exec process")
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not create the command's process")
 	}
 	exitCh, err := process.Wait(ctx)
 	if err != nil {
 		_, _ = process.Delete(context.WithoutCancel(ctx))
-		return nil, nil, crex.Wrapf(ErrContainer, err, "could not wait for exec process")
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not wait for the command's process")
 	}
 	if err := process.Start(ctx); err != nil {
 		_, _ = process.Delete(context.WithoutCancel(ctx))
-		return nil, nil, crex.Wrapf(ErrContainer, err, "could not start exec process")
+		return nil, nil, crex.Wrapf(ErrContainer, err, "could not start the command's process")
 	}
 	return process, exitCh, nil
 }
@@ -135,14 +136,14 @@ func waitExec(ctx context.Context, process containerd.Process, exitCh <-chan con
 	select {
 	case status := <-exitCh:
 		if err := status.Error(); err != nil {
-			return 0, true, crex.Wrapf(ErrContainer, err, "exec process failed")
+			return 0, true, crex.Wrapf(ErrContainer, err, "the command's process failed")
 		}
 		return int(status.ExitCode()), true, nil
 	case <-ctx.Done():
 		if err := process.Kill(context.WithoutCancel(ctx), syscall.SIGKILL); err != nil && !errdefs.IsNotFound(err) {
-			return 0, false, crex.Wrapf(ErrContainer, err, "could not kill the exec process")
+			return 0, false, crex.Wrapf(ErrContainer, err, "could not kill the command's process")
 		}
 		<-exitCh
-		return 0, true, crex.Wrap(ErrContainer, ctx.Err())
+		return 0, true, crex.Wrapf(ErrContainer, ctx.Err(), "the command's process was killed when the request ended")
 	}
 }

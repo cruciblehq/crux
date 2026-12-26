@@ -114,7 +114,8 @@ func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 		return nil, err
 	}
 	if err := a.cache.DeleteArchive(result.Digest); err != nil {
-		logFailure("cannot remove a bundle from the cache", "cruxd removes the bundle with its cache entry when it trims the cache.", err, "digest", result.Digest)
+		// The cache removes the archive with its entry when it trims.
+		logHandledFailure("cannot remove a bundle's archive from the cache", err, "digest", result.Digest)
 	}
 	return img, nil
 }
@@ -124,7 +125,7 @@ func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 func (a *Agent) importImageFile(ctx context.Context, path string) (containerd.Image, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, crex.Wrap(ErrImport, err)
+		return nil, crex.Wrapf(ErrImport, crex.Explain(err), "file %s could not be opened", path)
 	}
 	defer f.Close()
 	return a.importArchive(ctx, f)

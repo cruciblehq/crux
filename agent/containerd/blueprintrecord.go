@@ -37,7 +37,7 @@ func writeBlueprintRecord(dir string, rec blueprintRecord) error {
 		return crex.Wrap(ErrBlueprint, err)
 	}
 	if err := xos.WriteFile(blueprintRecordPath(dir, rec.ID), data, xos.OwnerFileMode); err != nil {
-		return crex.Wrap(ErrBlueprint, err)
+		return crex.Wrapf(ErrBlueprint, crex.Explain(err), "the record of blueprint %s could not be written", rec.ID)
 	}
 	return nil
 }
@@ -52,7 +52,7 @@ func readAllBlueprintRecords(dir string) ([]blueprintRecord, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, crex.Wrap(ErrBlueprint, err)
+		return nil, crex.Wrapf(ErrBlueprint, crex.Explain(err), "directory %s could not be read", dir)
 	}
 	var records []blueprintRecord
 	for _, e := range entries {
@@ -72,7 +72,7 @@ func readAllBlueprintRecords(dir string) ([]blueprintRecord, error) {
 func readBlueprintRecord(path string) (blueprintRecord, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return blueprintRecord{}, crex.Wrap(ErrBlueprint, err)
+		return blueprintRecord{}, crex.Wrapf(ErrBlueprint, crex.Explain(err), "file %s could not be read", path)
 	}
 	var rec blueprintRecord
 	if err := codec.Decode(data, &rec, blueprintFormat); err != nil {
@@ -86,7 +86,7 @@ func readBlueprintRecord(path string) (blueprintRecord, error) {
 // A missing record is not an error.
 func removeBlueprintRecord(dir string, id bundle.BlueprintID) error {
 	if err := os.Remove(blueprintRecordPath(dir, id)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return crex.Wrap(ErrBlueprint, err)
+		return crex.Wrapf(ErrBlueprint, crex.Explain(err), "the record of blueprint %s could not be removed", id)
 	}
 	return nil
 }

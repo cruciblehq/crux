@@ -39,7 +39,7 @@ func (a *Agent) blueprintNamespace(id bundle.BlueprintID) (string, error) {
 func (a *Agent) pruneBlueprintNamespaces(ctx context.Context, kept map[string]bool) error {
 	all, err := a.conn.NamespaceService().List(ctx)
 	if err != nil {
-		return crex.Wrap(ErrBlueprint, err)
+		return crex.Wrapf(ErrBlueprint, err, "containerd's namespaces could not be listed")
 	}
 	prefix := fmt.Sprintf("%s.", a.namespace)
 	for _, ns := range all {
@@ -74,7 +74,7 @@ func (a *Agent) removeBlueprintNamespace(ctx context.Context, ns string) error {
 	// the next Restore removes it.
 	err := a.conn.NamespaceService().Delete(ctx, ns)
 	if err != nil && !errdefs.IsNotFound(err) && !errdefs.IsFailedPrecondition(err) {
-		return crex.Wrap(ErrBlueprint, err)
+		return crex.Wrapf(ErrBlueprint, err, "namespace %s could not be deleted", ns)
 	}
 	return removeNamespaceCgroup(ns)
 }
@@ -85,11 +85,11 @@ func (a *Agent) removeAllImages(ctx context.Context) error {
 	is := a.conn.ImageService()
 	imgs, err := is.List(ctx)
 	if err != nil {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "the namespace's images could not be listed")
 	}
 	for _, img := range imgs {
 		if err := is.Delete(ctx, img.Name, images.SynchronousDelete()); err != nil && !errdefs.IsNotFound(err) {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "image %s could not be deleted", img.Name)
 		}
 	}
 	return nil
@@ -112,16 +112,16 @@ func (a *Agent) removeAllContainers(ctx context.Context) error {
 func (a *Agent) removeAllContainerRecords(ctx context.Context) error {
 	ctrs, err := a.conn.Containers(ctx)
 	if err != nil {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "the namespace's containers could not be listed")
 	}
 	for _, ctr := range ctrs {
 		if task, err := ctr.Task(ctx, nil); err == nil {
 			if _, err := task.Delete(ctx, containerd.WithProcessKill); err != nil {
-				return crex.Wrap(ErrContainer, err)
+				return crex.Wrapf(ErrContainer, err, "the task of container %s could not be killed", ctr.ID())
 			}
 		}
 		if err := ctr.Delete(ctx); err != nil {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "container %s could not be deleted", ctr.ID())
 		}
 	}
 	return nil
@@ -132,11 +132,11 @@ func (a *Agent) removeAllLeases(ctx context.Context) error {
 	ls := a.conn.LeasesService()
 	all, err := ls.List(ctx)
 	if err != nil {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "the namespace's leases could not be listed")
 	}
 	for _, l := range all {
 		if err := ls.Delete(ctx, l); err != nil {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "lease %s could not be deleted", l.ID)
 		}
 	}
 	return nil
@@ -153,11 +153,11 @@ func (a *Agent) removeAllWritableSnapshots(ctx context.Context) error {
 		return nil
 	})
 	if err != nil {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "the namespace's snapshots could not be listed")
 	}
 	for _, name := range active {
 		if err := sn.Remove(ctx, name); err != nil {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "snapshot %s could not be removed", name)
 		}
 	}
 	return nil

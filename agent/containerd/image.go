@@ -26,6 +26,7 @@ import (
 // by its manifest's digest and unpacked so all layer snapshots exist. Fails
 // with [agent.ErrLeaseNotFound] when there is no such lease.
 func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reader) (_ agent.ImageID, err error) {
+	defer describe(&err, "cannot import an image")
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return "", err
@@ -43,7 +44,7 @@ func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reade
 	id := agent.ImageID(img.Name())
 	a.holdImage(lease, id)
 	if err := img.Unpack(ctx, overlayfsSnapshotter); err != nil {
-		return "", crex.Wrap(ErrImport, err)
+		return "", crex.Wrapf(ErrImport, err, "the layers of image %s could not be unpacked", id)
 	}
 	return id, nil
 }
@@ -54,6 +55,7 @@ func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reade
 // imported again with [Agent.ImportImage]. Fails with [agent.ErrImageNotFound]
 // when the store has no such image.
 func (a *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Writer) (err error) {
+	defer describe(&err, "cannot export image %s", image)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -71,7 +73,7 @@ func (a *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Write
 		imgarchive.WithSkipDockerManifest(),
 	)
 	if err != nil {
-		return crex.Wrap(ErrContainer, err)
+		return crex.Wrapf(ErrContainer, err, "image %s could not be exported", image)
 	}
 	return nil
 }
@@ -83,6 +85,7 @@ func (a *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Write
 // such image, and [agent.ErrPathNotFound] when no layer holds path. The caller
 // must close the returned [io.ReadCloser].
 func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path string) (_ io.ReadCloser, err error) {
+	defer describe(&err, "cannot export the files of image %s", image)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return nil, err
@@ -96,7 +99,7 @@ func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path 
 	cs := a.conn.ContentStore()
 	mfst, err := images.Manifest(ctx, cs, img.Target(), nil)
 	if err != nil {
-		return nil, crex.Wrap(ErrContainer, err)
+		return nil, crex.Wrapf(ErrContainer, err, "the manifest of image %s could not be read", img.Name())
 	}
 	entries, err := collectLayerEntries(ctx, cs, mfst.Layers, path)
 	if err != nil {
@@ -114,12 +117,13 @@ func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path 
 	return pr, nil
 }
 
-// Returns the image's config.
+// Returns the image's configuration.
 //
-// The config holds the execution defaults baked into the image, which
+// The configuration holds the execution defaults baked into the image, which
 // [agent.ExecOptions] can override. Fails with
 // [agent.ErrImageNotFound] when the store has no such image.
 func (a *Agent) ReadImageConfig(ctx context.Context, image agent.ImageID) (_ agent.ImageConfig, err error) {
+	defer describe(&err, "cannot read the configuration of image %s", image)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return agent.ImageConfig{}, err
@@ -147,7 +151,7 @@ func (a *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, 
 		return nil, crex.Newf(agent.ErrImageNotFound, "image %q is not in the store", id)
 	}
 	if err != nil {
-		return nil, crex.Wrap(ErrContainer, err)
+		return nil, crex.Wrapf(ErrContainer, err, "image %s could not be read from the store", id)
 	}
 	return img, nil
 }
@@ -161,7 +165,7 @@ func (a *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, 
 func (a *Agent) importArchive(ctx context.Context, r io.Reader) (containerd.Image, error) {
 	imgs, err := a.conn.Import(ctx, r, containerd.WithDigestRef(digest.Digest.String))
 	if err != nil {
-		return nil, crex.Wrap(ErrImport, err)
+		return nil, crex.Wrapf(ErrImport, err, "the archive could not be imported")
 	}
 	if len(imgs) == 0 {
 		return nil, crex.Newf(ErrMissingImage, "image archive holds no image")
@@ -188,7 +192,7 @@ func (a *Agent) removeOtherImageNames(ctx context.Context, imgs []images.Image, 
 			continue
 		}
 		if err := is.Delete(ctx, img.Name); err != nil && !errdefs.IsNotFound(err) {
-			return crex.Wrap(ErrImport, err)
+			return crex.Wrapf(ErrImport, err, "name %s the archive gave could not be removed", img.Name)
 		}
 	}
 	return nil
@@ -204,7 +208,7 @@ func manifestDescriptor(ctx context.Context, cs content.Store, desc ocispec.Desc
 	}
 	data, err := content.ReadBlob(ctx, cs, desc)
 	if err != nil {
-		return ocispec.Descriptor{}, crex.Wrap(ErrImport, err)
+		return ocispec.Descriptor{}, crex.Wrapf(ErrImport, err, "the archive's image index could not be read")
 	}
 	var idx ocispec.Index
 	if err := json.Unmarshal(data, &idx); err != nil {
@@ -219,11 +223,11 @@ func manifestDescriptor(ctx context.Context, cs content.Store, desc ocispec.Desc
 	return ocispec.Descriptor{}, crex.Newf(ErrMissingImage, "index %s has no manifest for platform %q", desc.Digest, platforms.DefaultString())
 }
 
-// Reads and decodes the OCI manifest and image config for target from cs.
+// Reads and decodes the OCI manifest and image configuration for target from cs.
 func readImageConfig(ctx context.Context, cs content.Store, target ocispec.Descriptor) (ocispec.Manifest, ocispec.Image, error) {
 	mfst, err := images.Manifest(ctx, cs, target, nil)
 	if err != nil {
-		return ocispec.Manifest{}, ocispec.Image{}, crex.Wrap(ErrContainer, err)
+		return ocispec.Manifest{}, ocispec.Image{}, crex.Wrapf(ErrContainer, err, "the manifest of image %s could not be read", target.Digest)
 	}
 	configData, err := content.ReadBlob(ctx, cs, mfst.Config)
 	if err != nil {

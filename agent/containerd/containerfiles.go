@@ -18,6 +18,7 @@ import (
 
 // Applies an uncompressed tar archive to the container's writable snapshot.
 func (a *Agent) ImportContainerFiles(ctx context.Context, id agent.ContainerID, r io.Reader) (err error) {
+	defer describe(&err, "cannot import files into container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err

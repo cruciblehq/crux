@@ -3,6 +3,7 @@ package containerd
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
@@ -13,9 +14,9 @@ import (
 	"github.com/containerd/errdefs"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/agent/containerd/netns"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest/bundle"
-	"github.com/cruciblehq/crux/netns"
 	"github.com/cruciblehq/crux/registry/cache"
 	"github.com/cruciblehq/crux/retry"
 	"github.com/cruciblehq/crux/worker/supervisor"
@@ -53,7 +54,9 @@ type Agent struct {
 	conn           *containerd.Client                // Containerd connection.
 	namespace      string                            // Containerd namespace for images and the containers created with [Agent.CreateContainer].
 	blueprintDir   string                            // Directory holding each blueprint's record.
-	netnsDir       string                            // Directory holding each worker run's network namespace.
+	netnsDir       string                            // Directory holding each container's network namespace.
+	links          *netns.Conn                       // Routing netlink of the instance's network namespace.
+	prefix         netip.Prefix                      // The instance's unique local /48, of which each running blueprint takes a /64.
 	sockets        *supervisor.Connector             // Connects each worker to the agent through a socket of its own.
 	ids            *idBlocks                         // Blocks of user and group IDs of workers and of the containers of leases.
 	cacheDir       string                            // The bundle cache's directory.
@@ -73,16 +76,17 @@ type Agent struct {
 // Containers use runc v2 as the OCI runtime. In cfg's state directory, the
 // agent keeps each blueprint's record so [Agent.Restore] restore them, and
 // the bundles of pulled services. In its runtime directory, it keeps each
-// worker run's network namespace, and removes those an earlier agent left. Each
-// is a subdirectory created when missing, reachable only by the current user.
-// sockets opens each worker's socket. The cache is locked until [Agent.Close].
-// Fails with [ErrInvalidConfig] when cfg is not valid. Gives up connecting
-// after [connectTimeout] and returns [agent.ErrUnavailable] on failure.
+// container's network namespace, and removes the namespaces an earlier agent
+// left ([openNetworking]). Each directory is created when missing, reachable
+// only by the current user. sockets opens each worker's socket. The cache is
+// locked until [Agent.Close]. Fails with [ErrInvalidConfig] when cfg is not
+// valid and stops trying to connect after [connectTimeout], in which case it
+// returns [agent.ErrUnavailable].
 func Open(cfg Config, sockets *supervisor.Connector) (*Agent, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	restarts, err := newRestarts()
+	restarts, err := newRestartBackoff()
 	if err != nil {
 		return nil, err
 	}
@@ -90,12 +94,13 @@ func Open(cfg Config, sockets *supervisor.Connector) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	netnsDir := filepath.Join(cfg.RuntimeDir, netnsDirName)
-	if err := netns.ResetDir(netnsDir); err != nil {
-		return nil, crex.Wrap(ErrBlueprint, err)
+	netnsDir, links, prefix, err := openNetworking(cfg.RuntimeDir)
+	if err != nil {
+		return nil, err
 	}
 	conn, archives, err := openAllStores(cfg.ContainerdSocket, cfg.Namespace, cacheDir)
 	if err != nil {
+		_ = links.Close()
 		return nil, err
 	}
 	return &Agent{
@@ -103,6 +108,8 @@ func Open(cfg Config, sockets *supervisor.Connector) (*Agent, error) {
 		namespace:      cfg.Namespace,
 		blueprintDir:   blueprintDir,
 		netnsDir:       netnsDir,
+		links:          links,
+		prefix:         prefix,
 		sockets:        sockets,
 		ids:            newIDBlocks(),
 		cacheDir:       cacheDir,
@@ -116,7 +123,7 @@ func Open(cfg Config, sockets *supervisor.Connector) (*Agent, error) {
 }
 
 // Returns the backoff that each worker's restarts start from.
-func newRestarts() (*retry.Backoff, error) {
+func newRestartBackoff() (*retry.Backoff, error) {
 	strategy, err := retry.NewExponential(minRestartDelay, 2, maxRestartDelay)
 	if err != nil {
 		return nil, crex.From(err).
@@ -137,11 +144,11 @@ func newRestarts() (*retry.Backoff, error) {
 func makeAllStateDirs(stateDir string) (string, string, error) {
 	blueprintDir := filepath.Join(stateDir, blueprintDirName)
 	if err := os.MkdirAll(blueprintDir, xos.OwnerDirMode); err != nil {
-		return "", "", crex.Wrap(ErrBlueprint, err)
+		return "", "", crex.Wrapf(ErrBlueprint, crex.Explain(err), "directory %s could not be created", blueprintDir)
 	}
 	cacheDir := filepath.Join(stateDir, cacheDirName)
 	if err := os.MkdirAll(cacheDir, xos.OwnerDirMode); err != nil {
-		return "", "", crex.Wrap(ErrPull, err)
+		return "", "", crex.Wrapf(ErrPull, crex.Explain(err), "directory %s could not be created", cacheDir)
 	}
 	return blueprintDir, cacheDir, nil
 }
@@ -155,7 +162,7 @@ func openAllStores(path, namespace, cacheDir string) (*containerd.Client, *cache
 		containerd.WithTimeout(connectTimeout),
 	)
 	if err != nil {
-		return nil, nil, crex.Wrap(agent.ErrUnavailable, err)
+		return nil, nil, crex.Wrapf(agent.ErrUnavailable, err, "containerd could not be reached at %s", path)
 	}
 	archives, err := cache.Open(cacheDir)
 	if err != nil {
@@ -169,7 +176,8 @@ func openAllStores(path, namespace, cacheDir string) (*containerd.Client, *cache
 //
 // Gives up after [healthTimeout], since the containerd client otherwise waits
 // for the connection to recover.
-func (a *Agent) Health(ctx context.Context) error {
+func (a *Agent) Health(ctx context.Context) (err error) {
+	defer describe(&err, "cannot check that containerd is serving")
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
@@ -178,7 +186,7 @@ func (a *Agent) Health(ctx context.Context) error {
 
 	serving, err := a.conn.IsServing(ctx)
 	if err != nil {
-		return crex.Wrap(agent.ErrUnavailable, err)
+		return crex.Wrapf(agent.ErrUnavailable, err, "containerd did not answer")
 	}
 	if !serving {
 		return crex.Newf(agent.ErrUnavailable, "containerd is not serving")
@@ -187,14 +195,16 @@ func (a *Agent) Health(ctx context.Context) error {
 }
 
 // Stops supervising blueprints, closes the workers' sockets, then closes the
-// bundle cache and the containerd connection.
+// bundle cache, the connection to the instance's routing netlink, and the
+// containerd connection.
 //
 // Does not affect images, containers, or blueprints. Workers keep running
 // without supervision and without sockets until [Agent.Restore] starts them
 // again from their images at the next start. After Close, every other method
 // fails with [agent.ErrClosed], and closing again does
 // nothing and returns nil.
-func (a *Agent) Close() error {
+func (a *Agent) Close() (err error) {
+	defer describe(&err, "cannot close the agent")
 	if a.closed.Swap(true) {
 		return nil
 	}
@@ -203,6 +213,7 @@ func (a *Agent) Close() error {
 	a.endSupervision()
 	return errors.Join(
 		crex.Wrap(ErrPull, a.cache.Close()),
+		crex.Wrap(ErrBlueprint, a.links.Close()),
 		a.conn.Close(),
 	)
 }
@@ -244,6 +255,19 @@ func tagUnavailable(err *error) {
 		*err = crex.From(*err).
 			Is(agent.ErrUnavailable).
 			Transient().
+			Err()
+	}
+}
+
+// Describes *err, when it is not nil, with what failed, given by format and
+// args.
+//
+// The exported methods defer it, so every failure they return names the
+// operation that failed.
+func describe(err *error, format string, args ...any) {
+	if *err != nil {
+		*err = crex.From(*err).
+			Description(format, args...).
 			Err()
 	}
 }

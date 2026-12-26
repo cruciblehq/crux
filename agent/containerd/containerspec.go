@@ -18,7 +18,7 @@ import (
 // Environment of a main process whose image sets none, as containerd gives it.
 const defaultPath = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-// Defaults and limits of container specs.
+// Defaults and limits of container specifications.
 const (
 	defaultShell = "/bin/sh" // Shell used by default.
 	rootfsPath   = "rootfs"  // Path of the rootfs directory within a containerd snapshot mount.
@@ -29,12 +29,12 @@ const (
 )
 
 // Main process used for containers whose image defines no entrypoint or
-// command. Commands are executed with exec, so the main process only needs to
-// stay alive; this blocks indefinitely.
+// command. Commands are executed in processes of their own, so the main
+// process only needs to stay alive; this blocks indefinitely.
 var defaultKeepAlive = []string{defaultShell, "-c", "exec sleep infinity"}
 
 // Sets the main process's command, environment, and working directory from
-// img's config.
+// img's configuration.
 //
 // The image's user is not taken: the baseline's user stays unless a
 // relaxation or a grant replaces it.
@@ -42,7 +42,7 @@ func withImageCommand(img containerd.Image) oci.SpecOpts {
 	return func(ctx context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		spec, err := img.Spec(ctx)
 		if err != nil {
-			return crex.Wrap(ErrContainer, err)
+			return crex.Wrapf(ErrContainer, err, "the configuration of image %s could not be read", img.Name())
 		}
 		cfg := spec.Config
 		s.Process.Args = append(slices.Clone(cfg.Entrypoint), cfg.Cmd...)
@@ -55,7 +55,7 @@ func withImageCommand(img containerd.Image) oci.SpecOpts {
 	}
 }
 
-// Builds a process spec for exec from the container's base process.
+// Builds the process specification of a command from the container's base process.
 //
 // Overrides args, environment variables, workdir, and user from command and
 // opts. Returns an error when the user does not parse.
@@ -78,8 +78,8 @@ func buildExecProcess(base *specs.Spec, command string, opts *agent.ExecOptions)
 // Applies the environment, working directory, and user of opts to proc.
 //
 // Environment entries from opts win over those in proc. An empty working
-// directory or user leaves proc unchanged. Returns an error when the user does
-// not parse.
+// directory or user leaves proc unchanged. Returns an error when the user
+// does not parse.
 func applyProcessOptions(proc *specs.Process, opts *agent.ExecOptions) error {
 	if len(opts.Env) > 0 {
 		proc.Env = xexec.MergeEnv(proc.Env, xexec.EnvList(opts.Env))
@@ -103,20 +103,20 @@ func applyProcessOptions(proc *specs.Process, opts *agent.ExecOptions) error {
 }
 
 // Applies the environment, working directory, and user of opts to the main
-// process of the spec.
+// process of the specification.
 func withProcessOptions(opts agent.ExecOptions) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		return applyProcessOptions(s.Process, &opts)
 	}
 }
 
-// Sets a blocking main process when the spec has no process args.
+// Sets a blocking main process when the specification has no process args.
 //
 // An image with no entrypoint or command, such as one started from scratch,
 // has no process args, which the OCI runtime rejects ("args must not be
-// empty"). Since commands are executed with exec rather than by the main
-// process, a keep-alive command is sufficient. When the image already defines
-// args, they are left untouched.
+// empty"). Since commands are executed in processes of their own rather than
+// by the main process, a keep-alive command is sufficient. When the image
+// already defines args, they are left untouched.
 func withKeepAliveCommand() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		if s.Process == nil {
@@ -149,8 +149,8 @@ func withInstanceResolvConf() oci.SpecOpts {
 	}
 }
 
-// Sets the two spec fields only containerd knows: the rootfs path (always
-// "rootfs" under containerd's overlayfs snapshotter) and the cgroup path.
+// Sets the two specification fields only containerd knows: the rootfs path
+// ("rootfs" under containerd's overlayfs snapshotter) and the cgroup path.
 func withRootfsAndCgroupPaths(cgroupsPath string) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		s.Root.Path = rootfsPath

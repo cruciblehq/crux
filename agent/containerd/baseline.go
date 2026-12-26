@@ -114,9 +114,9 @@ var baselineSysctls = map[string]string{
 	"fs.mqueue.queues_max": "0",
 }
 
-// Sets the spec every container starts from, which allows nothing, so that a
-// container cannot even start. [withRelaxationsToRun] lifts what containers
-// cannot run without.
+// Sets the specification every container starts from, which allows nothing,
+// so that a container cannot even start. [withRelaxationsToRun] lifts what
+// containers cannot run without.
 func withNothingAllowed() oci.SpecOpts {
 	return oci.Compose(
 		withEmptySpec(),
@@ -139,8 +139,8 @@ func withNothingAllowed() oci.SpecOpts {
 	)
 }
 
-// Replaces the spec with an empty one, with nothing mounted, which the other
-// options of [withNothingAllowed] fill in.
+// Replaces the specification with an empty one, with nothing mounted, which
+// the other options of [withNothingAllowed] fill in.
 func withEmptySpec() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		*s = specs.Spec{
@@ -353,7 +353,7 @@ func overflowID(path string) (uint32, error) {
 		return kernelOverflowID, nil
 	}
 	if err != nil {
-		return 0, crex.Wrap(ErrContainer, crex.Explain(err))
+		return 0, crex.Wrapf(ErrContainer, crex.Explain(err), "file %s could not be read", path)
 	}
 	id, err := strconv.ParseUint(strings.TrimSpace(string(data)), 10, 32)
 	if err != nil {
@@ -371,7 +371,7 @@ func hugepageLimitsAtZero() ([]specs.LinuxHugepageLimit, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, crex.Wrap(ErrContainer, crex.Explain(err))
+		return nil, crex.Wrapf(ErrContainer, crex.Explain(err), "directory %s could not be read", hugepagesDir)
 	}
 	var limits []specs.LinuxHugepageLimit
 	for _, e := range entries {

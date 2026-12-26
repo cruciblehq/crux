@@ -22,7 +22,6 @@ const (
 // Description and recovery of the failures of trimming the bundle cache.
 const (
 	descTrimCache = "cannot trim the bundle cache"
-	recoveryCache = "cruxd trims the cache again the next time it imports a bundle or creates a blueprint. If it keeps failing, check that the cache directory can be read and written."
 )
 
 // Removes unused entries from the bundle cache, least recently used first,
@@ -31,12 +30,13 @@ const (
 //
 // An entry is used when a blueprint on the instance names its digest, or when
 // it was stored or extracted within [cacheMinAge], which covers a bundle
-// imported for a blueprint about to be created. Failures are logged and not
-// returned, since the cache only saves downloads.
+// imported for a blueprint about to be created. Failures are logged at debug
+// level and not returned, since the cache only saves downloads and the next
+// trim tries again.
 func (a *Agent) trimCache() {
 	usage, err := xos.DiskUsage(a.cacheDir)
 	if err != nil {
-		logFailure(descTrimCache, recoveryCache, err)
+		logHandledFailure(descTrimCache, err)
 		return
 	}
 	if usage < cacheHighWatermark {
@@ -44,7 +44,7 @@ func (a *Agent) trimCache() {
 	}
 	entries, err := a.cache.List()
 	if err != nil {
-		logFailure(descTrimCache, recoveryCache, err)
+		logHandledFailure(descTrimCache, err)
 		return
 	}
 	for _, e := range a.unusedEntries(entries, time.Now()) {
@@ -52,7 +52,7 @@ func (a *Agent) trimCache() {
 			return
 		}
 		if err := a.cache.Delete(e.Digest); err != nil {
-			logFailure("cannot remove a bundle from the cache", recoveryCache, err, "digest", e.Digest)
+			logHandledFailure("cannot remove a bundle from the cache", err, "digest", e.Digest)
 			continue
 		}
 		slog.Info("unused bundle removed from the cache",
@@ -60,7 +60,7 @@ func (a *Agent) trimCache() {
 			"reference", e.Reference,
 		)
 		if usage, err = xos.DiskUsage(a.cacheDir); err != nil {
-			logFailure(descTrimCache, recoveryCache, err)
+			logHandledFailure(descTrimCache, err)
 			return
 		}
 	}
