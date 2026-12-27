@@ -70,6 +70,7 @@ require (
 )
 
 require (
+	github.com/google/nftables v0.3.0
 	github.com/jsimonetti/rtnetlink/v2 v2.2.0
 	github.com/mdlayher/netlink v1.8.0
 	golang.org/x/term v0.40.0

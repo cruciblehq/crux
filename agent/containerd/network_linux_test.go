@@ -38,7 +38,7 @@ func resetNamespaceDir(t *testing.T, dir string) {
 	})
 }
 
-func testNetworkAgent(t *testing.T) *Agent {
+func testNetworkAgent(t *testing.T) (*Agent, string) {
 	t.Helper()
 	dir := t.TempDir()
 	instanceDir := filepath.Join(dir, "instance")
@@ -60,7 +60,7 @@ func testNetworkAgent(t *testing.T) *Agent {
 		netnsDir: netnsDir,
 		links:    links,
 		prefix:   netip.MustParsePrefix("fd12:3456:789a::/48"),
-	}
+	}, instancePath
 }
 
 func prefixesIn(t *testing.T, path string) []netip.Prefix {
@@ -88,7 +88,7 @@ func instancePrefixes(t *testing.T, a *Agent) []netip.Prefix {
 
 func TestCreateNetwork(t *testing.T) {
 	requireNetworkRoot(t)
-	a := testNetworkAgent(t)
+	a, _ := testNetworkAgent(t)
 	subnet := netip.MustParsePrefix("fd12:3456:789a:1::/64")
 	n, err := a.createNetwork(subnet)
 	if err != nil {
@@ -112,7 +112,7 @@ func TestCreateNetwork(t *testing.T) {
 
 func TestRemoveNetwork(t *testing.T) {
 	requireNetworkRoot(t)
-	a := testNetworkAgent(t)
+	a, _ := testNetworkAgent(t)
 	n, err := a.createNetwork(netip.MustParsePrefix("fd12:3456:789a:1::/64"))
 	if err != nil {
 		t.Fatalf("createNetwork() = %v", err)
