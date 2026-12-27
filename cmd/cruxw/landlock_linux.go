@@ -88,8 +88,8 @@ func rulesetFor(abi uintptr) unix.LandlockRulesetAttr {
 	var attr unix.LandlockRulesetAttr
 	for _, r := range landlockRights {
 		if r.abi <= abi {
-			attr.Access_fs |= r.fs
-			attr.Access_net |= r.net
+			attr.Handled_access_fs |= r.fs
+			attr.Handled_access_net |= r.net
 			attr.Scoped |= r.scoped
 		}
 	}

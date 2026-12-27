@@ -39,14 +39,14 @@ func TestRestrictAccess(t *testing.T) {
 
 func TestRulesetForFirstVersion(t *testing.T) {
 	attr := rulesetFor(1)
-	if attr.Access_fs != landlockV1Rights || attr.Access_net != 0 || attr.Scoped != 0 {
+	if attr.Handled_access_fs != landlockV1Rights || attr.Handled_access_net != 0 || attr.Scoped != 0 {
 		t.Errorf("rulesetFor(1) = %+v, want only the rights on files of version 1", attr)
 	}
 }
 
 func TestRulesetForLaterVersion(t *testing.T) {
 	attr := rulesetFor(6)
-	if attr.Access_fs&landlockV1Rights != landlockV1Rights || attr.Access_net == 0 || attr.Scoped == 0 {
+	if attr.Handled_access_fs&landlockV1Rights != landlockV1Rights || attr.Handled_access_net == 0 || attr.Scoped == 0 {
 		t.Errorf("rulesetFor(6) = %+v, want rights on files and ports, and scopes", attr)
 	}
 }
