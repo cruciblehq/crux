@@ -21,6 +21,8 @@ const (
 	descSetUp        = "cannot bring a link up"
 	descAddAddress   = "cannot add an address"
 	descAddRoute     = "cannot add a route"
+	descAddNeighbor  = "cannot add a neighbor"
+	descHardwareAddr = "cannot read a link's link layer address"
 	descDeleteLink   = "cannot delete a link"
 	descListPrefixes = "cannot list addresses and routes"
 	descCloseNetlink = "cannot close the routing netlink connection"
@@ -28,11 +30,10 @@ const (
 
 // Connection to one network namespace's routing netlink.
 //
-// It changes and lists the namespace's links, addresses, and routes, as the
-// ip command does. Links are named by their names, never by their indexes.
-// Addresses and routes take [netip.Addr] and [netip.Prefix] values of either
-// family. A Conn is safe for concurrent use, and must be closed when no
-// longer needed.
+// Changes and lists the namespace's links, addresses, and routes, as the ip
+// command does. Addresses and routes take [netip.Addr] and [netip.Prefix]
+// values of either family. A Conn is safe for concurrent use, and must be
+// closed when no longer needed.
 type Conn struct {
 	c *rtnetlink.Conn // Routing netlink connection.
 }
@@ -199,6 +200,52 @@ func (c *Conn) AddAddress(name string, addr netip.Prefix) error {
 	return nil
 }
 
+// Returns link name's link layer address.
+func (c *Conn) HardwareAddr(name string) (net.HardwareAddr, error) {
+	link, err := c.link(descHardwareAddr, name)
+	if err != nil {
+		return nil, err
+	}
+	if link.Attributes == nil || len(link.Attributes.Address) == 0 {
+		return nil, crex.Fail(nil).
+			Description(descHardwareAddr).
+			Reason("link %s has no link layer address", name).
+			Blame(crex.BlameSystem).
+			Err()
+	}
+	return link.Attributes.Address, nil
+}
+
+// Adds a permanent neighbor entry to link name that maps addr to the link
+// layer address mac.
+//
+// The kernel sends packets for addr on the link to mac, and never asks the
+// link which link layer address holds addr.
+func (c *Conn) AddNeighbor(name string, addr netip.Addr, mac net.HardwareAddr) error {
+	index, err := c.index(descAddNeighbor, name)
+	if err != nil {
+		return err
+	}
+	err = c.c.Neigh.New(&rtnetlink.NeighMessage{
+		Family: uint16(family(addr)),
+		Index:  index,
+		State:  unix.NUD_PERMANENT,
+		Type:   unix.RTN_UNICAST,
+		Attributes: &rtnetlink.NeighAttributes{
+			Address:   net.IP(addr.AsSlice()),
+			LLAddress: mac,
+			IfIndex:   index,
+		},
+	})
+	if err != nil {
+		return crex.From(crex.Explain(err)).
+			Description(descAddNeighbor).
+			Reason("neighbor %s could not be added to link %s", addr, name).
+			Err()
+	}
+	return nil
+}
+
 // Adds a route to dst through link name.
 //
 // The route goes by way of the router at via, or straight to the destination
@@ -279,6 +326,16 @@ func appendPrefix(prefixes []netip.Prefix, ip net.IP, bits uint8) []netip.Prefix
 
 // Returns the index of link name, and describes its failure with desc.
 func (c *Conn) index(desc, name string) (uint32, error) {
+	link, err := c.link(desc, name)
+	if err != nil {
+		return 0, err
+	}
+	return link.Index, nil
+}
+
+// Returns the kernel's description of link name, and describes its failure
+// with desc.
+func (c *Conn) link(desc, name string) (*rtnetlink.LinkMessage, error) {
 	msg := &rtnetlink.LinkMessage{
 		Family: unix.AF_UNSPEC,
 		Attributes: &rtnetlink.LinkAttributes{
@@ -287,17 +344,17 @@ func (c *Conn) index(desc, name string) (uint32, error) {
 	}
 	msgs, err := c.c.Execute(msg, unix.RTM_GETLINK, netlink.Request)
 	if err != nil {
-		return 0, crex.From(crex.Explain(err)).
+		return nil, crex.From(crex.Explain(err)).
 			Description(desc).
 			Reason("link %s could not be found", name).
 			Err()
 	}
 	for _, m := range msgs {
 		if link, ok := m.(*rtnetlink.LinkMessage); ok {
-			return link.Index, nil
+			return link, nil
 		}
 	}
-	return 0, crex.Fail(ErrLinkNotFound).
+	return nil, crex.Fail(ErrLinkNotFound).
 		Description(desc).
 		Reason("the kernel answered with no link named %s", name).
 		Blame(crex.BlameSystem).

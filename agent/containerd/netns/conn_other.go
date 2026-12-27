@@ -3,6 +3,7 @@
 package netns
 
 import (
+	"net"
 	"net/netip"
 	"runtime"
 
@@ -33,6 +34,16 @@ func (c *Conn) Close() error {
 
 // Adds a pair of veth links. Fails with [ErrUnsupportedPlatform].
 func (c *Conn) AddVeth(_, _, _ string) error {
+	return unsupported()
+}
+
+// Returns a link's link layer address. Fails with [ErrUnsupportedPlatform].
+func (c *Conn) HardwareAddr(_ string) (net.HardwareAddr, error) {
+	return nil, unsupported()
+}
+
+// Adds a permanent neighbor entry to a link. Fails with [ErrUnsupportedPlatform].
+func (c *Conn) AddNeighbor(_ string, _ netip.Addr, _ net.HardwareAddr) error {
 	return unsupported()
 }
 

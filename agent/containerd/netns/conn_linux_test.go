@@ -3,6 +3,8 @@
 package netns
 
 import (
+	"bytes"
+	"net"
 	"net/netip"
 	"path/filepath"
 	"slices"
@@ -124,6 +126,61 @@ func TestAddRouteVia(t *testing.T) {
 	}
 	if got := listPrefixes(t, b); slices.Contains(got, every) {
 		t.Errorf("ListPrefixes() = %v, want no default route", got)
+	}
+}
+
+func TestHardwareAddr(t *testing.T) {
+	requireRoot(t)
+	a, _ := vethPair(t)
+	mac, err := a.HardwareAddr("a0")
+	if err != nil {
+		t.Fatalf("HardwareAddr() = %v", err)
+	}
+	if len(mac) != 6 {
+		t.Errorf("HardwareAddr() = %v, want 6 bytes", mac)
+	}
+}
+
+func TestHardwareAddrMissingLink(t *testing.T) {
+	requireRoot(t)
+	a := dial(t, newNamespace(t))
+	if _, err := a.HardwareAddr("missing"); err == nil {
+		t.Error("HardwareAddr() = nil, want an error")
+	}
+}
+
+func TestAddNeighbor(t *testing.T) {
+	requireRoot(t)
+	a, b := vethPair(t)
+	mac, err := b.HardwareAddr("b0")
+	if err != nil {
+		t.Fatalf("HardwareAddr() = %v", err)
+	}
+	addr := netip.MustParseAddr("fd00::2")
+	if err := a.AddNeighbor("a0", addr, mac); err != nil {
+		t.Fatalf("AddNeighbor() = %v", err)
+	}
+	neighbors, err := a.c.Neigh.List()
+	if err != nil {
+		t.Fatalf("Neigh.List() = %v", err)
+	}
+	for _, n := range neighbors {
+		if n.Attributes != nil && n.Attributes.Address.Equal(net.IP(addr.AsSlice())) {
+			if n.State != unix.NUD_PERMANENT || !bytes.Equal(n.Attributes.LLAddress, mac) {
+				t.Errorf("neighbor %s = state %#x at %v, want permanent at %v", addr, n.State, n.Attributes.LLAddress, mac)
+			}
+			return
+		}
+	}
+	t.Errorf("neighbors = %v, want one for %s", neighbors, addr)
+}
+
+func TestAddNeighborMissingLink(t *testing.T) {
+	requireRoot(t)
+	a := dial(t, newNamespace(t))
+	mac := net.HardwareAddr{0x02, 0, 0, 0, 0, 1}
+	if err := a.AddNeighbor("missing", netip.MustParseAddr("fd00::2"), mac); err == nil {
+		t.Error("AddNeighbor() = nil, want an error")
 	}
 }
 
