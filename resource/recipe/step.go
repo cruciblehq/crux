@@ -70,18 +70,13 @@ func (b *Builder) executePlatformGroup(ctx context.Context, ctr agent.ContainerI
 	return nil
 }
 
-// Executes a Run step inside the live container.
+// Executes a Run step in the container.
 //
-// Starts the container, execs the command with the effective shell, environment,
-// workdir, and user from the persistent stage state merged with any step-local
-// overrides, then stops the container. Filesystem changes accumulate in the
-// container's writable snapshot. The output is logged as [stepOutput] describes.
+// The command executes as the container's main process with the effective shell,
+// environment, workdir, and user from the persistent stage state merged with
+// any step-local overrides. Filesystem changes accumulate in the container's
+// writable snapshot. The output is logged as [stepOutput] describes.
 func (b *Builder) runStep(ctx context.Context, ctr agent.ContainerID, step *manifest.Step, state *stageState) error {
-	if err := b.agent.StartContainer(ctx, ctr); err != nil {
-		return err
-	}
-	defer b.agent.StopContainer(context.WithoutCancel(ctx), ctr)
-
 	var out stepOutput
 	code, err := b.agent.ExecContainer(ctx, ctr,
 		out.writer(logStreamStdout),

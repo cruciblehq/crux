@@ -63,43 +63,31 @@ type Agent interface {
 	// Creates a container from the image, held by the lease.
 	//
 	// The container gets a persistent writable snapshot with the image as its
-	// parent. profile relaxes its baseline, and opts apply to its main process.
-	// The container is not running. Fails with [ErrInvalidContainerInfo] when
-	// image, profile, or opts is not valid ([ContainerInfo.Validate]), such as
-	// a profile the agent does not define.
+	// parent. profile relaxes its baseline, and opts apply to every command
+	// executed in it. Nothing runs in it until [Agent.ExecContainer] executes a
+	// command. Fails with [ErrInvalidContainerInfo] when image, profile, or
+	// opts is not valid ([ContainerInfo.Validate]), such as a profile the agent
+	// does not define.
 	CreateContainer(ctx context.Context, lease LeaseID, image ImageID, profile Profile, opts ExecOptions) (ContainerID, error)
 
-	// Starts the container's main process.
-	//
-	// The command comes from the Entrypoint and Cmd of the image the container
-	// was created from. Fails with [ErrContainerRunning] when the container is
-	// already running.
-	StartContainer(ctx context.Context, id ContainerID) error
-
-	// Stops the container's main process.
-	//
-	// Sends a graceful termination signal and kills the process after a grace
-	// period. The writable snapshot is kept. Fails with [ErrContainerNotRunning]
-	// when the container is not running.
-	StopContainer(ctx context.Context, id ContainerID) error
-
-	// Executes a command in the container and returns the exit code.
+	// Executes a command as the container's main process and returns its exit
+	// code once it exits.
 	//
 	// The command is passed as a single argument to opts.Shell, or to the
-	// default shell. Changes to the files accumulate in the writable snapshot.
-	// Output is written to stdout and stderr. A nonzero exit code is a normal
-	// result. The error is for a command that could not be executed or waited
-	// on. It is tagged [ErrInvalidExecRequest] when command or opts is not
-	// valid ([ExecRequest.Validate]), and [ErrContainerNotRunning] when the
-	// container is not running.
+	// default shell. The container runs only while the command does, and
+	// commands in one container execute one at a time. Changes to the files
+	// accumulate in the writable snapshot. Output is written to stdout and
+	// stderr. A nonzero exit code is a normal result. The error is for a
+	// command that could not be executed or waited on, which is tagged with
+	// [ErrInvalidExecRequest] when command or opts is not valid.
 	ExecContainer(ctx context.Context, id ContainerID, stdout, stderr io.Writer, command string, opts ExecOptions) (int, error)
 
 	// Applies an uncompressed tar archive to the container's writable snapshot.
 	//
 	// Entries are applied as absolute paths in the container, keeping ownership,
 	// permissions, and timestamps. OCI whiteout entries follow the rules of
-	// image layers. The main process is not affected. Entries must belong to
-	// user and group IDs from 0 to 65534, which every container maps.
+	// image layers. Entries must belong to user and group IDs from 0 to 65534,
+	// which every container maps.
 	ImportContainerFiles(ctx context.Context, id ContainerID, r io.Reader) error
 
 	// Returns the configuration of the image [Agent.CommitContainer] will create.
@@ -123,8 +111,6 @@ type Agent interface {
 	CommitContainer(ctx context.Context, id ContainerID, createdBy string) (ImageID, error)
 
 	// Removes the container and its writable snapshot.
-	//
-	// Fails with [ErrContainerRunning] when the container is running.
 	RemoveContainer(ctx context.Context, id ContainerID) error
 
 	// Creates the blueprint id on the instance from info, without starting it.

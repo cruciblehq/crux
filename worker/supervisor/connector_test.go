@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/worker"
 	"github.com/cruciblehq/crux/worker/control"
@@ -32,6 +33,8 @@ func testIdentity() worker.Identity {
 		Worker:    "main",
 	}
 }
+
+func ignoreReport(control.Report) {}
 
 func testJournal(t *testing.T) (string, <-chan []byte) {
 	t.Helper()
@@ -115,7 +118,7 @@ func TestNewConnectorEmptiesDir(t *testing.T) {
 
 func TestConnectorOpen(t *testing.T) {
 	cg := workerCgroup(t)
-	sock, err := newConnector(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cg, testServerID)
+	sock, err := newConnector(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cg, testServerID, ignoreReport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,19 +129,29 @@ func TestConnectorOpen(t *testing.T) {
 }
 
 func TestConnectorOpen_Root(t *testing.T) {
-	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "/crux/worker", 0); !errors.Is(err, ErrInvalidUserID) {
+	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "/crux/worker", 0, ignoreReport); !errors.Is(err, ErrInvalidUserID) {
 		t.Errorf("Open() = %v, want %v", err, ErrInvalidUserID)
 	}
 }
 
+func TestConnectorOpen_NoReportFunction(t *testing.T) {
+	_, err := newConnector(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "/crux/worker", testServerID, nil)
+	if err == nil {
+		t.Fatal("Open() = nil, want an error")
+	}
+	if got := crex.BlameOf(err); got != crex.BlameDeveloper {
+		t.Errorf("blame = %q, want %q", got, crex.BlameDeveloper)
+	}
+}
+
 func TestConnectorOpen_InvalidIdentity(t *testing.T) {
-	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(bundle.BlueprintID{}, testReplica, testWorker, "/crux/worker", testServerID); !errors.Is(err, control.ErrInvalidAssignment) {
+	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(bundle.BlueprintID{}, testReplica, testWorker, "/crux/worker", testServerID, ignoreReport); !errors.Is(err, control.ErrInvalidAssignment) {
 		t.Errorf("Open() = %v, want %v", err, control.ErrInvalidAssignment)
 	}
 }
 
 func TestConnectorOpen_InvalidCgroup(t *testing.T) {
-	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "crux/worker", testServerID); !errors.Is(err, control.ErrInvalidAssignment) {
+	if _, err := newConnector(t, "/usr/local/bin/cruxw").Open(testBlueprint, testReplica, testWorker, "crux/worker", testServerID, ignoreReport); !errors.Is(err, control.ErrInvalidAssignment) {
 		t.Errorf("Open() = %v, want %v", err, control.ErrInvalidAssignment)
 	}
 }

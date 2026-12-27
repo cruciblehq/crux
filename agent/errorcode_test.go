@@ -7,8 +7,8 @@ import (
 )
 
 func TestValidateErrorCode(t *testing.T) {
-	if err := validateErrorCode(ErrorCodeContainerRunning); err != nil {
-		t.Errorf("validateErrorCode(%q) = %v, want nil", ErrorCodeContainerRunning, err)
+	if err := validateErrorCode(ErrorCodeContainerNotFound); err != nil {
+		t.Errorf("validateErrorCode(%q) = %v, want nil", ErrorCodeContainerNotFound, err)
 	}
 }
 
@@ -33,8 +33,6 @@ func TestErrorCodeHTTPStatus(t *testing.T) {
 		{ErrorCodeImageNotFound, http.StatusNotFound},
 		{ErrorCodePathNotFound, http.StatusNotFound},
 		{ErrorCodeContainerNotFound, http.StatusNotFound},
-		{ErrorCodeContainerRunning, http.StatusConflict},
-		{ErrorCodeContainerNotRunning, http.StatusConflict},
 		{ErrorCodeBlueprintNotFound, http.StatusNotFound},
 		{ErrorCodeBlueprintExists, http.StatusConflict},
 		{ErrorCodeBlueprintRunning, http.StatusConflict},

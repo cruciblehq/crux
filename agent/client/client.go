@@ -35,8 +35,6 @@ var errorCodes = map[agent.ErrorCode]struct {
 	agent.ErrorCodeImageNotFound:            {agent.ErrImageNotFound, subject.imageName, "image %s does not exist on the instance"},
 	agent.ErrorCodePathNotFound:             {agent.ErrPathNotFound, subject.pathName, "path %s does not exist in the image"},
 	agent.ErrorCodeContainerNotFound:        {agent.ErrContainerNotFound, subject.containerName, "container %s does not exist on the instance"},
-	agent.ErrorCodeContainerRunning:         {agent.ErrContainerRunning, subject.containerName, "container %s is already running"},
-	agent.ErrorCodeContainerNotRunning:      {agent.ErrContainerNotRunning, subject.containerName, "container %s is not running"},
 	agent.ErrorCodeBlueprintNotFound:        {agent.ErrBlueprintNotFound, subject.blueprintName, "blueprint %s does not exist on the instance"},
 	agent.ErrorCodeBlueprintExists:          {agent.ErrBlueprintExists, subject.blueprintName, "blueprint %s already exists on the instance"},
 	agent.ErrorCodeBlueprintRunning:         {agent.ErrBlueprintRunning, subject.blueprintName, "blueprint %s is already running"},

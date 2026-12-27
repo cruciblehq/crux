@@ -67,7 +67,7 @@ func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 	}
 	var errs []error
 	for _, ctr := range ctrs {
-		errs = append(errs, discardContainer(ctx, ctr))
+		errs = append(errs, ctr.remove(ctx))
 	}
 	nsCtx := namespaces.WithNamespace(ctx, a.namespace)
 	for _, img := range imgs {
@@ -105,14 +105,6 @@ func (a *Agent) detachLease(id agent.LeaseID) ([]*container, []agent.ImageID, er
 		}
 	}
 	return ctrs, imgs, nil
-}
-
-// Stops ctr when it is running, then removes it.
-func discardContainer(ctx context.Context, ctr *container) error {
-	if err := ctr.stop(ctx); err != nil && !errors.Is(err, agent.ErrContainerNotRunning) {
-		return err
-	}
-	return ctr.remove(ctx)
 }
 
 // Whether a lease holds the image. The caller holds a.mu.

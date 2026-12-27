@@ -3,6 +3,8 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -17,7 +19,7 @@ import (
 
 // Restart delays of a server that exits on its own.
 const (
-	minRestartDelay = time.Second // Delay before starting a server again the first time it exits.
+	minRestartDelay = time.Second // Delay before the second start of a server that keeps exiting; the first is immediate.
 	maxRestartDelay = time.Minute // Longest delay before starting a server again.
 	restartReset    = time.Minute // Time a server keeps running after which the delay starts over.
 )
@@ -42,11 +44,12 @@ type process struct {
 	err     error         // Why the process exited; set before exited is closed.
 }
 
-// Starts the connector's program in the server's cgroup, and sends it the worker
-// of s over a new control connection.
+// Starts the connector's program in the server's cgroup, and sends it the
+// worker of s over a new control connection.
 //
-// The process is killed once the server's end of the control connection closes,
-// since a server that closes it while it runs no longer follows the agent.
+// Each report the server sends goes to s.onReport. The process is killed once
+// the server's end of the control connection closes, or sends what is not a
+// report, since such a server no longer follows the agent.
 func (s *Socket) startProcess() (*process, error) {
 	ours, theirs, err := openConn(s.assigned)
 	if err != nil {
@@ -68,16 +71,28 @@ func (s *Socket) startProcess() (*process, error) {
 		p.err = crex.Catch(cmd.Wait)
 		close(p.exited)
 	}()
-	go p.killOnClose()
+	go p.receiveReports(s.onReport, s.logger)
 	return p, nil
 }
 
-// Kills the process once the server's end of the control connection closes or
-// sends a message, which the agent never asks of it. Returns without killing
-// it when the agent's end is closed first.
-func (p *process) killOnClose() {
-	if err := p.conn.AwaitClose(); errors.Is(err, net.ErrClosed) {
-		return
+// Passes each report of the server to onReport, and kills the process once
+// the server's end of the control connection closes or sends what is not a
+// report. Returns without killing it when the agent's end is closed first.
+//
+// A message that is not a report is logged to logger.
+func (p *process) receiveReports(onReport func(control.Report), logger *slog.Logger) {
+	for {
+		r, err := p.conn.ReceiveReport()
+		if errors.Is(err, net.ErrClosed) {
+			return
+		}
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				crex.LogError(logger, err)
+			}
+			break
+		}
+		onReport(r)
 	}
 	// Kill signals through the process's pidfd, which cannot reach another process.
 	_ = p.cmd.Process.Kill()

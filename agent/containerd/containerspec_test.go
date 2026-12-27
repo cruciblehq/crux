@@ -1,6 +1,7 @@
 package containerd
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/opencontainers/runtime-spec/specs-go"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/crex"
 )
 
 func TestApplyProcessOptions(t *testing.T) {
@@ -62,25 +64,57 @@ func TestApplyProcessOptionsRejectsBadUser(t *testing.T) {
 	}
 }
 
-func TestBuildExecProcess(t *testing.T) {
-	base := &specs.Spec{
+func TestWithCommand(t *testing.T) {
+	s := &specs.Spec{
 		Process: &specs.Process{
 			Terminal: true,
 			Args:     []string{"serve"},
+			Cwd:      "/",
 		},
 	}
-	proc, err := buildExecProcess(base, "echo hi", &agent.ExecOptions{Shell: "/bin/bash"})
-	if err != nil {
-		t.Fatalf("buildExecProcess() = %v", err)
+	if err := withCommand("echo hi", agent.ExecOptions{Shell: "/bin/bash", Workdir: "/src"})(context.Background(), nil, nil, s); err != nil {
+		t.Fatalf("withCommand() = %v", err)
 	}
 	want := []string{"/bin/bash", "-c", "echo hi"}
-	if !slices.Equal(proc.Args, want) {
-		t.Errorf("Args = %v, want %v", proc.Args, want)
+	if !slices.Equal(s.Process.Args, want) {
+		t.Errorf("Args = %v, want %v", s.Process.Args, want)
 	}
-	if proc.Terminal {
+	if s.Process.Terminal {
 		t.Error("Terminal = true, want false")
 	}
-	if base.Process.Args[0] != "serve" {
-		t.Errorf("base Args[0] = %q, want %q", base.Process.Args[0], "serve")
+	if s.Process.Cwd != "/src" {
+		t.Errorf("Cwd = %q, want %q", s.Process.Cwd, "/src")
+	}
+}
+
+func TestWithCommandDefaultShell(t *testing.T) {
+	s := &specs.Spec{Process: &specs.Process{}}
+	if err := withCommand("true", agent.ExecOptions{})(context.Background(), nil, nil, s); err != nil {
+		t.Fatalf("withCommand() = %v", err)
+	}
+	if s.Process.Args[0] != defaultShell {
+		t.Errorf("Args[0] = %q, want %q", s.Process.Args[0], defaultShell)
+	}
+}
+
+func TestWithCommandRequired(t *testing.T) {
+	s := &specs.Spec{
+		Process: &specs.Process{
+			Args: []string{"serve"},
+		},
+	}
+	if err := withCommandRequired("img")(context.Background(), nil, nil, s); err != nil {
+		t.Errorf("withCommandRequired() = %v, want nil", err)
+	}
+}
+
+func TestWithCommandRequiredNoCommand(t *testing.T) {
+	s := &specs.Spec{Process: &specs.Process{}}
+	err := withCommandRequired("img")(context.Background(), nil, nil, s)
+	if !errors.Is(err, ErrContainer) {
+		t.Errorf("withCommandRequired() = %v, want %v", err, ErrContainer)
+	}
+	if got := crex.BlameOf(err); got != crex.BlameUser {
+		t.Errorf("blame = %q, want %q", got, crex.BlameUser)
 	}
 }

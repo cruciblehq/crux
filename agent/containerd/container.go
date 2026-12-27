@@ -38,13 +38,13 @@ const stopGraceTimeout = 10 * time.Second
 // An isolation boundary with a persistent writable snapshot.
 //
 // A container holds a writable overlayfs snapshot over the image it was
-// created from. [container.start] starts its main process, which can be
-// stopped with [container.stop]; the snapshot persists across starts and
-// stops. [container.exec] executes a command in the container, and
-// [container.importFiles] applies a tar archive to the snapshot; both
-// accumulate changes that persist in the snapshot. [container.commit]
-// captures the snapshot as a new image. [container.remove] releases the
-// snapshot.
+// created from. A worker's container runs its image's command as its main
+// process, from [container.start] until [container.stop]. A container of a
+// lease runs only while [container.exec] executes a command as its main
+// process. [container.importFiles] applies a tar archive to the snapshot.
+// Commands and imported files accumulate changes in the snapshot.
+// [container.commit] captures the snapshot as a new image. [container.remove]
+// releases the snapshot.
 type container struct {
 	id           agent.ContainerID            // The container's identity.
 	lease        agent.LeaseID                // Lease that holds the container; empty for the workers of blueprints.
@@ -59,7 +59,7 @@ type container struct {
 	ids          idBlock                      // Block of IDs the container's IDs map onto.
 	pool         *idBlocks                    // Pool ids goes back to when the container is removed; nil when ids belongs to a worker.
 	profile      agent.Profile                // What the container's baseline is relaxed for; none for workers.
-	opts         agent.ExecOptions            // Process settings the main process starts with.
+	opts         agent.ExecOptions            // Process settings every main process of the container starts with.
 	mounts       []specs.Mount                // Mounts added to the main process's specification; nil for none.
 	netns        string                       // Path of the network namespace the main process joins; empty for a new one.
 	mu           sync.Mutex                   // Serializes operations on the container.
@@ -72,10 +72,10 @@ type container struct {
 //
 // The container gets a persistent writable snapshot with the image as parent,
 // and a block of IDs of its own, which goes back to the pool when it removed.
-// Its main process starts from the baseline specification, relaxed by profile,
-// with opts applied. The lease also holds the image, so the image stays while
-// the container exists. Fails with [agent.ErrInvalidContainerInfo] when image,
-// profile, or opts is not valid ([agent.ContainerInfo.Validate]),
+// Each command executed in it starts from the baseline specification, relaxed
+// by profile, with opts applied. The lease also holds the image, so the image
+// stays while the container exists. Fails with [agent.ErrInvalidContainerInfo]
+// when image, profile, or opts is not valid ([agent.ContainerInfo.Validate]),
 // [agent.ErrLeaseNotFound] when there is no such lease,
 // [agent.ErrImageNotFound] when the store has no such image, and [ErrContainer]
 // when every block of IDs is held.
@@ -126,46 +126,7 @@ func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 	return ctr.id, nil
 }
 
-// Starts the container's main process.
-//
-// Fails with [agent.ErrContainerRunning] when the container
-// is running.
-func (a *Agent) StartContainer(ctx context.Context, id agent.ContainerID) (err error) {
-	defer describe(&err, "cannot start container %s", id)
-	defer tagUnavailable(&err)
-	if err := a.checkOpen(); err != nil {
-		return err
-	}
-	ctr, release, err := a.container(id)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return ctr.start(ctx)
-}
-
-// Stops the container's main process.
-//
-// Fails with [agent.ErrContainerNotRunning] when the
-// container is not running.
-func (a *Agent) StopContainer(ctx context.Context, id agent.ContainerID) (err error) {
-	defer describe(&err, "cannot stop container %s", id)
-	defer tagUnavailable(&err)
-	if err := a.checkOpen(); err != nil {
-		return err
-	}
-	ctr, release, err := a.container(id)
-	if err != nil {
-		return err
-	}
-	defer release()
-	return ctr.stop(ctx)
-}
-
 // Removes the container and its writable snapshot.
-//
-// Fails with [agent.ErrContainerRunning] when the container
-// is running.
 func (a *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err error) {
 	defer describe(&err, "cannot remove container %s", id)
 	defer tagUnavailable(&err)
@@ -343,33 +304,29 @@ func (a *Agent) prepareEmptyParent(ctx context.Context) (string, error) {
 	return key, nil
 }
 
-// Starts the container's main process.
+// Starts the container's main process with the image's command, in a containerd
+// record with ID id, from [newRecordID].
 //
-// The process command is derived from the image's Entrypoint and Cmd fields.
-// If the image has neither, a command that only keeps the container alive runs
-// instead, so commands can still be executed with [container.exec]. The
-// environment, working directory, and user from the container's options apply
-// to the main process. Fails with [agent.ErrContainerRunning]
-// when the container is running.
-func (c *container) start(ctx context.Context) error {
+// The command is the image's Entrypoint and Cmd, and the container's options
+// apply to it. The container's cgroup is the one [containerCgroup] names for
+// id, so a caller that chooses id knows it before the process starts. Fails
+// with [ErrContainer] when the image has no command, since nothing would run.
+func (c *container) start(ctx context.Context, id string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.task != nil {
-		return crex.Newf(agent.ErrContainerRunning, "container %q is running", c.id)
+		return crex.Fail(ErrContainer).
+			Reason("container %q is running", c.id).
+			Blame(crex.BlameDeveloper).
+			Err()
 	}
 
 	ctx = namespaces.WithNamespace(ctx, c.namespace)
 
-	containerID := fmt.Sprintf("%s-%s", rand.Text(), containerIDSuffix)
-	ctn, err := c.conn.NewContainer(ctx, containerID,
-		containerd.WithImage(c.img),
-		containerd.WithSnapshotter(c.snapshotter),
-		containerd.WithSnapshot(c.snapshotID),
-		containerd.WithNewSpec(c.specOpts(containerID)...),
-	)
+	ctn, err := c.newRecord(ctx, id, withCommandRequired(c.img.Name()))
 	if err != nil {
-		return crex.Wrapf(ErrContainer, err, "could not create container")
+		return err
 	}
 
 	task, exitCh, err := startTask(ctx, ctn)
@@ -384,14 +341,33 @@ func (c *container) start(ctx context.Context) error {
 	return nil
 }
 
+// Returns a new random ID for a containerd record of a container.
+func newRecordID() string {
+	return fmt.Sprintf("%s-%s", rand.Text(), containerIDSuffix)
+}
+
+// Creates the containerd record id of the container, whose specification
+// comes from [container.specOpts] and then extra.
+func (c *container) newRecord(ctx context.Context, id string, extra ...oci.SpecOpts) (containerd.Container, error) {
+	ctn, err := c.conn.NewContainer(ctx, id,
+		containerd.WithImage(c.img),
+		containerd.WithSnapshotter(c.snapshotter),
+		containerd.WithSnapshot(c.snapshotID),
+		containerd.WithNewSpec(append(c.specOpts(id), extra...)...),
+	)
+	if err != nil {
+		return nil, crex.Wrapf(ErrContainer, err, "could not create container")
+	}
+	return ctn, nil
+}
+
 // Returns the options that build the OCI specification of container record id.
 //
 // The options apply in order, and each changes what the ones before it set:
 //
 //   - the baseline ([withNothingAllowed]), which allows nothing;
 //   - the image's command, environment, and working directory, the rootfs and
-//     cgroup paths, the mapping of the container's IDs onto its block, and a
-//     process that keeps the container alive when the image has no command;
+//     cgroup paths, and the mapping of the container's IDs onto its block;
 //   - the relaxations every container gets ([withRelaxationsToRun]);
 //   - the network namespace the agent created for the container, if any;
 //   - the main process's options, and what the container's profile grants
@@ -403,7 +379,6 @@ func (c *container) specOpts(id string) []oci.SpecOpts {
 		withImageCommand(c.img),
 		withRootfsAndCgroupPaths(containerCgroup(c.cgroupParent, id)),
 		withIDsMappedOnto(c.ids),
-		withKeepAliveCommand(),
 		withRelaxationsToRun(c.img),
 	}
 	if c.netns != "" {
@@ -450,9 +425,7 @@ func startTask(ctx context.Context, ctn containerd.Container) (containerd.Task, 
 //
 // Sends SIGTERM and waits up to [stopGraceTimeout] for a graceful exit before
 // sending SIGKILL, then removes the task and the container record. The
-// writable snapshot is not affected; changes from [container.importFiles] and
-// [container.exec] are preserved. Fails with
-// [agent.ErrContainerNotRunning] when the container is not running.
+// writable snapshot is not affected.
 func (c *container) stop(ctx context.Context) error {
 	c.mu.Lock()
 	task, ctr, exitCh := c.task, c.ctr, c.exitCh
@@ -460,7 +433,10 @@ func (c *container) stop(ctx context.Context) error {
 	c.mu.Unlock()
 
 	if task == nil {
-		return crex.Newf(agent.ErrContainerNotRunning, "container %q is not running", c.id)
+		return crex.Fail(ErrContainer).
+			Reason("container %q is not running", c.id).
+			Blame(crex.BlameDeveloper).
+			Err()
 	}
 
 	cleanupCtx := namespaces.WithNamespace(context.WithoutCancel(ctx), c.namespace)
@@ -505,12 +481,15 @@ func terminate(ctx context.Context, task containerd.Task, exitCh <-chan containe
 //
 // No process runs as the block's IDs once the container is not running, so the
 // block goes back first. A snapshot or lease that no longer exists is not an
-// error. Fails with [agent.ErrContainerRunning] when the container is running.
+// error. A worker's container must be stopped first.
 func (c *container) remove(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.task != nil {
-		return crex.Newf(agent.ErrContainerRunning, "container %q is running", c.id)
+		return crex.Fail(ErrContainer).
+			Reason("container %q is running", c.id).
+			Blame(crex.BlameDeveloper).
+			Err()
 	}
 	if c.pool != nil {
 		c.pool.release(c.ids)

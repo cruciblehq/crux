@@ -57,11 +57,11 @@ func TestMain(m *testing.M) {
 }
 
 func runClient(args []string) int {
-	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: client <socket> <target>")
+	if len(args) != 2 && len(args) != 3 {
+		fmt.Fprintln(os.Stderr, "usage: client <socket> <target> [readiness]")
 		return 2
 	}
-	resp, err := unixClient(args[0]).Get(fmt.Sprintf("http://worker%s", args[1]))
+	resp, err := clientRequest(unixClient(args[0]), args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -73,6 +73,21 @@ func runClient(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// Gets the target, the first of args, or puts the readiness body that
+// follows it.
+func clientRequest(c *http.Client, args []string) (*http.Response, error) {
+	url := fmt.Sprintf("http://worker%s", args[0])
+	if len(args) == 1 {
+		return c.Get(url)
+	}
+	req, err := http.NewRequest(http.MethodPut, url, strings.NewReader(args[1]))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", worker.MediaTypeReadiness.With(worker.BodyFormat))
+	return c.Do(req)
 }
 
 func unixClient(socket string) *http.Client {
@@ -136,7 +151,7 @@ func openTestSocket(t *testing.T, cgroupPath string) *Socket {
 func openJournaledSocket(t *testing.T, cgroupPath string) (*Socket, <-chan []byte) {
 	t.Helper()
 	o, entries := newConnectorWithJournal(t, serverProgram(t))
-	sock, err := o.Open(testBlueprint, testReplica, testWorker, cgroupPath, testServerID)
+	sock, err := o.Open(testBlueprint, testReplica, testWorker, cgroupPath, testServerID, ignoreReport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,13 +198,13 @@ func checkError(t *testing.T, resp *http.Response, code worker.ErrorCode) {
 	}
 }
 
-func callFrom(t *testing.T, sock *Socket, cgroupPath, target string) (int, []byte) {
+func callFrom(t *testing.T, sock *Socket, cgroupPath string, args ...string) (int, []byte) {
 	t.Helper()
 	if err := cgroup.Create(cgroupPath); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	cmd := exec.Command("/proc/self/exe", clientCommand, socketPath(sock), target)
+	cmd := exec.Command("/proc/self/exe", append([]string{clientCommand, socketPath(sock)}, args...)...)
 	cmd.Stdout = &out
 	cmd.Stderr = os.Stderr
 	if err := cgroup.Start(cmd, cgroupPath); err != nil {
@@ -290,10 +305,32 @@ func TestSocketServerNamespaces(t *testing.T) {
 	}
 }
 
+func TestSocketPassesOnReadiness(t *testing.T) {
+	cg := workerCgroup(t)
+	o, entries := newConnectorWithJournal(t, serverProgram(t))
+	reports := make(chan control.Report, 1)
+	sock, err := o.Open(testBlueprint, testReplica, testWorker, cg, testServerID, func(r control.Report) {
+		reports <- r
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sock.Close()
+	container := path.Join(cg, "container")
+	code, _ := callFrom(t, sock, container, worker.ReadinessPath(), `{"ready":true}`)
+	if code != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d; cruxw logged:\n%s", code, http.StatusNoContent, logged(entries))
+	}
+	r := <-reports
+	if r.Cgroup != container || !r.Readiness.Ready {
+		t.Errorf("report = %+v, want ready from %s", r, container)
+	}
+}
+
 func TestSocketServerLogsToJournal(t *testing.T) {
 	cg := workerCgroup(t)
 	o, entries := newConnectorWithJournal(t, serverProgram(t))
-	sock, err := o.Open(testBlueprint, testReplica, testWorker, cg, testServerID)
+	sock, err := o.Open(testBlueprint, testReplica, testWorker, cg, testServerID, ignoreReport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +384,7 @@ func TestSocketMount(t *testing.T) {
 
 func TestSocketCloseRemovesDirAndCgroup(t *testing.T) {
 	cg := workerCgroup(t)
-	sock, err := newConnector(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cg, testServerID)
+	sock, err := newConnector(t, serverProgram(t)).Open(testBlueprint, testReplica, testWorker, cg, testServerID, ignoreReport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +425,7 @@ func TestSocketRestartsServer(t *testing.T) {
 
 func TestSocketMissingProgram(t *testing.T) {
 	cg := workerCgroup(t)
-	_, err := newConnector(t, "/nonexistent/cruxw").Open(testBlueprint, testReplica, testWorker, cg, testServerID)
+	_, err := newConnector(t, "/nonexistent/cruxw").Open(testBlueprint, testReplica, testWorker, cg, testServerID, ignoreReport)
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Open() = %v, want %v", err, os.ErrNotExist)
 	}

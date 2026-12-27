@@ -28,16 +28,11 @@ const (
 	resolvConfPath = "/etc/resolv.conf"
 )
 
-// Main process used for containers whose image defines no entrypoint or
-// command. Commands are executed in processes of their own, so the main
-// process only needs to stay alive; this blocks indefinitely.
-var defaultKeepAlive = []string{defaultShell, "-c", "exec sleep infinity"}
-
 // Sets the main process's command, environment, and working directory from
 // img's configuration.
 //
-// The image's user is not taken: the baseline's user stays unless a
-// relaxation or a grant replaces it.
+// The image's user is not taken: the baseline's user stays unless a relaxation
+// or a grant replaces it.
 func withImageCommand(img containerd.Image) oci.SpecOpts {
 	return func(ctx context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		spec, err := img.Spec(ctx)
@@ -55,24 +50,31 @@ func withImageCommand(img containerd.Image) oci.SpecOpts {
 	}
 }
 
-// Builds the process specification of a command from the container's base process.
+// Sets the main process to execute command with opts.Shell, or the default
+// shell, and applies opts over the options the process has.
 //
-// Overrides args, environment variables, workdir, and user from command and
-// opts. Returns an error when the user does not parse.
-func buildExecProcess(base *specs.Spec, command string, opts *agent.ExecOptions) (*specs.Process, error) {
-	proc := *base.Process
-	proc.Terminal = false
-
-	shell := defaultShell
-	if opts.Shell != "" {
-		shell = opts.Shell
+// Fails when opts names a user that does not parse.
+func withCommand(command string, opts agent.ExecOptions) oci.SpecOpts {
+	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
+		s.Process.Terminal = false
+		s.Process.Args = []string{cmp.Or(opts.Shell, defaultShell), "-c", command}
+		return applyProcessOptions(s.Process, &opts)
 	}
-	proc.Args = []string{shell, "-c", command}
+}
 
-	if err := applyProcessOptions(&proc, opts); err != nil {
-		return nil, err
+// Fails when the main process has no command, since nothing would run.
+//
+// img names the image the container is created from, for the error.
+func withCommandRequired(img string) oci.SpecOpts {
+	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
+		if s.Process == nil || len(s.Process.Args) == 0 {
+			return crex.Fail(ErrContainer).
+				Reason("image %s has no entrypoint or command", img).
+				Blame(crex.BlameUser).
+				Err()
+		}
+		return nil
 	}
-	return &proc, nil
 }
 
 // Applies the environment, working directory, and user of opts to proc.
@@ -107,25 +109,6 @@ func applyProcessOptions(proc *specs.Process, opts *agent.ExecOptions) error {
 func withProcessOptions(opts agent.ExecOptions) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		return applyProcessOptions(s.Process, &opts)
-	}
-}
-
-// Sets a blocking main process when the specification has no process args.
-//
-// An image with no entrypoint or command, such as one started from scratch,
-// has no process args, which the OCI runtime rejects ("args must not be
-// empty"). Since commands are executed in processes of their own rather than
-// by the main process, a keep-alive command is sufficient. When the image
-// already defines args, they are left untouched.
-func withKeepAliveCommand() oci.SpecOpts {
-	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
-		if s.Process == nil {
-			s.Process = &specs.Process{}
-		}
-		if len(s.Process.Args) == 0 {
-			s.Process.Args = append([]string{}, defaultKeepAlive...)
-		}
-		return nil
 	}
 }
 

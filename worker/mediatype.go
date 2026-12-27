@@ -14,6 +14,7 @@ const BodyFormat = codec.JSON
 // after the body it describes. A message body carries its type with the suffix
 // of [BodyFormat] (see [xmime.MediaType.With]).
 const (
-	MediaTypeIdentity xmime.MediaType = "application/vnd.crucible.worker.identity.v0" // [Identity].
-	MediaTypeError    xmime.MediaType = "application/vnd.crucible.worker.error.v0"    // [Error] returned with a failure status.
+	MediaTypeIdentity  xmime.MediaType = "application/vnd.crucible.worker.identity.v0"  // [Identity].
+	MediaTypeReadiness xmime.MediaType = "application/vnd.crucible.worker.readiness.v0" // [Readiness].
+	MediaTypeError     xmime.MediaType = "application/vnd.crucible.worker.error.v0"     // [Error] returned with a failure status.
 )

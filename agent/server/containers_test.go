@@ -53,51 +53,6 @@ func TestCreateContainerBadRequest(t *testing.T) {
 	checkError(t, w, agent.ErrorCodeBadRequest)
 }
 
-func TestStartContainer(t *testing.T) {
-	a := &fakeAgent{}
-
-	w := serve(newServer(t, a), http.MethodPost, agent.ContainerStartPath("c1"), "", nil)
-	if w.Code != http.StatusNoContent {
-		t.Errorf("status = %d, want %d", w.Code, http.StatusNoContent)
-	}
-	if a.called != "StartContainer" {
-		t.Errorf("called = %q, want %q", a.called, "StartContainer")
-	}
-	if a.container != "c1" {
-		t.Errorf("container = %q, want %q", a.container, "c1")
-	}
-}
-
-func TestStartContainerRunning(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerRunning}), http.MethodPost, agent.ContainerStartPath("c1"), "", nil)
-	checkError(t, w, agent.ErrorCodeContainerRunning)
-}
-
-func TestStartContainerNotFound(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerNotFound}), http.MethodPost, agent.ContainerStartPath("c1"), "", nil)
-	checkError(t, w, agent.ErrorCodeContainerNotFound)
-}
-
-func TestStopContainer(t *testing.T) {
-	a := &fakeAgent{}
-
-	w := serve(newServer(t, a), http.MethodPost, agent.ContainerStopPath("c1"), "", nil)
-	if w.Code != http.StatusNoContent {
-		t.Errorf("status = %d, want %d", w.Code, http.StatusNoContent)
-	}
-	if a.called != "StopContainer" {
-		t.Errorf("called = %q, want %q", a.called, "StopContainer")
-	}
-	if a.container != "c1" {
-		t.Errorf("container = %q, want %q", a.container, "c1")
-	}
-}
-
-func TestStopContainerNotRunning(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerNotRunning}), http.MethodPost, agent.ContainerStopPath("c1"), "", nil)
-	checkError(t, w, agent.ErrorCodeContainerNotRunning)
-}
-
 func TestImportContainerFiles(t *testing.T) {
 	a := &fakeAgent{}
 
@@ -175,11 +130,6 @@ func TestRemoveContainer(t *testing.T) {
 	if a.container != "c1" {
 		t.Errorf("container = %q, want %q", a.container, "c1")
 	}
-}
-
-func TestRemoveContainerRunning(t *testing.T) {
-	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerRunning}), http.MethodDelete, agent.ContainerPath("c1"), "", nil)
-	checkError(t, w, agent.ErrorCodeContainerRunning)
 }
 
 func TestRemoveContainerNotFound(t *testing.T) {

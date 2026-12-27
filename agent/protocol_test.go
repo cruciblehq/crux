@@ -60,18 +60,6 @@ func TestContainerPath_Escaped(t *testing.T) {
 	}
 }
 
-func TestContainerStartPath(t *testing.T) {
-	if got := ContainerStartPath("c1"); got != "/containers/c1/start" {
-		t.Errorf("ContainerStartPath() = %q, want %q", got, "/containers/c1/start")
-	}
-}
-
-func TestContainerStopPath(t *testing.T) {
-	if got := ContainerStopPath("c1"); got != "/containers/c1/stop" {
-		t.Errorf("ContainerStopPath() = %q, want %q", got, "/containers/c1/stop")
-	}
-}
-
 func TestContainerExecPath(t *testing.T) {
 	if got := ContainerExecPath("c1"); got != "/containers/c1/exec" {
 		t.Errorf("ContainerExecPath() = %q, want %q", got, "/containers/c1/exec")

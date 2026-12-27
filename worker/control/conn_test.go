@@ -9,6 +9,7 @@ import (
 
 	"github.com/cruciblehq/crux/codec"
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/worker"
 )
 
 func TestConnSendEmpty(t *testing.T) {
@@ -74,6 +75,62 @@ func TestReceiveAssignment_Invalid(t *testing.T) {
 	}
 	if _, err := b.ReceiveAssignment(); !errors.Is(err, ErrInvalidAssignment) {
 		t.Errorf("ReceiveAssignment() = %v, want %v", err, ErrInvalidAssignment)
+	}
+}
+
+func validReport() Report {
+	return Report{
+		Cgroup: "/crux/worker/container",
+		Readiness: worker.Readiness{
+			Ready: true,
+		},
+	}
+}
+
+func TestReceiveReport(t *testing.T) {
+	a, b := testPair(t)
+	if err := b.SendReport(validReport()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.ReceiveReport()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != validReport() {
+		t.Errorf("ReceiveReport() = %+v, want %+v", got, validReport())
+	}
+}
+
+func TestReceiveReport_Closed(t *testing.T) {
+	a, b := testPair(t)
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ReceiveReport(); !errors.Is(err, io.EOF) {
+		t.Errorf("ReceiveReport() = %v, want %v", err, io.EOF)
+	}
+}
+
+func TestReceiveReport_NotAReport(t *testing.T) {
+	a, b := testPair(t)
+	if err := b.send([]byte("not a report")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := a.ReceiveReport()
+	if !errors.Is(err, ErrInvalidReport) {
+		t.Errorf("ReceiveReport() = %v, want %v", err, ErrInvalidReport)
+	}
+	if got := crex.BlameOf(err); got != crex.BlameDeveloper {
+		t.Errorf("blame = %q, want %q", got, crex.BlameDeveloper)
+	}
+}
+
+func TestSendReport_Invalid(t *testing.T) {
+	_, b := testPair(t)
+	invalid := validReport()
+	invalid.Cgroup = "crux/worker"
+	if err := b.SendReport(invalid); !errors.Is(err, ErrInvalidReport) {
+		t.Errorf("SendReport() = %v, want %v", err, ErrInvalidReport)
 	}
 }
 

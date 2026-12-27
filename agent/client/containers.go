@@ -34,17 +34,7 @@ func (c *Client) CreateContainer(ctx context.Context, lease agent.LeaseID, image
 	return ctr.ID, nil
 }
 
-// Starts the container's main process.
-func (c *Client) StartContainer(ctx context.Context, id agent.ContainerID) error {
-	return c.call(ctx, http.MethodPost, agent.ContainerStartPath(id), subject{container: id}, message{}, http.StatusNoContent, message{})
-}
-
-// Stops the container's main process.
-func (c *Client) StopContainer(ctx context.Context, id agent.ContainerID) error {
-	return c.call(ctx, http.MethodPost, agent.ContainerStopPath(id), subject{container: id}, message{}, http.StatusNoContent, message{})
-}
-
-// Executes a command in the running container and returns its exit code.
+// Executes a command as the container's main process and returns its exit code.
 //
 // Output messages are written to stdout or stderr as they arrive. The stream
 // must end with an exit or error message. A stream that ends without one is

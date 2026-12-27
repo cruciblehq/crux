@@ -31,36 +31,36 @@ var mountOptions = []string{"rbind", "ro", "nosuid", "nodev", "noexec"}
 
 // The socket through which one worker talks to its agent.
 //
-// The socket lives in a directory of its own, which is mounted into the
-// worker's containers ([Socket.Mount]). The worker's server serves it: the
-// program cruxw, running in the cgroup [control.ServerCgroup] names below
-// the worker's cgroup, as a user and group of its own. A server that exits
-// on its own, or closes its control connection, is stopped with whatever it
-// left in its cgroup, and started again after a delay. The agent keeps the
+// The socket lives in a directory of its own, which is mounted in the worker's
+// containers ([Socket.Mount]). The worker's server serves it: the program cruxw,
+// running in the cgroup [control.ServerCgroup] names below the worker's cgroup,
+// as a user and group of its own. The server passes on what the worker reports,
+// such as its readiness, over its control connection. A server that exits on
+// its own, or closes its control connection, is stopped with whatever it left
+// in its cgroup, and started again, at once the first time and after growing
+// delays while it keeps exiting soon after it starts. The agent keeps the
 // listening socket open, so connections wait in the kernel while no server
-// accepts them.
-//
-// Only the supervisor changes process while it runs. [Socket.Close] reads it
-// once the supervisor has returned.
+// accepts them. Only the supervisor changes process while it runs.
+// [Socket.Close] reads it once the supervisor has returned.
 type Socket struct {
-	dir          string             // Directory on the instance that holds the socket.
-	assigned     control.Assignment // Worker the socket belongs to, as its server is assigned it.
-	serverCgroup string             // The server's cgroup, as a path from the root of the cgroup hierarchy.
-	id           uint32             // User and group ID of the server.
-	listener     *net.UnixListener  // Listening socket.
-	connector    *Connector         // Connector that opened the socket, which holds the program, its arguments, and its restart delays.
-	logger       *slog.Logger       // Receives the server's failures, naming the worker.
-	process      *process           // Server process that serves the socket; nil while none runs.
-	cancel       context.CancelFunc // Ends the server's supervision.
-	supervised   chan struct{}      // Closed once the supervisor has returned.
+	dir          string               // Directory on the instance that holds the socket.
+	assigned     control.Assignment   // Worker the socket belongs to, as its server is assigned it.
+	serverCgroup string               // The server's cgroup, as a path from the root of the cgroup hierarchy.
+	id           uint32               // User and group ID of the server.
+	onReport     func(control.Report) // Receives reports the server passes on from the worker.
+	listener     *net.UnixListener    // Listening socket.
+	connector    *Connector           // Connector that opened the socket, which holds the program, its arguments, and its restart delays.
+	logger       *slog.Logger         // Receives the server's failures, naming the worker.
+	process      *process             // Server process that serves the socket; nil while none runs.
+	cancel       context.CancelFunc   // Ends the server's supervision.
+	supervised   chan struct{}        // Closed once the supervisor has returned.
 }
 
-// Opens a socket in dir, a directory that must not exist, for a's worker, and
-// starts o's program to serve it as serverID.
-//
-// Whatever an earlier run of the agent left in the server's cgroup is
-// killed first.
-func openSocket(dir string, o *Connector, a control.Assignment, serverID uint32) (*Socket, error) {
+// Opens a socket in dir (that must not exist) for the worker that assignment a
+// identifies, and starts connector o's program to serve it as serverID. Each
+// report the server passes on from the worker goes to onReport. Whatever an
+// earlier run of the agent left in the server's cgroup is killed first.
+func openSocket(dir string, o *Connector, a control.Assignment, serverID uint32, onReport func(control.Report)) (*Socket, error) {
 	if err := a.Validate(); err != nil {
 		return nil, err
 	}
@@ -75,6 +75,7 @@ func openSocket(dir string, o *Connector, a control.Assignment, serverID uint32)
 	if err != nil {
 		return nil, err
 	}
+	s.onReport = onReport
 	if err := s.serve(delays); err != nil {
 		return nil, err
 	}

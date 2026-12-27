@@ -44,14 +44,6 @@ func (f *fakeAgent) CreateContainer(_ context.Context, _ agent.LeaseID, _ agent.
 	return "ctr", nil
 }
 
-func (f *fakeAgent) StartContainer(context.Context, agent.ContainerID) error {
-	return nil
-}
-
-func (f *fakeAgent) StopContainer(context.Context, agent.ContainerID) error {
-	return nil
-}
-
 func (f *fakeAgent) ExecContainer(context.Context, agent.ContainerID, io.Writer, io.Writer, string, agent.ExecOptions) (int, error) {
 	return f.exitCode, nil
 }

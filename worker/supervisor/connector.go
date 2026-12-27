@@ -129,12 +129,20 @@ func (o *Connector) dialJournal() (*os.File, error) {
 // hierarchy, and holds a cgroup for each worker. The server runs in a cgroup
 // of its own below it ([control.ServerCgroup]), and answers only processes in
 // the other cgroups below it. It runs as serverID, which no other process may
-// use. Fails with [ErrInvalidUserID] when serverID is root's.
-func (o *Connector) Open(id bundle.BlueprintID, replica bundle.Replica, w bundle.Worker, cgroupPath string, serverID uint32) (*Socket, error) {
+// use. Each report the server passes on from the worker goes to onReport, one
+// at a time. Fails with [ErrInvalidUserID] when serverID is root's.
+func (o *Connector) Open(id bundle.BlueprintID, replica bundle.Replica, w bundle.Worker, cgroupPath string, serverID uint32, onReport func(control.Report)) (*Socket, error) {
 	if serverID == rootID {
 		return nil, crex.Fail(ErrInvalidUserID).
 			Description(descOpenSocket).
 			Reason("the server of a socket would run as root").
+			Err()
+	}
+	if onReport == nil {
+		return nil, crex.Fail(nil).
+			Description(descOpenSocket).
+			Reason("no function receives the reports of the worker").
+			Blame(crex.BlameDeveloper).
 			Err()
 	}
 	a := control.Assignment{
@@ -146,5 +154,5 @@ func (o *Connector) Open(id bundle.BlueprintID, replica bundle.Replica, w bundle
 		},
 		Cgroup: cgroupPath,
 	}
-	return openSocket(filepath.Join(o.dir, rand.Text()), o, a, serverID)
+	return openSocket(filepath.Join(o.dir, rand.Text()), o, a, serverID, onReport)
 }

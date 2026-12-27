@@ -53,8 +53,6 @@ func New(a agent.Agent, identity *Identity, build Build) *Server {
 	s.handle(http.MethodGet, agent.PatternImageFiles, s.exportImageFiles)
 	s.handle(http.MethodGet, agent.PatternImageConfig, s.readImageConfig)
 
-	s.handle(http.MethodPost, agent.PatternContainerStart, s.startContainer)
-	s.handle(http.MethodPost, agent.PatternContainerStop, s.stopContainer)
 	s.handle(http.MethodPost, agent.PatternContainerExec, s.execContainer)
 	s.handle(http.MethodPost, agent.PatternContainerFiles, s.importContainerFiles)
 	s.handle(http.MethodGet, agent.PatternContainerImageConfig, s.readContainerImageConfig)

@@ -12,7 +12,8 @@ import (
 
 // Descriptions of errors from control connections.
 const (
-	descSend = "cannot send over the control connection of a server"
+	descSend          = "cannot send over a server's control connection"
+	descReceiveReport = "cannot receive a report from a worker's server"
 )
 
 // One end of the control connection between the agent and a server.
@@ -78,6 +79,46 @@ func (c *Conn) AwaitClose() error {
 		Reason("a message arrived after the assignment").
 		Blame(crex.BlameDeveloper).
 		Err()
+}
+
+// Validates report r and sends it to the agent.
+func (c *Conn) SendReport(r Report) error {
+	if err := r.Validate(); err != nil {
+		return err
+	}
+	msg, err := codec.Encode(r, messageFormat)
+	if err != nil {
+		return crex.From(err).
+			Description(descSend).
+			Blame(crex.BlameDeveloper).
+			Err()
+	}
+	return c.send(msg)
+}
+
+// Waits for the next report from the server, and checks it.
+//
+// Fails with io.EOF when the server closes the connection, and with
+// [ErrInvalidReport] when what arrives is not a valid report.
+func (c *Conn) ReceiveReport() (Report, error) {
+	msg, err := c.receive()
+	if err != nil {
+		return Report{}, err
+	}
+	var r Report
+	if err := codec.Decode(msg, &r, messageFormat); err != nil {
+		return Report{}, crex.From(crex.Wrap(ErrInvalidReport, err)).
+			Description(descReceiveReport).
+			Blame(crex.BlameDeveloper).
+			Err()
+	}
+	if err := r.Validate(); err != nil {
+		return Report{}, crex.From(err).
+			Description(descReceiveReport).
+			Blame(crex.BlameDeveloper).
+			Err()
+	}
+	return r, nil
 }
 
 // Sends msg as one message.

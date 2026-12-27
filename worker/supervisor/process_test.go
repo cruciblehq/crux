@@ -1,13 +1,17 @@
 package supervisor
 
 import (
+	"log/slog"
 	"os/exec"
 	"runtime"
 	"testing"
 	"time"
 
+	"github.com/cruciblehq/crux/worker"
 	"github.com/cruciblehq/crux/worker/control"
 )
+
+var testLogger = slog.New(slog.DiscardHandler)
 
 func startSleeper(t *testing.T) (*process, *control.Conn) {
 	t.Helper()
@@ -40,9 +44,9 @@ func startSleeper(t *testing.T) (*process, *control.Conn) {
 	return p, theirs
 }
 
-func TestKillOnClose(t *testing.T) {
+func TestReceiveReportsKillsOnClose(t *testing.T) {
 	p, theirs := startSleeper(t)
-	go p.killOnClose()
+	go p.receiveReports(ignoreReport, testLogger)
 
 	if err := theirs.Close(); err != nil {
 		t.Fatal(err)
@@ -54,11 +58,11 @@ func TestKillOnClose(t *testing.T) {
 	}
 }
 
-func TestKillOnCloseOwnEndClosed(t *testing.T) {
+func TestReceiveReportsOwnEndClosed(t *testing.T) {
 	p, _ := startSleeper(t)
 	done := make(chan struct{})
 	go func() {
-		p.killOnClose()
+		p.receiveReports(ignoreReport, testLogger)
 		close(done)
 	}()
 
@@ -69,6 +73,30 @@ func TestKillOnCloseOwnEndClosed(t *testing.T) {
 	select {
 	case <-p.exited:
 		t.Error("the process was killed after the agent closed its own end")
+	default:
+	}
+}
+
+func TestReceiveReportsPassesReport(t *testing.T) {
+	p, theirs := startSleeper(t)
+	reports := make(chan control.Report, 1)
+	go p.receiveReports(func(r control.Report) { reports <- r }, testLogger)
+
+	want := control.Report{
+		Cgroup: "/crux/worker/container",
+		Readiness: worker.Readiness{
+			Ready: true,
+		},
+	}
+	if err := theirs.SendReport(want); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-reports; got != want {
+		t.Errorf("report = %+v, want %+v", got, want)
+	}
+	select {
+	case <-p.exited:
+		t.Error("the process was killed after a report")
 	default:
 	}
 }

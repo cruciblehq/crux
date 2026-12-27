@@ -48,6 +48,7 @@ type WorkerState struct {
 	Name     string  `codec:"name"`     // The worker's name.
 	Image    ImageID `codec:"image"`    // Image the worker runs.
 	Running  bool    `codec:"running"`  // Whether the worker's main process is running.
+	Ready    bool    `codec:"ready"`    // Whether the worker reported that it's ready (since its container last started).
 	Restarts int     `codec:"restarts"` // Times the agent restarted the worker since the blueprint started.
 }
 

@@ -118,6 +118,12 @@ func assign(t *testing.T, ctl *control.Conn, cgroup string) {
 
 func serveTest(t *testing.T, cgroup string) string {
 	t.Helper()
+	socket, _ := serveWithAgent(t, cgroup)
+	return socket
+}
+
+func serveWithAgent(t *testing.T, cgroup string) (string, *control.Conn) {
+	t.Helper()
 	socket, listener, agent, own := serverEnds(t)
 	assign(t, agent, cgroup)
 	done := make(chan error, 1)
@@ -130,7 +136,30 @@ func serveTest(t *testing.T, cgroup string) string {
 			t.Errorf("Serve() = %v, want nil once the control connection closes", err)
 		}
 	})
-	return socket
+	return socket, agent
+}
+
+func put(t *testing.T, socket, target, contentType, body string) *http.Response {
+	t.Helper()
+	client := &http.Client{
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				var dialer net.Dialer
+				return dialer.DialContext(ctx, "unix", socket)
+			},
+		},
+	}
+	req, err := http.NewRequest(http.MethodPut, fmt.Sprintf("http://worker%s", target), strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", contentType)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { resp.Body.Close() })
+	return resp
 }
 
 // The cgroup above the one of this process, so that the process counts as a
@@ -169,6 +198,36 @@ func TestServeAnswersWorker(t *testing.T) {
 func TestServeUnknownEndpoint(t *testing.T) {
 	socket := serveTest(t, parentCgroup(t))
 	checkError(t, get(t, socket, "/nothing"), worker.ErrorCodeEndpointNotFound)
+}
+
+func TestServeUpdateReadiness(t *testing.T) {
+	socket, agent := serveWithAgent(t, parentCgroup(t))
+	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeReadiness.With(worker.BodyFormat), `{"ready":true}`)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusNoContent)
+	}
+	r, err := agent.ReceiveReport()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Readiness.Ready {
+		t.Errorf("report = %+v, want ready", r)
+	}
+	if !strings.HasPrefix(r.Cgroup, parentCgroup(t)) {
+		t.Errorf("report cgroup = %q, want one below %q", r.Cgroup, parentCgroup(t))
+	}
+}
+
+func TestServeUpdateReadiness_WrongType(t *testing.T) {
+	socket := serveTest(t, parentCgroup(t))
+	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeIdentity.With(worker.BodyFormat), `{"ready":true}`)
+	checkError(t, resp, worker.ErrorCodeInvalidRequest)
+}
+
+func TestServeUpdateReadiness_NotJSON(t *testing.T) {
+	socket := serveTest(t, parentCgroup(t))
+	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeReadiness.With(worker.BodyFormat), "ready")
+	checkError(t, resp, worker.ErrorCodeInvalidRequest)
 }
 
 func TestServeRefusesOtherCgroup(t *testing.T) {

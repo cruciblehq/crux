@@ -26,24 +26,6 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 	_ = xhttp.Write(w, agent.MediaTypeContainer, agent.BodyFormat, http.StatusCreated, agent.Container{ID: id})
 }
 
-// Starts the container's main process.
-func (s *Server) startContainer(w http.ResponseWriter, r *http.Request) {
-	if err := s.agent.StartContainer(r.Context(), containerID(r)); err != nil {
-		fail(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// Stops the container's main process.
-func (s *Server) stopContainer(w http.ResponseWriter, r *http.Request) {
-	if err := s.agent.StopContainer(r.Context(), containerID(r)); err != nil {
-		fail(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // Applies the tar of files in the request body to the container's writable
 // snapshot.
 func (s *Server) importContainerFiles(w http.ResponseWriter, r *http.Request) {

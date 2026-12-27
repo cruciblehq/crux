@@ -16,6 +16,7 @@ type ErrorCode string
 const (
 	ErrorCodeWorkerNotIdentified ErrorCode = "worker_not_identified" // The calling process is not the socket's worker.
 	ErrorCodeEndpointNotFound    ErrorCode = "endpoint_not_found"    // The agent serves no such method and path.
+	ErrorCodeInvalidRequest      ErrorCode = "invalid_request"       // The request's body is not what the endpoint takes.
 	ErrorCodeInternalError       ErrorCode = "internal_error"        // Unexpected failure in the agent.
 )
 
@@ -23,6 +24,7 @@ const (
 var errorCodeStatus = map[ErrorCode]int{
 	ErrorCodeWorkerNotIdentified: http.StatusForbidden,
 	ErrorCodeEndpointNotFound:    http.StatusNotFound,
+	ErrorCodeInvalidRequest:      http.StatusBadRequest,
 	ErrorCodeInternalError:       http.StatusInternalServerError,
 }
 

@@ -27,8 +27,6 @@ var (
 	ErrImageNotFound            = crex.New("image not found")
 	ErrPathNotFound             = crex.New("path not found")
 	ErrContainerNotFound        = crex.New("container not found")
-	ErrContainerRunning         = crex.New("container running")
-	ErrContainerNotRunning      = crex.New("container not running")
 	ErrBlueprintNotFound        = crex.New("blueprint not found")
 	ErrBlueprintExists          = crex.New("blueprint exists")
 	ErrBlueprintRunning         = crex.New("blueprint running")

@@ -8,6 +8,7 @@ import (
 	containerd "github.com/containerd/containerd/v2/client"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/crex"
 )
 
 type runningTask struct {
@@ -71,34 +72,15 @@ func TestContainerUsesItsLease(t *testing.T) {
 	}
 }
 
-func TestStartContainerRunning(t *testing.T) {
-	c := testAgent(t)
-	id := addContainer(t, c, true)
-	if err := c.StartContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerRunning) {
-		t.Errorf("StartContainer() = %v, want %v", err, agent.ErrContainerRunning)
-	}
-}
-
-func TestStartContainerNotFound(t *testing.T) {
-	c := testAgent(t)
-	if err := c.StartContainer(context.Background(), "missing"); !errors.Is(err, agent.ErrContainerNotFound) {
-		t.Errorf("StartContainer() = %v, want %v", err, agent.ErrContainerNotFound)
-	}
-}
-
-func TestStopContainerNotRunning(t *testing.T) {
-	c := testAgent(t)
-	id := addContainer(t, c, false)
-	if err := c.StopContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerNotRunning) {
-		t.Errorf("StopContainer() = %v, want %v", err, agent.ErrContainerNotRunning)
-	}
-}
-
 func TestRemoveContainerRunning(t *testing.T) {
 	c := testAgent(t)
 	id := addContainer(t, c, true)
-	if err := c.RemoveContainer(context.Background(), id); !errors.Is(err, agent.ErrContainerRunning) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerRunning)
+	err := c.RemoveContainer(context.Background(), id)
+	if !errors.Is(err, ErrContainer) {
+		t.Errorf("RemoveContainer() = %v, want %v", err, ErrContainer)
+	}
+	if got := crex.BlameOf(err); got != crex.BlameDeveloper {
+		t.Errorf("blame = %q, want %q", got, crex.BlameDeveloper)
 	}
 	if _, _, err := c.container(id); err != nil {
 		t.Errorf("container() after a refused removal = %v, want nil", err)

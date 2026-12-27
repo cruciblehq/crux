@@ -19,8 +19,6 @@ const (
 	ErrorCodeImageNotFound            ErrorCode = "image_not_found"            // The agent's store has no such image.
 	ErrorCodePathNotFound             ErrorCode = "path_not_found"             // No layer of the image holds the path.
 	ErrorCodeContainerNotFound        ErrorCode = "container_not_found"        // The instance has no such container.
-	ErrorCodeContainerRunning         ErrorCode = "container_running"          // The container is running.
-	ErrorCodeContainerNotRunning      ErrorCode = "container_not_running"      // The container is not running.
 	ErrorCodeBlueprintNotFound        ErrorCode = "blueprint_not_found"        // The instance has no such blueprint.
 	ErrorCodeBlueprintExists          ErrorCode = "blueprint_exists"           // The instance has the blueprint already.
 	ErrorCodeBlueprintRunning         ErrorCode = "blueprint_running"          // The blueprint is running.
@@ -42,8 +40,6 @@ var errorCodeStatus = map[ErrorCode]int{
 	ErrorCodeImageNotFound:            http.StatusNotFound,
 	ErrorCodePathNotFound:             http.StatusNotFound,
 	ErrorCodeContainerNotFound:        http.StatusNotFound,
-	ErrorCodeContainerRunning:         http.StatusConflict,
-	ErrorCodeContainerNotRunning:      http.StatusConflict,
 	ErrorCodeBlueprintNotFound:        http.StatusNotFound,
 	ErrorCodeBlueprintExists:          http.StatusConflict,
 	ErrorCodeBlueprintRunning:         http.StatusConflict,

@@ -9,11 +9,11 @@ import (
 	"github.com/cruciblehq/crux/agent"
 )
 
-func TestExecContainerNotRunning(t *testing.T) {
+func TestExecContainerInvalidRequest(t *testing.T) {
 	c := testAgent(t)
 	id := addContainer(t, c, false)
 	var out bytes.Buffer
-	if _, err := c.ExecContainer(context.Background(), id, &out, &out, "true", agent.ExecOptions{}); !errors.Is(err, agent.ErrContainerNotRunning) {
-		t.Errorf("ExecContainer() = %v, want %v", err, agent.ErrContainerNotRunning)
+	if _, err := c.ExecContainer(context.Background(), id, &out, &out, "", agent.ExecOptions{}); !errors.Is(err, agent.ErrInvalidExecRequest) {
+		t.Errorf("ExecContainer() = %v, want %v", err, agent.ErrInvalidExecRequest)
 	}
 }

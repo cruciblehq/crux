@@ -76,46 +76,6 @@ func TestCreateContainerImageNotFound(t *testing.T) {
 	}
 }
 
-func TestStartContainer(t *testing.T) {
-	c := serveContainerNoContent(t, http.MethodPost, agent.PatternContainerStart)
-
-	if err := c.StartContainer(context.Background(), "c1"); err != nil {
-		t.Errorf("StartContainer() = %v, want nil", err)
-	}
-}
-
-func TestStartContainerRunning(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerStart), func(w http.ResponseWriter, r *http.Request) {
-		writeError(t, w, agent.ErrorCodeContainerRunning, "container running")
-	})
-	c := serveClient(t, mux)
-
-	if err := c.StartContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerRunning) {
-		t.Errorf("StartContainer() = %v, want %v", err, agent.ErrContainerRunning)
-	}
-}
-
-func TestStopContainer(t *testing.T) {
-	c := serveContainerNoContent(t, http.MethodPost, agent.PatternContainerStop)
-
-	if err := c.StopContainer(context.Background(), "c1"); err != nil {
-		t.Errorf("StopContainer() = %v, want nil", err)
-	}
-}
-
-func TestStopContainerNotRunning(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerStop), func(w http.ResponseWriter, r *http.Request) {
-		writeError(t, w, agent.ErrorCodeContainerNotRunning, "container not running")
-	})
-	c := serveClient(t, mux)
-
-	if err := c.StopContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerNotRunning) {
-		t.Errorf("StopContainer() = %v, want %v", err, agent.ErrContainerNotRunning)
-	}
-}
-
 func TestExecContainerExitCode(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodPost, agent.PatternContainerExec), func(w http.ResponseWriter, r *http.Request) {
@@ -187,16 +147,16 @@ func TestExecContainerError(t *testing.T) {
 		writeExecStream(t, w, agent.ExecResponse{
 			Type: agent.ExecError,
 			Error: &agent.Error{
-				Code:    agent.ErrorCodeContainerNotRunning,
-				Message: "container not running",
+				Code:    agent.ErrorCodeContainerNotFound,
+				Message: "container not found",
 			},
 		})
 	})
 	c := serveClient(t, mux)
 
 	_, err := c.ExecContainer(context.Background(), "c1", io.Discard, io.Discard, "x", agent.ExecOptions{})
-	if !errors.Is(err, agent.ErrContainerNotRunning) {
-		t.Errorf("ExecContainer() = %v, want %v", err, agent.ErrContainerNotRunning)
+	if !errors.Is(err, agent.ErrContainerNotFound) {
+		t.Errorf("ExecContainer() = %v, want %v", err, agent.ErrContainerNotFound)
 	}
 }
 
@@ -310,14 +270,14 @@ func TestRemoveContainer(t *testing.T) {
 	}
 }
 
-func TestRemoveContainerRunning(t *testing.T) {
+func TestRemoveContainerNotFound(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
-		writeError(t, w, agent.ErrorCodeContainerRunning, "container running")
+		writeError(t, w, agent.ErrorCodeContainerNotFound, "container not found")
 	})
 	c := serveClient(t, mux)
 
-	if err := c.RemoveContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerRunning) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerRunning)
+	if err := c.RemoveContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerNotFound) {
+		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerNotFound)
 	}
 }

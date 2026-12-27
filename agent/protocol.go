@@ -36,8 +36,6 @@ const (
 	PatternImageFiles           = "/images/{image}/files"                              // Files in an image.
 	PatternImageConfig          = "/images/{image}/config"                             // An image's configuration.
 	PatternContainer            = "/containers/{container}"                            // One container.
-	PatternContainerStart       = "/containers/{container}/start"                      // Start of a container.
-	PatternContainerStop        = "/containers/{container}/stop"                       // Stop of a container.
 	PatternContainerExec        = "/containers/{container}/exec"                       // Command executed in a container.
 	PatternContainerFiles       = "/containers/{container}/files"                      // Files in a container.
 	PatternContainerImageConfig = "/containers/{container}/image/config"               // Configuration of the image a container will commit.
@@ -129,16 +127,6 @@ func ImageConfigPath(id ImageID) string {
 // Returns the path of container id.
 func ContainerPath(id ContainerID) string {
 	return xhttp.ExpandPath(PatternContainer, string(id))
-}
-
-// Returns the path that starts container id.
-func ContainerStartPath(id ContainerID) string {
-	return xhttp.ExpandPath(PatternContainerStart, string(id))
-}
-
-// Returns the path that stops container id.
-func ContainerStopPath(id ContainerID) string {
-	return xhttp.ExpandPath(PatternContainerStop, string(id))
 }
 
 // Returns the path that executes a command in container id.

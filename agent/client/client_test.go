@@ -243,8 +243,6 @@ func TestErrorCodeSentinels(t *testing.T) {
 		{agent.ErrorCodeImageNotFound, agent.ErrImageNotFound},
 		{agent.ErrorCodePathNotFound, agent.ErrPathNotFound},
 		{agent.ErrorCodeContainerNotFound, agent.ErrContainerNotFound},
-		{agent.ErrorCodeContainerRunning, agent.ErrContainerRunning},
-		{agent.ErrorCodeContainerNotRunning, agent.ErrContainerNotRunning},
 		{agent.ErrorCodeBlueprintNotFound, agent.ErrBlueprintNotFound},
 		{agent.ErrorCodeBlueprintExists, agent.ErrBlueprintExists},
 		{agent.ErrorCodeBlueprintRunning, agent.ErrBlueprintRunning},

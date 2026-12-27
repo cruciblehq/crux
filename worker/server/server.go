@@ -22,6 +22,7 @@ const descServe = "cannot serve the socket of a worker"
 const (
 	msgNotIdentified    = "the calling process is not the worker of this socket"
 	msgEndpointNotFound = "the agent does not serve this request"
+	msgInvalidReadiness = "the request body is not a readiness report"
 	msgInternal         = "the agent failed while handling the request"
 )
 
@@ -37,6 +38,7 @@ type peerCgroup struct {
 // The server of the worker protocol for one worker.
 type server struct {
 	assigned control.Assignment // Worker the server answers.
+	ctl      *control.Conn      // The agent's control connection.
 	logger   *slog.Logger       // Logger whose records name the worker.
 	http     *http.Server       // Server of the worker protocol.
 }
@@ -54,7 +56,7 @@ func Serve(ctx context.Context, listener net.Listener, ctl *control.Conn, logger
 			Description(descServe).
 			Err()
 	}
-	s := newServer(a, logger)
+	s := newServer(a, ctl, logger)
 	served := make(chan error, 1)
 	go func() {
 		served <- crex.Catch(func() error {
@@ -99,10 +101,15 @@ func (s *server) shutdown(ctx context.Context, served <-chan error, timeout time
 	return nil
 }
 
-// Returns the server of a's worker, with records going to logger.
-func newServer(a control.Assignment, logger *slog.Logger) *server {
+// Returns the server of the worker named by assignment a.
+//
+// The server routes requests from the worker and forwards its readiness
+// reports to the agent over the control connection (ctl), with records
+// going to logger.
+func newServer(a control.Assignment, ctl *control.Conn, logger *slog.Logger) *server {
 	s := &server{
 		assigned: a,
+		ctl:      ctl,
 		logger:   logger.With("worker", a.Identity),
 	}
 	s.http = &http.Server{
@@ -117,6 +124,7 @@ func newServer(a control.Assignment, logger *slog.Logger) *server {
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(fmt.Sprintf("%s %s", http.MethodGet, worker.PatternIdentity), s.readIdentity)
+	mux.HandleFunc(fmt.Sprintf("%s %s", http.MethodPut, worker.PatternReadiness), s.updateReadiness)
 	mux.HandleFunc("/", endpointNotFound)
 	routed := xhttp.Recover(mux, func(w http.ResponseWriter, _ *http.Request, err error) {
 		crex.LogError(s.logger, crex.From(err).
@@ -155,6 +163,30 @@ func (s *server) identified(r *http.Request) bool {
 // Answers with the worker's identity.
 func (s *server) readIdentity(w http.ResponseWriter, _ *http.Request) {
 	_ = xhttp.Write(w, worker.MediaTypeIdentity, worker.BodyFormat, http.StatusOK, s.assigned.Identity)
+}
+
+// Passes the readiness in request r on to the agent, with the cgroup of the
+// process that sent it, and answers 204.
+func (s *server) updateReadiness(w http.ResponseWriter, r *http.Request) {
+	var rd worker.Readiness
+	if err := xhttp.DecodeRequest(r, worker.MediaTypeReadiness, worker.BodyFormat, &rd); err != nil {
+		writeError(w, worker.ErrorCodeInvalidRequest, msgInvalidReadiness)
+		return
+	}
+	// The handler runs only for identified requests, whose peer cgroup is known.
+	p, _ := r.Context().Value(peerKey{}).(peerCgroup)
+	err := s.ctl.SendReport(control.Report{
+		Cgroup:    p.path,
+		Readiness: rd,
+	})
+	if err != nil {
+		crex.LogError(s.logger, crex.From(err).
+			Description("cannot pass the readiness of a worker on to the agent").
+			Err())
+		writeError(w, worker.ErrorCodeInternalError, msgInternal)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // Answers a request that no route matches with [worker.ErrorCodeEndpointNotFound].

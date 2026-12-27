@@ -12,7 +12,8 @@
 // server answers them. The control connection is a private connection between
 // the agent and the server alone. It is not a file, no worker can reach it,
 // and it carries no requests: the agent uses it to tell the server which
-// worker it serves, and to stop it.
+// worker it serves, and to stop it, and the server uses it to pass on what
+// the worker reports.
 //
 // The agent starts the server in the cgroup named by [ServerCgroup], below the
 // worker's cgroup. It hands the server three open files: the worker's socket,
@@ -24,6 +25,9 @@
 // The agent sends one message over the control connection: the server's
 // [Assignment], which names the worker and its cgroup. The server then
 // answers only the processes that the assignment admits ([Assignment.Admits]).
+// The server sends a [Report] each time the worker reports its readiness,
+// naming the cgroup of the process that made it, so the agent can tell which
+// of the worker's containers the report is about.
 //
 // The agent stops the server with SIGTERM, which lets it finish the requests
 // in progress, or by closing the control connection. The server exits when

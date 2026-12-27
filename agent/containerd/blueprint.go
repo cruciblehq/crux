@@ -482,6 +482,7 @@ func (b *blueprint) state(running bool) agent.Blueprint {
 				Name:     w.desc.Name,
 				Image:    b.images[rp.desc.Service],
 				Running:  w.running,
+				Ready:    w.ready,
 				Restarts: w.restarts,
 			})
 			w.mu.Unlock()

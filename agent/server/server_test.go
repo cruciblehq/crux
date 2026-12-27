@@ -100,18 +100,6 @@ func (f *fakeAgent) CreateContainer(_ context.Context, lease agent.LeaseID, imag
 	return "c1", nil
 }
 
-func (f *fakeAgent) StartContainer(_ context.Context, id agent.ContainerID) error {
-	f.called = "StartContainer"
-	f.container = id
-	return f.err
-}
-
-func (f *fakeAgent) StopContainer(_ context.Context, id agent.ContainerID) error {
-	f.called = "StopContainer"
-	f.container = id
-	return f.err
-}
-
 func (f *fakeAgent) ExecContainer(_ context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (int, error) {
 	f.container = id
 	f.command = command

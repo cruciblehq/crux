@@ -117,10 +117,6 @@ func classify(err error) agent.ErrorCode {
 		return agent.ErrorCodePathNotFound
 	case errors.Is(err, agent.ErrContainerNotFound):
 		return agent.ErrorCodeContainerNotFound
-	case errors.Is(err, agent.ErrContainerRunning):
-		return agent.ErrorCodeContainerRunning
-	case errors.Is(err, agent.ErrContainerNotRunning):
-		return agent.ErrorCodeContainerNotRunning
 	case errors.Is(err, agent.ErrBlueprintNotFound):
 		return agent.ErrorCodeBlueprintNotFound
 	case errors.Is(err, agent.ErrBlueprintExists):
