@@ -138,10 +138,10 @@ type Registry interface {
 	// archive data. Returns the created release.
 	CreateRelease(ctx context.Context, namespace, resource, version string, info ReleaseInfo, archive io.Reader) (*Release, error)
 
-	// Downloads a release's archive.
+	// Exports a release's archive.
 	//
 	// Returns a reader for the archive data. The caller is responsible for
 	// closing the reader. Fails with [ErrorCodeNotFound] if the namespace,
 	// resource, or release does not exist.
-	DownloadArchive(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error)
+	ExportRelease(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error)
 }

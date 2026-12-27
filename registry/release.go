@@ -22,10 +22,9 @@ func (info *ReleaseInfo) Validate() error {
 //
 // A release is created by uploading its archive, so the size and digest fields
 // are always set. The archive is one build's bundle, uploaded once and never
-// changed, so a release and its digest name exactly one build. A public release
-// is final in every other way too. Clients download the archive at [ArchivePath].
-// Includes scoping information to identify the release's location. The media
-// type is [MediaTypeRelease].
+// changed, so a release and its digest name exactly one build. Clients download
+// the archive at [ReleaseArchivePath]. Includes scoping information to identify
+// the release's location. The media type is [MediaTypeRelease].
 type Release struct {
 	Namespace string `codec:"namespace"`  // Namespace this release belongs to.
 	Resource  string `codec:"resource"`   // Resource this release belongs to.

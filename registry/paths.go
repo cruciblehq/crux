@@ -8,14 +8,14 @@ import "github.com/cruciblehq/crux/xhttp"
 // [net/http.ServeMux] accepts. Servers route on them, and clients build
 // concrete paths from them with the path functions below.
 const (
-	PatternNamespaceList = "/namespaces"                                                             // Namespace collection.
-	PatternNamespace     = "/namespaces/{namespace}"                                                 // One namespace.
-	PatternResourceList  = "/namespaces/{namespace}/resources"                                       // A namespace's resources.
-	PatternResource      = "/namespaces/{namespace}/resources/{resource}"                            // One resource.
-	PatternReleaseList   = "/namespaces/{namespace}/resources/{resource}/releases"                   // A resource's releases.
-	PatternRelease       = "/namespaces/{namespace}/resources/{resource}/releases/{version}"         // One release.
-	PatternReleasePublic = "/namespaces/{namespace}/resources/{resource}/releases/{version}/public"  // One release's public state.
-	PatternArchive       = "/namespaces/{namespace}/resources/{resource}/releases/{version}/archive" // A release's archive, for download.
+	PatternNamespaceList  = "/namespaces"                                                             // Namespace collection.
+	PatternNamespace      = "/namespaces/{namespace}"                                                 // One namespace.
+	PatternResourceList   = "/namespaces/{namespace}/resources"                                       // A namespace's resources.
+	PatternResource       = "/namespaces/{namespace}/resources/{resource}"                            // One resource.
+	PatternReleaseList    = "/namespaces/{namespace}/resources/{resource}/releases"                   // A resource's releases.
+	PatternRelease        = "/namespaces/{namespace}/resources/{resource}/releases/{version}"         // One release.
+	PatternReleasePublic  = "/namespaces/{namespace}/resources/{resource}/releases/{version}/public"  // One release's public state.
+	PatternReleaseArchive = "/namespaces/{namespace}/resources/{resource}/releases/{version}/archive" // A release's archive.
 )
 
 // Names of the variable segments in the path patterns.
@@ -66,7 +66,7 @@ func ReleasePublicPath(ns, res, ver string) string {
 	return xhttp.ExpandPath(PatternReleasePublic, ns, res, ver)
 }
 
-// Returns the path to download the archive of the release at version ver from.
-func ArchivePath(ns, res, ver string) string {
-	return xhttp.ExpandPath(PatternArchive, ns, res, ver)
+// Returns the path of the archive of the release at version ver.
+func ReleaseArchivePath(ns, res, ver string) string {
+	return xhttp.ExpandPath(PatternReleaseArchive, ns, res, ver)
 }

@@ -18,7 +18,7 @@ func TestPaths(t *testing.T) {
 		{ReleaseListPath("ns", "res"), "/namespaces/ns/resources/res/releases"},
 		{ReleasePath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/releases/1.0.0"},
 		{ReleasePublicPath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/releases/1.0.0/public"},
-		{ArchivePath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/releases/1.0.0/archive"},
+		{ReleaseArchivePath("ns", "res", "1.0.0"), "/namespaces/ns/resources/res/releases/1.0.0/archive"},
 	}
 	for _, tt := range tests {
 		if tt.got != tt.want {
@@ -36,7 +36,7 @@ func TestPathEscapesSegments(t *testing.T) {
 func TestPathsMatchPatterns(t *testing.T) {
 	var got map[string]string
 	mux := http.NewServeMux()
-	mux.HandleFunc(PatternArchive, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(PatternReleaseArchive, func(w http.ResponseWriter, r *http.Request) {
 		got = map[string]string{
 			ParamNamespace: r.PathValue(ParamNamespace),
 			ParamResource:  r.PathValue(ParamResource),
@@ -44,7 +44,7 @@ func TestPathsMatchPatterns(t *testing.T) {
 		}
 	})
 
-	mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, ArchivePath("ns", "res", "1.0.0"), nil))
+	mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, ReleaseArchivePath("ns", "res", "1.0.0"), nil))
 	if got[ParamNamespace] != "ns" || got[ParamResource] != "res" || got[ParamVersion] != "1.0.0" {
 		t.Errorf("path values = %v, want ns, res, 1.0.0", got)
 	}

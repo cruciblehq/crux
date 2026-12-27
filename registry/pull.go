@@ -126,7 +126,7 @@ func fetchArchive(ctx context.Context, client *Client, c *cache.Cache, frozen *r
 	if !errors.Is(err, cache.ErrEntryNotFound) {
 		return nil, err
 	}
-	body, err := client.DownloadArchive(ctx, frozen.Namespace(), frozen.Name(), version)
+	body, err := client.ExportRelease(ctx, frozen.Namespace(), frozen.Name(), version)
 	if err != nil {
 		return nil, err
 	}

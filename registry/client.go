@@ -313,9 +313,9 @@ func (c *Client) CreateRelease(ctx context.Context, namespace, resource, version
 	return &rel, nil
 }
 
-// Downloads a release's archive.
-func (c *Client) DownloadArchive(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, ArchivePath(namespace, resource, version), nil, nil)
+// Exports a release's archive.
+func (c *Client) ExportRelease(ctx context.Context, namespace, resource, version string) (io.ReadCloser, error) {
+	req, err := c.newRequest(ctx, http.MethodGet, ReleaseArchivePath(namespace, resource, version), nil, nil)
 	if err != nil {
 		return nil, err
 	}
