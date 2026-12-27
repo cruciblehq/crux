@@ -9,10 +9,11 @@ import (
 // Spaces out attempts at an operation that keeps failing, such as a process
 // that keeps exiting.
 //
-// Backoff counts the attempts and asks its strategy how long to wait before
-// each one. The count starts over once an attempt ran long enough, so an
-// operation that recovers is not held back by earlier failures. Not safe for
-// concurrent use.
+// The first attempt after a failure is immediate. Backoff counts the attempts
+// that follow and asks its strategy how long to wait before each one. The
+// count starts over once an attempt ran long enough, so an operation that
+// recovers is not held back by earlier failures, and a single failure costs
+// no wait. Not safe for concurrent use.
 type Backoff struct {
 	strategy Strategy      // Wait before each attempt.
 	reset    time.Duration // Run time after which the count starts over; zero means never.
@@ -50,10 +51,16 @@ func (b *Backoff) Validate() error {
 }
 
 // Returns the wait before the next attempt, given how long the last one ran.
+//
+// The first attempt since the count started over waits nothing. The ones after
+// it wait as the strategy says, from its first delay.
 func (b *Backoff) Next(ran time.Duration) time.Duration {
 	if b.reset > 0 && ran >= b.reset {
 		b.attempt = 0
 	}
 	b.attempt++
-	return b.strategy.Delay(b.attempt)
+	if b.attempt == 1 {
+		return 0
+	}
+	return b.strategy.Delay(b.attempt - 1)
 }

@@ -37,8 +37,16 @@ func TestNewBackoffInvalidStrategy(t *testing.T) {
 	}
 }
 
-func TestBackoffFirstDelayIsMin(t *testing.T) {
+func TestBackoffFirstAttemptIsImmediate(t *testing.T) {
 	b := testBackoff(t)
+	if got := b.Next(0); got != 0 {
+		t.Errorf("Next() = %s, want 0", got)
+	}
+}
+
+func TestBackoffSecondDelayIsMin(t *testing.T) {
+	b := testBackoff(t)
+	b.Next(0)
 	if got := b.Next(0); got != time.Second {
 		t.Errorf("Next() = %s, want %s", got, time.Second)
 	}
@@ -46,6 +54,7 @@ func TestBackoffFirstDelayIsMin(t *testing.T) {
 
 func TestBackoffDoubles(t *testing.T) {
 	b := testBackoff(t)
+	b.Next(0)
 	b.Next(0)
 	b.Next(0)
 	if got := b.Next(0); got != 4*time.Second {
@@ -68,7 +77,7 @@ func TestBackoffResetsAfterLongRun(t *testing.T) {
 	b := testBackoff(t)
 	b.Next(0)
 	b.Next(0)
-	if got := b.Next(time.Minute); got != time.Second {
-		t.Errorf("Next() = %s, want %s", got, time.Second)
+	if got := b.Next(time.Minute); got != 0 {
+		t.Errorf("Next() = %s, want 0", got)
 	}
 }
