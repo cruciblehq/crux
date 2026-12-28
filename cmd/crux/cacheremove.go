@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 	"github.com/cruciblehq/crux/registry/cache"
@@ -16,10 +16,9 @@ const descRemoveCacheEntries = "cannot remove cache entries"
 
 // Represents the 'crux cache remove' command.
 //
-// Removes the given references' entries.
+// Removes the entries of the versions the reference describes.
 type CacheRemoveCmd struct {
-	Type       string   `arg:"" help:"Resource type (machine, runtime, service, interface, template, widget, or blueprint)."`
-	References []string `arg:"" help:"References to remove (e.g., namespace/resource 1.0.0)."`
+	Reference []string `arg:"" help:"Reference to remove, with a version or a range (e.g., crucible/postgres 0.1.0)."`
 }
 
 // Executes the cache remove command.
@@ -34,21 +33,10 @@ func (c *CacheRemoveCmd) Run(ctx context.Context) error {
 
 	slog.InfoContext(ctx, "removing cache entries...")
 
-	resType, err := manifest.ParseResourceType(c.Type)
-	if err != nil {
+	if err := removeReference(localCache, strings.Join(c.Reference, " ")); err != nil {
 		return crex.From(err).
 			Description(descRemoveCacheEntries).
-			Recovery("Use a resource type such as 'widget' or 'service'.").
-			Blame(crex.BlameUser).
 			Err()
-	}
-
-	for _, refStr := range c.References {
-		if err := removeReference(localCache, resType, refStr); err != nil {
-			return crex.From(err).
-				Description(descRemoveCacheEntries).
-				Err()
-		}
 	}
 
 	slog.InfoContext(ctx, "cache entries removed")
@@ -58,8 +46,11 @@ func (c *CacheRemoveCmd) Run(ctx context.Context) error {
 
 // Removes the cache entries of every version, from any registry, that the
 // reference describes ([registry.Cached]).
-func removeReference(c *cache.Cache, resType manifest.ResourceType, refStr string) error {
-	ref, err := reference.Parse(refStr, string(resType))
+//
+// The reference needs no type, since the cache keeps entries by resource
+// whatever their type.
+func removeReference(c *cache.Cache, refStr string) error {
+	ref, err := reference.Parse(refStr, "")
 	if err != nil {
 		return crex.From(err).
 			Recovery("Write the reference as 'namespace/resource version'.").

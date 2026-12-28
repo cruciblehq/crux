@@ -17,10 +17,13 @@ type identifierParser struct {
 	pos    int      // Parser position in tokens
 }
 
-// Parses the tokens into an Identifier.
+// Parses the tokens into an Identifier, expecting contextType, or any type when
+// contextType is empty.
 func (p *identifierParser) parse(contextType string) (*Identifier, error) {
-	if err := ValidateType(contextType); err != nil {
-		return nil, crex.Wrap(ErrInvalidIdentifier, err)
+	if contextType != "" {
+		if err := ValidateType(contextType); err != nil {
+			return nil, crex.Wrap(ErrInvalidIdentifier, err)
+		}
 	}
 
 	if len(p.tokens) == 0 {
@@ -62,6 +65,9 @@ func (p *identifierParser) next() (string, bool) {
 }
 
 // Parses the optional type prefix.
+//
+// A type given in the tokens must match contextType, unless contextType is
+// empty, in which case the given type becomes the identifier's.
 func (p *identifierParser) parseType(id *Identifier, contextType string) error {
 	id.typ = contextType
 
@@ -83,7 +89,9 @@ func (p *identifierParser) parseType(id *Identifier, contextType string) error {
 	}
 
 	// Token is a type; must match context.
-	if tok != contextType {
+	if contextType == "" {
+		id.typ = tok
+	} else if tok != contextType {
 		return crex.Newf(ErrInvalidIdentifier, "resource type %q is given where %q is expected", tok, contextType)
 	}
 	p.pos++

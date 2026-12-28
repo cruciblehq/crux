@@ -12,10 +12,12 @@ import (
 //
 // An identifier locates a resource without specifying a particular version.
 // It names either a resource in a registry, by registry, namespace, and name,
-// or a local bundle that holds the resource. Use [ParseIdentifier] to construct
-// valid identifiers.
+// or a local bundle that holds the resource. The type is not part of what
+// names the resource. It is what the resource is expected to be, as the place
+// that names it knows, and is empty when nothing says. Use [ParseIdentifier]
+// to construct valid identifiers.
 type Identifier struct {
-	typ       string   // Resource type (e.g., "widget"). Lowercase alphabetic only.
+	typ       string   // Resource type expected (e.g., "widget"). Lowercase alphabetic only; empty when any type will do.
 	registry  Registry // Registry (e.g., "https://hub.cruciblehq.xyz"). Zero when not specified.
 	namespace string   // Resource namespace. Empty when not specified.
 	name      string   // Resource name. Empty for a local file.
@@ -26,15 +28,17 @@ type Identifier struct {
 //
 // The contextType is an opaque string representing the resource type. It is
 // used to set the type when the identifier string does not include one, or to
-// validate it when it does. The reference package does not validate whether
-// the type is known, leaving that up to the caller.
+// validate it when it does. An empty contextType expects no type, so the
+// identifier gets the type the string gives, if any. The reference package
+// does not validate whether the type is known, leaving that up to the caller.
 //
 // The expected string format is:
 //
 //	[<type>] <location>
 //
 // The type is optional and must be lowercase alphabetic. When omitted, the
-// context type is used. When present, it must match the context type exactly.
+// context type is used. When present, it must match the context type exactly,
+// unless the context type is empty.
 //
 // The location is a single token in one of these forms:
 //   - name: just the resource name
@@ -92,13 +96,15 @@ func NewLocalIdentifier(typ, path string) (Identifier, error) {
 
 // Validates the identifier's fields.
 //
-// The type is required. A local file identifier needs its path and nothing
-// else. Otherwise the name is required, and the namespace may be empty, since
-// callers apply defaults, but must be valid when set. The registry is valid
-// by construction.
+// The type may be empty, and must be valid when set. A local file identifier
+// needs its path and nothing else. Otherwise the name is required, and the
+// namespace may be empty, since callers apply defaults, but must be valid when
+// set. The registry is valid by construction.
 func (id *Identifier) Validate() error {
-	if err := ValidateType(id.typ); err != nil {
-		return crex.Wrap(ErrInvalidIdentifier, err)
+	if id.typ != "" {
+		if err := ValidateType(id.typ); err != nil {
+			return crex.Wrap(ErrInvalidIdentifier, err)
+		}
 	}
 	if id.file != "" {
 		if !id.registry.IsZero() || id.namespace != "" || id.name != "" {
@@ -160,7 +166,7 @@ func (id *Identifier) LocalPath() string {
 	return id.file
 }
 
-// Resource type (e.g., "widget"). Lowercase alphabetic only.
+// Resource type expected (e.g., "widget"). Empty when any type will do.
 func (id *Identifier) Type() string {
 	return id.typ
 }

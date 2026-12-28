@@ -11,11 +11,12 @@ import (
 
 // Resolves a reference to a specific release with full metadata.
 //
-// First checks that the resource exists and has the reference's type. Then
-// lists every release and finds the one with the highest version that satisfies
-// the version constraint. Fails with [ErrReleaseNotFound] when the resource is
-// missing or has another type, or when no release satisfies the constraint.
-// Returns the full [Release] with digest and archive details.
+// First checks that the resource exists, and has the reference's type when the
+// reference expects one. Then lists every release and finds the one with the
+// highest version that satisfies the version constraint. Fails with
+// [ErrReleaseNotFound] when the resource is missing or has another type, or
+// when no release satisfies the constraint. Returns the full [Release] with
+// digest and archive details.
 func ResolveRelease(ctx context.Context, client *Client, ref *reference.Reference) (*Release, error) {
 	if err := checkResourceType(ctx, client, ref); err != nil {
 		return nil, err
@@ -24,8 +25,8 @@ func ResolveRelease(ctx context.Context, client *Client, ref *reference.Referenc
 	return resolveVersionConstraint(ctx, client, ref)
 }
 
-// Checks that the resource ref names exists and has the reference's type in
-// the registry.
+// Checks that the resource ref names exists in the registry, and has the
+// reference's type when the reference expects one.
 //
 // Fails with [ErrReleaseNotFound] when it does not, since no
 // release of it can then match ref.
@@ -39,7 +40,7 @@ func checkResourceType(ctx context.Context, client *Client, ref *reference.Refer
 		return err
 	}
 
-	if res.Type != ref.Type() {
+	if ref.Type() != "" && res.Type != ref.Type() {
 		return crex.Newf(ErrReleaseNotFound, "resource %q has type %q where %q is expected", ref.Path(), res.Type, ref.Type())
 	}
 	return nil

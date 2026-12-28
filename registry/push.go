@@ -23,40 +23,54 @@ import (
 // does, or [ErrReleaseSuperseded] if a public release with the same major and
 // minor has a higher version.
 func (s Source) Push(ctx context.Context, name, resourceType, version string, archive io.ReadSeeker) error {
-	id, err := reference.ParseIdentifier(name, resourceType)
+	pushed, err := s.ReleaseReference(name, resourceType, version)
 	if err != nil {
-		return crex.Wrap(ErrInvalidIdentifier, err)
+		return err
 	}
-
-	v, err := reference.ParseVersion(version)
-	if err != nil {
-		return crex.Wrap(ErrInvalidVersion, err)
-	}
+	v, _ := pushed.Version().ExactVersion()
 	canonical := v.String()
-
-	pushedID, err := reference.NewIdentifier(id.Type(), s.registry, id.Namespace(), id.Name())
-	if err != nil {
-		return crex.Wrap(ErrInvalidIdentifier, err)
-	}
-	pushed, err := reference.New(pushedID, v.Constraint(), nil)
-	if err != nil {
-		return crex.Wrap(ErrInvalidIdentifier, err)
-	}
 
 	client, err := NewClient(s.registry, s.credentials, nil)
 	if err != nil {
 		return err
 	}
 
-	if err := verifyNamespace(ctx, client, id.Namespace()); err != nil {
+	if err := verifyNamespace(ctx, client, pushed.Namespace()); err != nil {
 		return err
 	}
 
-	if err := ensureResource(ctx, client, id.Namespace(), id.Name(), resourceType); err != nil {
+	if err := ensureResource(ctx, client, pushed.Namespace(), pushed.Name(), resourceType); err != nil {
 		return err
 	}
 
 	return createRelease(ctx, client, s.cache, pushed, canonical, archive)
+}
+
+// Returns the reference to one release of a resource in the source's registry,
+// from the resource's name and type and the release's version, as a manifest
+// gives them.
+//
+// The version may be written in any form [reference.ParseVersion] accepts.
+// Fails with [ErrInvalidIdentifier] when the name or type is not valid, and
+// [ErrInvalidVersion] when the version is not.
+func (s Source) ReleaseReference(name, resourceType, version string) (*reference.Reference, error) {
+	id, err := reference.ParseIdentifier(name, resourceType)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidIdentifier, err)
+	}
+	v, err := reference.ParseVersion(version)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidVersion, err)
+	}
+	released, err := reference.NewIdentifier(id.Type(), s.registry, id.Namespace(), id.Name())
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidIdentifier, err)
+	}
+	ref, err := reference.New(released, v.Constraint(), nil)
+	if err != nil {
+		return nil, crex.Wrap(ErrInvalidIdentifier, err)
+	}
+	return ref, nil
 }
 
 // Checks that the namespace exists in the registry.

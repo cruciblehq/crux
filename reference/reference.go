@@ -21,19 +21,19 @@ type Reference struct {
 
 // Parses a reference string.
 //
-// The context type is required, and used to set the type when the reference
-// string does not include one, or to validate the type when it does. When
-// the reference string includes a type, it must match the context type. The
+// The context type is the type the caller expects, and is empty when any type
+// will do. It sets the type when the reference string does not include one,
+// and validates the type when it does. When the reference string includes a
+// type, it must match the context type, unless the context type is empty. The
 // expected string format is [<type>] [[[registry/]namespace/]name]
 // <version-constraint> [<digest>]. The type is optional and must be lowercase
-// alphabetic. When omitted, the context type is used. When present, it must
-// match the context type exactly. The location is a single token, described
-// in [ParseIdentifier]. When parts of it are omitted, the corresponding fields
-// are empty. Callers apply defaults where needed. A version constraint is
-// required, except for a local file, which takes none. The constraint may span
-// multiple tokens (e.g., ">=1.0.0 <2.0.0"). The digest is optional and follows
-// the format algorithm:hash (e.g., "sha256:abcd1234"). When present, it freezes
-// the reference to a specific content version.
+// alphabetic. When omitted, the context type is used. The location is a single
+// token, described in [ParseIdentifier]. When parts of it are omitted, the
+// corresponding fields are empty. Callers apply defaults where needed. A
+// version constraint is required, except for a local file, which takes none.
+// The constraint may span multiple tokens (e.g., ">=1.0.0 <2.0.0"). The digest
+// is optional and follows the format algorithm:hash (e.g., "sha256:abcd1234").
+// When present, it freezes the reference to a specific content version.
 func Parse(s, contextType string) (*Reference, error) {
 	p := &referenceParser{
 		tokens: strings.Fields(s),

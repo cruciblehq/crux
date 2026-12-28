@@ -11,11 +11,13 @@ import (
 // Removes the release ref names from the registry, and its entries from the
 // local cache.
 //
-// ref comes from [Source.Parse] and must name one exact version. The cache
-// entries go too, so the version can be pushed again and pulled anew. The
-// registry refuses to remove a public release. Fails with
-// [ErrInvalidRelease] when ref does not name one version of a resource in a
-// registry.
+// ref comes from [Source.Parse] or [Source.ReleaseReference] and must name one
+// exact version. The resource must exist, and have the reference's type when
+// the reference expects one, before anything is removed. The cache entries go
+// too, so the version can be pushed again and pulled anew. The registry
+// refuses to remove a public release. Fails with [ErrInvalidRelease] when ref
+// does not name one version of a resource in a registry, and [ErrReleaseNotFound]
+// when the resource does not exist or has another type.
 func (s Source) RemoveRelease(ctx context.Context, ref *reference.Reference) error {
 	version, ok := ref.Version().ExactVersion()
 	if ref.IsLocal() || !ok {
@@ -24,6 +26,9 @@ func (s Source) RemoveRelease(ctx context.Context, ref *reference.Reference) err
 
 	client, err := NewClient(ref.Registry(), s.credentials, nil)
 	if err != nil {
+		return err
+	}
+	if err := checkResourceType(ctx, client, ref); err != nil {
 		return err
 	}
 	if err := client.RemoveRelease(ctx, ref.Namespace(), ref.Name(), version.String()); err != nil {

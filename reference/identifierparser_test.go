@@ -211,6 +211,32 @@ func TestIdentifierParser_Next(t *testing.T) {
 	}
 }
 
+func TestIdentifierParser_ParseType_NoContext(t *testing.T) {
+	p := &identifierParser{
+		tokens: []string{"namespace/name"},
+	}
+	id, err := p.parse("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.typ != "" || id.Path() != "namespace/name" {
+		t.Errorf("type, path = %q, %q, want no type and namespace/name", id.typ, id.Path())
+	}
+}
+
+func TestIdentifierParser_ParseType_GivenWithoutContext(t *testing.T) {
+	p := &identifierParser{
+		tokens: []string{"service", "namespace/name"},
+	}
+	id, err := p.parse("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id.typ != "service" {
+		t.Errorf("type = %q, want %q", id.typ, "service")
+	}
+}
+
 func TestIdentifierParser_ParseType_ContextOnly(t *testing.T) {
 	p := &identifierParser{
 		tokens: []string{"namespace/name"},

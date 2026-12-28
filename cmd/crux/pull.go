@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/reference"
 	"github.com/cruciblehq/crux/registry"
 )
@@ -18,14 +17,13 @@ const descPullResource = "cannot pull resource"
 // Represents the 'crux pull' command.
 type PullCmd struct {
 	Registry  string   `help:"Registry to pull from (default: Crucible's official Hub or the one set with 'crux registry use')."`
-	Type      string   `arg:"" help:"Resource type (e.g., widget, service)."`
 	Reference []string `arg:"" help:"Resource reference (e.g., crucible/login 1.0.0)."`
 }
 
 // Executes the pull command.
 //
-// The type and the reference are the user's arguments, so a type or a reference
-// that does not parse, and the registry's refusal, are the user's fault.
+// The reference is the user's argument, so a reference that does not parse,
+// and the registry's refusal, are the user's fault.
 func (c *PullCmd) Run(ctx context.Context) error {
 	src, ref, err := c.resolve()
 	if err != nil {
@@ -42,17 +40,10 @@ func (c *PullCmd) Run(ctx context.Context) error {
 	return nil
 }
 
-// Opens the command's registry, and parses the command's reference for it
-// with the command's type.
+// Opens the command's registry, and parses the command's reference for it.
+//
+// The reference needs no type, since the registry knows the resource's type.
 func (c *PullCmd) resolve() (registry.Source, *reference.Reference, error) {
-	resType, err := manifest.ParseResourceType(c.Type)
-	if err != nil {
-		return registry.Source{}, nil, crex.From(err).
-			Description(descPullResource).
-			Recovery("Use a resource type such as 'widget' or 'service'.").
-			Blame(crex.BlameUser).
-			Err()
-	}
 	src, err := openRegistrySource(c.Registry)
 	if err != nil {
 		return registry.Source{}, nil, crex.From(err).
@@ -64,7 +55,7 @@ func (c *PullCmd) resolve() (registry.Source, *reference.Reference, error) {
 		"reference", raw,
 		"registry", src.Registry(),
 	)
-	ref, err := src.Parse(string(resType), raw)
+	ref, err := src.Parse("", raw)
 	if err != nil {
 		return registry.Source{}, nil, crex.From(err).
 			Description(descPullResource).

@@ -178,11 +178,13 @@ func TestNewIdentifier(t *testing.T) {
 	if _, err := NewIdentifier("service", Registry{}, "", "api"); err != nil {
 		t.Errorf("NewIdentifier() without registry and namespace = %v, want nil", err)
 	}
+	if _, err := NewIdentifier("", Registry{}, "acme", "api"); err != nil {
+		t.Errorf("NewIdentifier() without type = %v, want nil, since any type will do", err)
+	}
 }
 
 func TestNewIdentifier_Invalid(t *testing.T) {
 	cases := [][3]string{
-		{"", "acme", "api"},
 		{"Service", "acme", "api"},
 		{"service", "Acme", "api"},
 		{"service", "acme", ""},
