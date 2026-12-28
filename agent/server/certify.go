@@ -14,11 +14,11 @@ import (
 func (s *Server) certify(w http.ResponseWriter, r *http.Request) {
 	var req agent.CertifyRequest
 	if err := xhttp.DecodeRequest(r, agent.MediaTypeCertifyRequest, agent.BodyFormat, &req); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	if err := s.identity.install(req.Certificate); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

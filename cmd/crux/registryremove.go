@@ -18,7 +18,7 @@ type RegistryRemoveCmd struct {
 // Removes a registry and its credential.
 //
 // The built-in registry cannot be removed, so only its credential is deleted.
-func (c *RegistryRemoveCmd) Run(_ context.Context) error {
+func (c *RegistryRemoveCmd) Run(ctx context.Context) error {
 	cfg, err := loadRegistryConfig()
 	if err != nil {
 		return err
@@ -39,6 +39,6 @@ func (c *RegistryRemoveCmd) Run(_ context.Context) error {
 		return err
 	}
 
-	slog.Info("registry removed", "name", c.Name)
+	slog.InfoContext(ctx, "registry removed", "name", c.Name)
 	return nil
 }

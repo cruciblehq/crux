@@ -61,7 +61,7 @@ func formatterFor(opts LogOptions, color bool) Formatter {
 	}
 }
 
-// Writes l's records to journal, a socket of journald, one entry for each,
+// Writes l's records to journal, one of journald's sockets, one entry for each,
 // those it kept first ([JournalFormatter]).
 //
 // A level in opts (Debug or Quiet) overrides the level given to [NewLogger].

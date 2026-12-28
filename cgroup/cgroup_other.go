@@ -31,7 +31,7 @@ func Start(_ *exec.Cmd, _ string) error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoCgroups, crex.Safe(runtime.GOOS))
 }
 
-// Kills the processes of cgroup. Only Linux has cgroups, so this fails with
+// Kills the cgroup's processes. Only Linux has cgroups, so this fails with
 // [ErrUnsupportedPlatform].
 func Kill(_ context.Context, _ string) error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoCgroups, crex.Safe(runtime.GOOS))

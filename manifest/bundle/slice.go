@@ -19,9 +19,9 @@ type Slice struct {
 // Every slice must name its compute and hold at least one replica. Replicas
 // must be valid, have unique IDs, and refer to existing services and environments.
 func ValidateAllSlices(slices map[string]Slice, services []Service, envs map[string]manifest.Env) error {
-	serviceIDs := make(map[string]bool, len(services))
+	byID := make(map[string]Service, len(services))
 	for _, s := range services {
-		serviceIDs[s.ID] = true
+		byID[s.ID] = s
 	}
 	replicaIDs := make(map[string]bool)
 	for id, s := range slices {
@@ -33,7 +33,7 @@ func ValidateAllSlices(slices map[string]Slice, services []Service, envs map[str
 				return crex.Newf(ErrInvalidSlice, "replica ID %q appears more than once", r.ID)
 			}
 			replicaIDs[r.ID] = true
-			if err := validateAllReplicaRefs(id, r, serviceIDs, envs); err != nil {
+			if err := validateAllReplicaRefs(id, r, byID, envs); err != nil {
 				return crex.Wrap(ErrInvalidSlice, err)
 			}
 		}
@@ -41,13 +41,19 @@ func ValidateAllSlices(slices map[string]Slice, services []Service, envs map[str
 	return nil
 }
 
-// Checks that replica r in the slice with ID slice refers to an existing
-// service and, when it names one, an existing environment.
+// Checks that a replica refers to a service that exists, and to an environment
+// that exists when it names one.
 //
-// serviceIDs holds the existing services' IDs.
-func validateAllReplicaRefs(slice string, r Replica, serviceIDs map[string]bool, envs map[string]manifest.Env) error {
-	if !serviceIDs[r.Service] {
+// It also checks that a replica of a service with ports has exactly one
+// worker. That worker serves the ports, so with several workers it would not
+// be clear which one does.
+func validateAllReplicaRefs(slice string, r Replica, byID map[string]Service, envs map[string]manifest.Env) error {
+	service, ok := byID[r.Service]
+	if !ok {
 		return crex.Newf(ErrInvalidReplica, "replica %q in slice %q refers to service %q, which does not exist", r.ID, slice, r.Service)
+	}
+	if len(service.Ingress) > 0 && len(r.Workers) != 1 {
+		return crex.Newf(ErrInvalidReplica, "replica %q of service %q has %d workers, but a replica of a service with ports has one, which serves them", r.ID, r.Service, crex.Safe(len(r.Workers)))
 	}
 	if r.Env == "" {
 		return nil

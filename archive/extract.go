@@ -82,7 +82,7 @@ func moveIntoPlace(tmp, dest string) error {
 	if err := os.Chmod(tmp, xos.DefaultDirMode); err != nil {
 		return crex.From(err).
 			Description(descExtractArchive).
-			Reason("the mode of the directory could not be set").
+			Reason("the directory's mode could not be set").
 			Err()
 	}
 	if err := os.Rename(tmp, dest); err != nil {

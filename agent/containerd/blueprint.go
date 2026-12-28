@@ -2,6 +2,7 @@ package containerd
 
 import (
 	"context"
+	"log/slog"
 	"maps"
 	"net/netip"
 	"slices"
@@ -17,17 +18,19 @@ import (
 // The blueprint's images and containers live in its own containerd namespace,
 // and its cgroup holds one cgroup per slice. Each slice holds a cgroup for
 // each replica in it, which holds a cgroup for each of its workers. While the
-// blueprint is running, each worker is supervised by its own goroutine, which
-// runs until cancel is called and is tracked by done, and its runs have
-// addresses in subnet. running is protected by [Agent.mu], and subnet is
-// changed only under [Agent.blueprintOps] while no supervisor runs.
+// blueprint runs, each worker has a goroutine of its own that supervises it,
+// its containers get addresses in the blueprint's subnet, and its bindings have
+// endpoints. Whether it runs, and its endpoints, are read from other goroutines,
+// so [Agent.mu] guards them. The subnet changes only while no supervisor runs,
+// under [Agent.blueprintOps].
 type blueprint struct {
 	id        bundle.BlueprintID       // The blueprint's identity.
 	info      agent.BlueprintInfo      // Description the client created the blueprint from, without its token.
 	images    map[string]agent.ImageID // Each service's image in the blueprint's store, by service ID.
-	namespace string                   // Containerd namespace of the blueprint.
+	namespace string                   // The blueprint's containerd namespace.
 	replicas  []*replica               // Replicas, ordered by slice ID.
 	subnet    netip.Prefix             // The /64 of the instance's prefix its containers take addresses from; zero when its workers are stopped.
+	endpoints []*endpoint              // Endpoints of the ports its bindings ask for; nil when its workers are stopped.
 	running   bool                     // Whether the blueprint is running.
 	cancel    context.CancelFunc       // Ends the context the supervisors run under.
 	done      sync.WaitGroup           // Tracks the supervisors.
@@ -52,6 +55,7 @@ type replica struct {
 func (a *Agent) CreateBlueprint(ctx context.Context, id bundle.BlueprintID, info agent.BlueprintInfo) (err error) {
 	defer describe(&err, "cannot create blueprint %s", id)
 	defer tagUnavailable(&err)
+	ctx = crex.WithLogAttrs(ctx, "blueprint", id)
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
@@ -82,12 +86,14 @@ func (a *Agent) CreateBlueprint(ctx context.Context, id bundle.BlueprintID, info
 	a.mu.Lock()
 	a.blueprints[id] = b
 	a.mu.Unlock()
-	a.trimCache()
+	slog.DebugContext(ctx, "blueprint created")
+	a.trimCache(ctx)
 	return nil
 }
 
-// Puts the image of each service of b in its store, pulled with token, and
-// writes the record of b. Removes the namespace of b when either fails.
+// Puts every service's image in the blueprint's store, pulled with token, and
+// writes the blueprint's record. Removes the blueprint's namespace when either
+// fails.
 func (a *Agent) storeBlueprint(ctx context.Context, b *blueprint, token pullToken) error {
 	err := a.storeAllServiceImages(ctx, b, token)
 	if err == nil {
@@ -99,7 +105,7 @@ func (a *Agent) storeBlueprint(ctx context.Context, b *blueprint, token pullToke
 	return err
 }
 
-// Puts the image of each service of b in its store, pulled with token.
+// Puts every service's image in the blueprint's store, pulled with token.
 func (a *Agent) storeAllServiceImages(ctx context.Context, b *blueprint, token pullToken) error {
 	for _, s := range b.info.Services {
 		if err := a.serviceImage(ctx, b, s, token); err != nil {
@@ -117,16 +123,27 @@ func (b *blueprint) stopSupervision() {
 	b.done.Wait()
 }
 
+// Returns a context for the blueprint's work in the background, whose records
+// name the blueprint.
+//
+// Work in the background, such as supervising the workers, outlives the
+// request that starts it, so it never runs under the request's context.
+// Otherwise its records would name a request that ended long before.
+func (b *blueprint) backgroundContext() context.Context {
+	return crex.WithLogAttrs(context.Background(), "blueprint", b.id)
+}
+
 // Starts the workers of blueprint id.
 //
-// Each worker starts from its image with a new writable layer, in the cgroup
-// of its slice, and starts again when it exits. Its record says it is running,
+// Each worker starts from its image with a new writable layer, in its slice's
+// cgroup, and starts again when it exits. Its record says it is running,
 // so [Agent.Restore] starts it again after a restart. When a worker fails to
 // start, the workers already running are stopped and the error returned. Fails
 // with [agent.ErrBlueprintRunning] when the blueprint is running.
 func (a *Agent) StartBlueprint(ctx context.Context, id bundle.BlueprintID) (err error) {
 	defer describe(&err, "cannot start blueprint %s", id)
 	defer tagUnavailable(&err)
+	ctx = crex.WithLogAttrs(ctx, "blueprint", id)
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
@@ -143,13 +160,18 @@ func (a *Agent) StartBlueprint(ctx context.Context, id bundle.BlueprintID) (err 
 	if a.isRunning(b) {
 		return crex.Newf(agent.ErrBlueprintRunning, "blueprint %q is running", id)
 	}
-	if err := a.takeSubnet(b); err != nil {
+	if err := a.takeSubnet(ctx, b); err != nil {
 		return err
 	}
+	a.setEndpoints(ctx, b, newEndpointPerBoundPort(b.info, a.endpointSubnet))
 	// Supervision outlives the request; it ends with StopBlueprint or Close.
-	supervision, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	supervision, cancel := context.WithCancel(b.backgroundContext())
 	b.cancel = cancel
 	if err := a.startAllWorkers(ctx, b); err != nil {
+		_ = a.stopAllWorkers(ctx, b)
+		return err
+	}
+	if err := a.updateFirewall(ctx); err != nil {
 		_ = a.stopAllWorkers(ctx, b)
 		return err
 	}
@@ -159,6 +181,7 @@ func (a *Agent) StartBlueprint(ctx context.Context, id bundle.BlueprintID) (err 
 	}
 	a.setRunning(b, true)
 	a.supervise(supervision, b)
+	slog.DebugContext(ctx, "blueprint started")
 	return nil
 }
 
@@ -168,6 +191,7 @@ func (a *Agent) StartBlueprint(ctx context.Context, id bundle.BlueprintID) (err 
 func (a *Agent) StopBlueprint(ctx context.Context, id bundle.BlueprintID) (err error) {
 	defer describe(&err, "cannot stop blueprint %s", id)
 	defer tagUnavailable(&err)
+	ctx = crex.WithLogAttrs(ctx, "blueprint", id)
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
@@ -188,7 +212,11 @@ func (a *Agent) StopBlueprint(ctx context.Context, id bundle.BlueprintID) (err e
 		return err
 	}
 	a.setRunning(b, false)
-	return a.stopAllWorkers(ctx, b)
+	if err := a.stopAllWorkers(ctx, b); err != nil {
+		return err
+	}
+	slog.DebugContext(ctx, "blueprint stopped")
+	return nil
 }
 
 // Returns the state of blueprint id.
@@ -231,6 +259,7 @@ func (a *Agent) ListBlueprints(_ context.Context) (_ []bundle.BlueprintID, err e
 func (a *Agent) RemoveBlueprint(ctx context.Context, id bundle.BlueprintID) (err error) {
 	defer describe(&err, "cannot remove blueprint %s", id)
 	defer tagUnavailable(&err)
+	ctx = crex.WithLogAttrs(ctx, "blueprint", id)
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
@@ -253,7 +282,11 @@ func (a *Agent) RemoveBlueprint(ctx context.Context, id bundle.BlueprintID) (err
 	a.mu.Lock()
 	delete(a.blueprints, id)
 	a.mu.Unlock()
-	return a.removeBlueprintNamespace(ctx, b.namespace)
+	if err := a.removeBlueprintNamespace(ctx, b.namespace); err != nil {
+		return err
+	}
+	slog.DebugContext(ctx, "blueprint removed")
+	return nil
 }
 
 // Creates again every blueprint whose record is in the blueprint directory,
@@ -299,51 +332,53 @@ func (a *Agent) Restore(ctx context.Context) (err error) {
 	return nil
 }
 
-// Puts the images of b back in its store, registers b, and starts it when
-// running is true.
+// Puts the blueprint's images back in its store, registers the blueprint, and
+// starts it when running is true.
 //
 // Failures are logged rather than returned. A missing image is pulled again
 // later, and a worker that fails to start is retried like one that exits.
 func (a *Agent) restoreBlueprint(ctx context.Context, b *blueprint, running bool) {
+	ctx = crex.WithLogAttrs(ctx, "blueprint", b.id)
 	a.restoreAllImages(ctx, b)
 	a.mu.Lock()
 	a.blueprints[b.id] = b
 	a.mu.Unlock()
+	slog.DebugContext(ctx, "blueprint restored", "running", running)
 	if !running {
 		return
 	}
-	if err := a.takeSubnet(b); err != nil {
-		logFailure("cannot choose a network subnet for a restored blueprint", "", err, "blueprint", b.id)
+	if err := a.takeSubnet(ctx, b); err != nil {
+		logFailure(ctx, "cannot choose a network subnet for a restored blueprint", "", err)
 		return
 	}
-	supervision, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	a.setEndpoints(ctx, b, newEndpointPerBoundPort(b.info, a.endpointSubnet))
+	supervision, cancel := context.WithCancel(b.backgroundContext())
 	b.cancel = cancel
 	a.startRestoredWorkers(ctx, b)
+	a.updateFirewallAfterChange(ctx)
 	a.setRunning(b, true)
 	a.supervise(supervision, b)
 }
 
-// Puts the image of each service of b back in its store, logging the images
+// Puts every service's image back in the blueprint's store, logging the images
 // that cannot be put back at debug level, since a service's image is pulled
 // again when the service needs it.
 func (a *Agent) restoreAllImages(ctx context.Context, b *blueprint) {
 	for _, s := range b.info.Services {
 		if err := a.serviceImage(ctx, b, s, pullToken{}); err != nil {
-			logHandledFailure("cannot restore the image of a service", err,
-				"blueprint", b.id,
-				"service", s.ID,
-			)
+			logHandledFailure(ctx, "cannot restore a service's image", err, "service", s.ID)
 		}
 	}
 }
 
-// Starts each worker of b, a restored blueprint, logging the workers that
+// Starts each of the restored blueprint's workers, logging the workers that
 // fail to start, which their supervisors start again.
 func (a *Agent) startRestoredWorkers(ctx context.Context, b *blueprint) {
 	for _, rp := range b.replicas {
 		for _, w := range rp.workers {
+			ctx := withWorkerLogAttrs(ctx, rp, w)
 			if err := a.startWorker(ctx, b, rp, w); err != nil {
-				logFailure("cannot start a worker of a restored blueprint", "", err, "blueprint", b.id)
+				logFailure(ctx, "cannot start a restored blueprint's worker", "", err)
 			}
 		}
 	}
@@ -352,8 +387,8 @@ func (a *Agent) startRestoredWorkers(ctx context.Context, b *blueprint) {
 // Returns blueprint id described by info, in containerd namespace ns, not
 // running.
 //
-// imgs gives the image of each service already in the blueprint's store, and
-// may be nil. Replicas are ordered by slice ID.
+// imgs gives each service's image already in the blueprint's store, and may be
+// nil. Replicas are ordered by slice ID.
 func (a *Agent) newBlueprint(id bundle.BlueprintID, ns string, info agent.BlueprintInfo, imgs map[string]agent.ImageID) *blueprint {
 	b := &blueprint{
 		id:        id,
@@ -370,7 +405,7 @@ func (a *Agent) newBlueprint(id bundle.BlueprintID, ns string, info agent.Bluepr
 	return b
 }
 
-// Returns replica desc of b, which runs in slice sliceID.
+// Returns the blueprint's replica desc, which runs in slice sliceID.
 //
 // Its workers use the variables of the replica's environment.
 func (a *Agent) newReplica(b *blueprint, sliceID string, desc bundle.Replica) *replica {
@@ -421,13 +456,30 @@ func (a *Agent) setRunning(b *blueprint, running bool) {
 	b.running = running
 }
 
+// Sets the blueprint's endpoints, which its replicas may connect to. They are
+// set when the blueprint starts, and cleared when its workers stop.
+func (a *Agent) setEndpoints(ctx context.Context, b *blueprint, endpoints []*endpoint) {
+	a.mu.Lock()
+	b.endpoints = endpoints
+	a.mu.Unlock()
+	for _, e := range endpoints {
+		slog.DebugContext(ctx, "endpoint set",
+			"service", e.service,
+			"port", e.port.Number,
+			"protocol", e.port.Protocol,
+			"address", e.addr,
+			"clients", e.clients,
+		)
+	}
+}
+
 // Gives b a /64 of the instance's prefix that no other blueprint has, unless
 // b has one. The caller must hold a.blueprintOps.
 //
 // b keeps its subnet until its workers are stopped, even when stopping them
 // fails, so a container left behind never shares a subnet with another
 // blueprint. Fails with [ErrBlueprint] when every subnet is taken.
-func (a *Agent) takeSubnet(b *blueprint) error {
+func (a *Agent) takeSubnet(ctx context.Context, b *blueprint) error {
 	if b.subnet.IsValid() {
 		return nil
 	}
@@ -436,14 +488,16 @@ func (a *Agent) takeSubnet(b *blueprint) error {
 		return err
 	}
 	b.subnet = subnet
+	slog.DebugContext(ctx, "subnet taken", "subnet", subnet)
 	return nil
 }
 
-// Returns the subnets of the blueprints on the instance other than b.
+// Returns the subnets a blueprint must not take: the other blueprints' subnets,
+// and the one set aside for endpoints' addresses.
 func (a *Agent) otherSubnets(b *blueprint) []netip.Prefix {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var taken []netip.Prefix
+	taken := []netip.Prefix{a.endpointSubnet}
 	for _, other := range a.blueprints {
 		if other != b && other.subnet.IsValid() {
 			taken = append(taken, other.subnet)
@@ -452,7 +506,7 @@ func (a *Agent) otherSubnets(b *blueprint) []netip.Prefix {
 	return taken
 }
 
-// Returns the record of b, with running as whether it is running.
+// Returns the blueprint's record, with running as whether it is running.
 func (b *blueprint) record(running bool) blueprintRecord {
 	return blueprintRecord{
 		ID:      b.id,
@@ -462,7 +516,7 @@ func (b *blueprint) record(running bool) blueprintRecord {
 	}
 }
 
-// Returns the state of b, with running as whether it is running.
+// Returns the blueprint's state, with running as whether it is running.
 func (b *blueprint) state(running bool) agent.Blueprint {
 	st := agent.Blueprint{
 		ID:       b.id,

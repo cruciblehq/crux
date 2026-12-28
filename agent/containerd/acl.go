@@ -42,9 +42,9 @@ func (c *container) refuseAllACLs(ctx context.Context) error {
 }
 
 // Returns the upper directory of the overlay whose mounts are mounts, which
-// holds the files of the snapshot and nothing below it. Every container's
-// snapshot has a parent, so it is an overlay ([Agent.prepareSnapshot]). Fails
-// with [ErrContainer] for other mounts.
+// holds the snapshot's files and nothing below it. Every container's snapshot
+// has a parent, so it is an overlay ([Agent.prepareSnapshot]). Fails with
+// [ErrContainer] for other mounts.
 func upperDir(mounts []mount.Mount) (string, error) {
 	if len(mounts) != 1 {
 		return "", crex.Fail(ErrContainer).

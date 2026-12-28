@@ -3,6 +3,7 @@ package containerd
 import (
 	"context"
 	"io"
+	"log/slog"
 	"syscall"
 
 	containerd "github.com/containerd/containerd/v2/client"
@@ -37,18 +38,27 @@ func (a *Agent) ExecContainer(ctx context.Context, id agent.ContainerID, stdout,
 		return 0, err
 	}
 	defer release()
-	return ctr.exec(ctx, stdout, stderr, command, opts)
+	code, err := ctr.exec(ctx, stdout, stderr, command, opts)
+	if err != nil {
+		return 0, err
+	}
+	slog.DebugContext(ctx, "command exited",
+		"container", id,
+		"exit_code", code,
+	)
+	return code, nil
 }
 
-// Executes command as the container's main process and returns its exit code
-// once it exits.
+// Runs a command in the container and returns its exit code once it finishes.
 //
-// The command is invoked as "shell -c command" with opts.Shell (or the
-// default shell), and opts apply over the container's options ([withCommand]).
-// The container runs only while the command does, and commands execute one at
-// a time. Changes to the files accumulate in the writable snapshot. A nonzero
-// exit code is a normal result. The error is reserved for a command that could
-// not be executed or waited on.
+// The command runs through a shell, opts.Shell or the default one, with the
+// container's options and then opts applied ([withCommand]). It is the only
+// process in the container: the container starts with it and stops when it
+// exits, so nothing is left running between commands. Commands in the same
+// container run one at a time. Whatever a command changes in the files stays
+// in the container's writable snapshot, so the next command sees it. A command
+// that fails, with a nonzero exit code, is a normal result. An error means the
+// command could not be run at all, or its exit could not be seen.
 func (c *container) exec(ctx context.Context, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -58,15 +68,16 @@ func (c *container) exec(ctx context.Context, stdout, stderr io.Writer, command 
 	if err != nil {
 		return 0, err
 	}
-	// The snapshot stays; only the record of this command goes.
+	// The snapshot stays; only this command's record goes.
 	defer ctn.Delete(context.WithoutCancel(ctx))
 	return executeTask(ctx, ctn, stdout, stderr)
 }
 
-// Creates and starts the main task of container record ctn, with its output
-// going to stdout and stderr, waits for it to exit, and returns its exit code.
+// Starts a container from its containerd record, sends its output to stdout
+// and stderr, waits for it to finish, and returns the exit code.
 //
-// A nil writer discards its stream. The task is removed even when ctx ends.
+// A nil writer throws that output away. The running task is cleaned up even
+// when ctx ends early.
 func executeTask(ctx context.Context, ctn containerd.Container, stdout, stderr io.Writer) (int, error) {
 	if stdout == nil {
 		stdout = io.Discard

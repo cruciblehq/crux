@@ -12,7 +12,7 @@ type LocalRemoveCmd struct{}
 
 // Removes the local instance and all its data.
 func (c *LocalRemoveCmd) Run(ctx context.Context) error {
-	slog.Info("removing local instance...")
+	slog.InfoContext(ctx, "removing local instance...")
 
 	p, err := providerFor(compute.Local)
 	if err != nil {
@@ -39,7 +39,7 @@ func (c *LocalRemoveCmd) Run(ctx context.Context) error {
 		return localRemoveError(err)
 	}
 
-	slog.Info("local instance removed")
+	slog.InfoContext(ctx, "local instance removed")
 	return nil
 }
 

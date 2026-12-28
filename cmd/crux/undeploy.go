@@ -53,22 +53,21 @@ func (c *UndeployCmd) undeploy(ctx context.Context) error {
 	defer a.Close()
 
 	name := man.Resource.Name
-	slog.Info("undeploying...",
+	slog.InfoContext(ctx, "undeploying...",
 		"blueprint", name,
 		"provider", c.Provider,
 	)
 	if err := undeployFrom(ctx, a, name); err != nil {
 		return err
 	}
-	slog.Info("undeployed", "blueprint", name)
+	slog.InfoContext(ctx, "undeployed", "blueprint", name)
 	return nil
 }
 
-// Stops and removes every version of the blueprint named name on the instance
-// of a.
+// Stops and removes every version of the blueprint named name on the agent's
+// instance.
 //
-// Fails with [agent.ErrBlueprintNotFound] when the instance has no version of
-// it.
+// Fails with [agent.ErrBlueprintNotFound] when the instance has no version of it.
 func undeployFrom(ctx context.Context, a agent.Agent, name string) error {
 	removed, err := removeAllBlueprints(ctx, a, name)
 	if err != nil {

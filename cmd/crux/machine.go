@@ -37,7 +37,7 @@ const reasonMachineReference = "the machine image reference is not valid"
 func ensureMachineImage(ctx context.Context, reg reference.Registry) (string, error) {
 	path, err := cachedMachineImagePath()
 	if errors.Is(err, errMachineImageNotFound) {
-		slog.Info("machine image not in cache, downloading...",
+		slog.InfoContext(ctx, "machine image not in cache, downloading...",
 			"namespace", machineNamespace,
 			"name", machineName,
 			"version", machineVersion,
@@ -88,7 +88,7 @@ func fetchMachineImage(ctx context.Context, reg reference.Registry) error {
 	return nil
 }
 
-// Returns the local path of the cached machine disk image.
+// Returns the cached machine disk image's local path.
 //
 // Looks in the cache for the pinned machine image version, from any registry.
 // If it is not there, returns [errMachineImageNotFound]. It's up to the caller

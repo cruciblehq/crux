@@ -11,11 +11,11 @@ import (
 
 // Resolves a reference to a specific release with full metadata.
 //
-// First checks that the resource exists and has the type of the reference.
-// Then lists every release and finds the one with the highest version that
-// satisfies the version constraint. Fails with [ErrReleaseNotFound]
-// when the resource is missing or has another type, or when no release satisfies
-// the constraint. Returns the full [Release] with digest and archive details.
+// First checks that the resource exists and has the reference's type. Then
+// lists every release and finds the one with the highest version that satisfies
+// the version constraint. Fails with [ErrReleaseNotFound] when the resource is
+// missing or has another type, or when no release satisfies the constraint.
+// Returns the full [Release] with digest and archive details.
 func ResolveRelease(ctx context.Context, client *Client, ref *reference.Reference) (*Release, error) {
 	if err := checkResourceType(ctx, client, ref); err != nil {
 		return nil, err
@@ -24,8 +24,8 @@ func ResolveRelease(ctx context.Context, client *Client, ref *reference.Referenc
 	return resolveVersionConstraint(ctx, client, ref)
 }
 
-// Checks that the resource ref names exists and has the type of ref in the
-// registry.
+// Checks that the resource ref names exists and has the reference's type in
+// the registry.
 //
 // Fails with [ErrReleaseNotFound] when it does not, since no
 // release of it can then match ref.
@@ -45,8 +45,7 @@ func checkResourceType(ctx context.Context, client *Client, ref *reference.Refer
 	return nil
 }
 
-// Resolves a version constraint to the release with the highest matching
-// version.
+// Resolves a version constraint to the release with the highest matching version.
 //
 // Reads every page of the resource's releases.
 func resolveVersionConstraint(ctx context.Context, client *Client, ref *reference.Reference) (*Release, error) {
@@ -104,26 +103,25 @@ func FindLatestVersion(releases []Release, constraint *reference.VersionConstrai
 	return latestVersion
 }
 
-// Attempts to parse the version of a release and match it against the given
-// constraint.
+// Attempts to parse a release's version and match it against the given constraint.
 //
 // Returns the parsed version if it matches the constraint, or nil if parsing
 // failed, the version doesn't match, or any other error occurred.
 func tryParseMatchingVersion(r Release, constraint *reference.VersionConstraint) *reference.Version {
 	parsedVersion, err := reference.ParseVersion(r.Version)
 	if err != nil {
-		slog.Warn("skipping release with malformed version from registry",
+		slog.Debug("release skipped, since its version is malformed",
 			"version", r.Version,
-			"error", err.Error(),
+			"error", err,
 		)
 		return nil
 	}
 
 	matches, err := constraint.MatchesVersion(parsedVersion)
 	if err != nil {
-		slog.Warn("error checking version constraint",
+		slog.Debug("release skipped, since its version cannot be checked against the constraint",
 			"version", r.Version,
-			"error", err.Error(),
+			"error", err,
 		)
 		return nil
 	}

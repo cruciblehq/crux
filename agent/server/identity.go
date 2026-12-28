@@ -54,7 +54,7 @@ const enrollCertLifetime = 365 * 24 * time.Hour
 // certificate or a newer list.
 type Identity struct {
 	dir        string               // State directory.
-	enrollment string               // Path of the enrollment data.
+	enrollment string               // The enrollment data's path.
 	instance   trust.InstanceID     // Identifier crux assigned to the instance.
 	key        ed25519.PrivateKey   // Agent key.
 	root       *x509.Certificate    // Root that anchors all trust.

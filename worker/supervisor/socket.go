@@ -19,7 +19,7 @@ import (
 )
 
 // Description of errors from opening a socket.
-const descOpenSocket = "cannot open the socket of a worker"
+const descOpenSocket = "cannot open a worker's socket"
 
 // Permission mode of a worker's socket. Any user of the worker may open it,
 // since the socket identifies the container, not the user.
@@ -50,7 +50,6 @@ type Socket struct {
 	onReport     func(control.Report) // Receives reports the server passes on from the worker.
 	listener     *net.UnixListener    // Listening socket.
 	connector    *Connector           // Connector that opened the socket, which holds the program, its arguments, and its restart delays.
-	logger       *slog.Logger         // Receives the server's failures, naming the worker.
 	process      *process             // Server process that serves the socket; nil while none runs.
 	cancel       context.CancelFunc   // Ends the server's supervision.
 	supervised   chan struct{}        // Closed once the supervisor has returned.
@@ -59,7 +58,8 @@ type Socket struct {
 // Opens a socket in dir (that must not exist) for the worker that assignment a
 // identifies, and starts connector o's program to serve it as serverID. Each
 // report the server passes on from the worker goes to onReport. Whatever an
-// earlier run of the agent left in the server's cgroup is killed first.
+// earlier run of the agent left in the server's cgroup is killed first. The
+// records about the socket and its server name the worker.
 func openSocket(dir string, o *Connector, a control.Assignment, serverID uint32, onReport func(control.Report)) (*Socket, error) {
 	if err := a.Validate(); err != nil {
 		return nil, err
@@ -76,14 +76,16 @@ func openSocket(dir string, o *Connector, a control.Assignment, serverID uint32,
 		return nil, err
 	}
 	s.onReport = onReport
-	if err := s.serve(delays); err != nil {
+	ctx := crex.WithLogAttrs(context.Background(), a.Identity.LogAttrs()...)
+	if err := s.serve(ctx, delays); err != nil {
 		return nil, err
 	}
+	slog.DebugContext(ctx, "worker's socket opened", "directory", dir)
 	return s, nil
 }
 
-// Kills whatever an earlier run left in the cgroup of a's server, listens in
-// dir, and returns the socket, to be served as serverID. Nothing serves the
+// Kills whatever an earlier run left in the worker's server's cgroup, listens
+// in dir, and returns the socket, to be served as serverID. Nothing serves the
 // socket yet.
 func listenSocket(dir string, o *Connector, a control.Assignment, serverID uint32) (*Socket, error) {
 	serverCgroup := control.ServerCgroup(a.Cgroup)
@@ -103,23 +105,23 @@ func listenSocket(dir string, o *Connector, a control.Assignment, serverID uint3
 		id:           serverID,
 		listener:     listener,
 		connector:    o,
-		logger:       o.logger.With("worker", a.Identity),
 		supervised:   make(chan struct{}),
 	}, nil
 }
 
-// Starts the server of s and supervises it, restarting it after delays.
+// Starts the socket's server and supervises it under ctx, restarting it after
+// delays.
 //
-// When the server cannot start, the listener and directory of s are released.
-func (s *Socket) serve(delays *retry.Backoff) error {
-	p, err := s.startProcess()
+// When the server cannot start, the socket's listener and directory are released.
+func (s *Socket) serve(ctx context.Context, delays *retry.Backoff) error {
+	p, err := s.startProcess(ctx)
 	if err != nil {
 		_ = s.listener.Close()
 		_ = os.RemoveAll(s.dir)
 		return err
 	}
 	s.process = p
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(ctx)
 	s.cancel = cancel
 	go s.supervise(ctx, delays)
 	return nil
@@ -202,6 +204,6 @@ func (s *Socket) Close() error {
 			Err())
 	}
 	return crex.From(errors.Join(errs...)).
-		Description("cannot close the socket of a worker").
+		Description("cannot close a worker's socket").
 		Err()
 }

@@ -12,5 +12,5 @@ import (
 // Returns the cgroup of the process that opened conn. Only Linux reports it,
 // so this fails with [ErrUnsupportedPlatform].
 func Peer(_ syscall.Conn) (string, error) {
-	return "", crex.Newf(ErrUnsupportedPlatform, "%s does not report the cgroup of a peer", crex.Safe(runtime.GOOS))
+	return "", crex.Newf(ErrUnsupportedPlatform, "%s does not report a peer's cgroup", crex.Safe(runtime.GOOS))
 }

@@ -116,9 +116,9 @@ func (p *localProvider) RemoveMachineImage(ctx context.Context, id string) error
 
 // Creates and starts a new instance from a previously imported machine image.
 //
-// The VM gets the user data and the ports of info, and this returns once it
-// runs. Returns [ErrInstanceExists] if the Lima VM exists, and
-// [ErrInvalidInstanceInfo] if the user data is not UTF-8 text.
+// The VM gets the user data and info's ports, and this returns once it runs.
+// Returns [ErrInstanceExists] if the Lima VM exists, and [ErrInvalidInstanceInfo]
+// if the user data is not UTF-8 text.
 func (p *localProvider) CreateInstance(ctx context.Context, img string, info InstanceInfo) (string, error) {
 	if err := p.vm.CreateInstance(ctx, img, info.UserData, info.Ports); err != nil {
 		return "", limaError(err)

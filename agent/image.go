@@ -8,8 +8,8 @@ import (
 
 // OCI image configuration.
 //
-// Alias of the configuration type of the OCI image specification. This carries
-// the execution defaults for an image (entrypoint, cmd, environment variables,
+// Alias of the OCI image specification's configuration type. This carries the
+// execution defaults for an image (entrypoint, cmd, environment variables,
 // working directory, user, exposed ports, and so on).
 type ImageConfig = ocispec.ImageConfig
 

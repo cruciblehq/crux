@@ -5,7 +5,7 @@ import "path/filepath"
 // Roots of the directories cruxd keeps on the instance. They are fixed, since
 // cruxd runs as a system service.
 const (
-	stateDir   = "/var/lib/cruxd" // Files that last across restarts of the instance.
+	stateDir   = "/var/lib/cruxd" // Files that last across the instance's restarts.
 	runtimeDir = "/run/cruxd"     // Files that end with the instance; in memory.
 )
 

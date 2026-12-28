@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 
 	"github.com/cruciblehq/crux/crex"
@@ -19,7 +20,7 @@ type PullResult struct {
 	Reference string // Reference frozen to the pulled bundle: version and digest for a registry, digest for a local file.
 	Version   string // Version pulled; empty for a local file.
 	Digest    string // The bundle's digest.
-	Size      int64  // Size of the bundle in bytes.
+	Size      int64  // The bundle's size in bytes.
 	Extracted string // Local directory holding the extracted bundle.
 }
 
@@ -52,6 +53,11 @@ func Pull(ctx context.Context, client *Client, c *cache.Cache, ref *reference.Re
 	if err != nil {
 		return nil, err
 	}
+	slog.DebugContext(ctx, "bundle pulled",
+		"reference", result.Reference,
+		"digest", result.Digest,
+		"directory", result.Extracted,
+	)
 	return result, nil
 }
 
@@ -121,11 +127,13 @@ func fetchArchive(ctx context.Context, client *Client, c *cache.Cache, frozen *r
 	digest := frozen.Digest().String()
 	entry, err := c.Get(digest)
 	if err == nil {
+		slog.DebugContext(ctx, "bundle found in the cache", "reference", frozen.String())
 		return entry, nil
 	}
 	if !errors.Is(err, cache.ErrEntryNotFound) {
 		return nil, err
 	}
+	slog.DebugContext(ctx, "bundle not found in the cache", "reference", frozen.String())
 	body, err := client.ExportRelease(ctx, frozen.Namespace(), frozen.Name(), version)
 	if err != nil {
 		return nil, err

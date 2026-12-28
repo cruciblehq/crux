@@ -28,7 +28,7 @@ func (info *ReleaseInfo) Validate() error {
 type Release struct {
 	Namespace string `codec:"namespace"`  // Namespace this release belongs to.
 	Resource  string `codec:"resource"`   // Resource this release belongs to.
-	Version   string `codec:"version"`    // Version of the release (e.g., "1.0.0").
+	Version   string `codec:"version"`    // The release's version (e.g., "1.0.0").
 	Public    bool   `codec:"public"`     // Whether the release is public.
 	Size      int64  `codec:"size"`       // Archive size in bytes.
 	Digest    string `codec:"digest"`     // Archive digest (e.g., "sha256:abc...").

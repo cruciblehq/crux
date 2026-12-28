@@ -12,7 +12,7 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
-// Binds the dependencies of the services of a plan.
+// Binds the dependencies of a plan's services.
 //
 // A dependency on an interface is weakly bound to any service that implements
 // a version of the interface. A dependency on a service is strongly bound to
@@ -87,7 +87,7 @@ func checkAllBindingsDeclared(s manifest.ServiceRef, cfg *manifest.Service) erro
 	return nil
 }
 
-// Returns the binding of the dependency name of s, which requires req.
+// Returns the service's binding for the dependency name, which requires req.
 //
 // The type of the resource req names is read from the registry. Fails with
 // [ErrBuildPlan] when the dependency is not bound, is bound to a service that
@@ -118,7 +118,7 @@ func (b *binder) bind(ctx context.Context, s manifest.ServiceRef, name string, r
 	}
 }
 
-// Returns the planned service the dependency name of s is bound to.
+// Returns the planned service that the service's dependency name is bound to.
 //
 // Fails with [ErrBuildPlan] when the dependency is not bound, or is bound to
 // a service that is not planned.
@@ -134,7 +134,7 @@ func (b *binder) boundService(s manifest.ServiceRef, name string) (serviceResult
 	return target, nil
 }
 
-// Returns the binding of the dependency name of s to target, for a
+// Returns the service's binding of the dependency name to target, for a
 // dependency on the interface req names.
 //
 // The binding gives the dependent the ports of the interface target implements.
@@ -155,7 +155,7 @@ func (b *binder) bindInterface(s manifest.ServiceRef, name string, req manifest.
 	}, nil
 }
 
-// Returns the binding of the dependency name of s to target, for a
+// Returns the service's binding of the dependency name to target, for a
 // dependency on the service ref names.
 //
 // The binding gives the dependent all of target's ports. Fails with
@@ -175,8 +175,8 @@ func bindService(s manifest.ServiceRef, name string, ref *reference.Reference, t
 	}, nil
 }
 
-// Fails with [ErrBuildPlan] when target, bound to the dependency name of s,
-// has a version ref does not accept.
+// Fails with [ErrBuildPlan] when target, bound to the service's dependency
+// name, has a version ref does not accept.
 func checkVersion(s manifest.ServiceRef, name string, ref *reference.Reference, target serviceResult) error {
 	id := target.service.ID
 	v, err := reference.ParseVersion(target.resource.Version)

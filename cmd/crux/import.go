@@ -23,7 +23,7 @@ const descImportImage = "cannot import image"
 type ImportCmd struct {
 	Image    string `arg:"" help:"OCI image reference (e.g., alpine:3.21)."`
 	Output   string `short:"o" required:"" help:"Output file path for the OCI archive."`
-	Platform string `short:"p" help:"Target platform (e.g., linux/amd64). Defaults to linux with the architecture of this computer."`
+	Platform string `short:"p" help:"Target platform (e.g., linux/amd64). Defaults to linux with this computer's architecture."`
 }
 
 // Pulls a remote OCI image and saves it as a local OCI archive.
@@ -43,7 +43,7 @@ func (c *ImportCmd) Run(ctx context.Context) error {
 			Err()
 	}
 
-	slog.Info("pulling image...",
+	slog.InfoContext(ctx, "pulling image...",
 		"image", parsed.String(),
 		"platform", p.String(),
 	)
@@ -57,7 +57,7 @@ func (c *ImportCmd) Run(ctx context.Context) error {
 		return importError(err)
 	}
 
-	slog.Info("image imported",
+	slog.InfoContext(ctx, "image imported",
 		"image", parsed.String(),
 		"output", c.Output,
 	)
@@ -82,7 +82,7 @@ func (c *ImportCmd) platform() (*v1.Platform, error) {
 
 // Wraps err, a failure to import the image, with a description.
 //
-// The image reference is an argument of the user, so an image registry that
+// The image reference is one of the user's arguments, so an image registry that
 // refuses the request with a 4xx status is the user's fault.
 func importError(err error) error {
 	var tErr *transport.Error

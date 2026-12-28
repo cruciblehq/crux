@@ -16,8 +16,8 @@ import (
 // Prefix of the PAX records that hold an entry's extended attributes.
 const paxXattrPrefix = "SCHILY.xattr."
 
-// Prefix of the base name of a whiteout, the entry of an OCI layer that marks
-// a file the layer removes.
+// Prefix of a whiteout's base name. A whiteout is the entry of an OCI layer
+// that marks a file the layer removes.
 const whiteoutPrefix = ".wh."
 
 // Extended attributes that hold user or group IDs.
@@ -72,13 +72,13 @@ func (s idShift) apply(id uint64) (uint32, bool) {
 // Copies every entry of the uncompressed tar stream r to w, with the size
 // user and group IDs from from moved to the IDs from to, in order.
 //
-// The owners of entries move, and so do the IDs in their extended attributes.
+// The entries' owners move, and so do the IDs in their extended attributes.
 // The root ID of a file capability of revision 3 moves, and the capability
-// becomes revision 2 when it moves to 0. The named users and groups of access
-// control lists move too. Whiteouts are copied unchanged. Fails with
-// [ErrInvalidArchive] when an ID is not among those that move, or an attribute
-// that holds IDs is malformed. All other header fields are kept, except the tar
-// format, which the writer picks again.
+// becomes revision 2 when it moves to 0. Access control lists' named users and
+// groups move too. Whiteouts are copied unchanged. Fails with [ErrInvalidArchive]
+// when an ID is not among those that move, or an attribute that holds IDs is
+// malformed. All other header fields are kept, except the tar format, which
+// the writer picks again.
 func ShiftAllIDs(w io.Writer, r io.Reader, from, to, size uint32) error {
 	s := idShift{
 		from: from,
@@ -177,9 +177,9 @@ func shiftAllRecords(hdr *tar.Header, s idShift) (map[string]string, error) {
 	return records, nil
 }
 
-// Returns value, the file capabilities of entry name, with the root ID of a
-// revision 3 attribute moved by s. An attribute moved to root ID 0 becomes
-// revision 2, which is how Linux keeps the capabilities of every root.
+// Returns value, entry name's file capabilities, with a revision 3 attribute's
+// root ID moved by s. An attribute moved to root ID 0 becomes revision 2,
+// which is how Linux keeps every root's capabilities.
 // Attributes of other revisions hold no ID and are returned unchanged.
 func shiftCapability(name, value string, s idShift) (string, error) {
 	b := []byte(value)

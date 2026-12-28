@@ -49,7 +49,7 @@ type Resource struct {
 	Name          string  `codec:"name"`           // Resource name.
 	Type          string  `codec:"type"`           // Resource type (e.g., "widget", "service").
 	Description   string  `codec:"description"`    // Description.
-	LatestVersion *string `codec:"latest_version"` // Version of the highest public release, by semantic version order; null when the resource has no public release.
+	LatestVersion *string `codec:"latest_version"` // The highest public release's version, by semantic version order; null when the resource has no public release.
 	ReleaseCount  int     `codec:"release_count"`  // Number of releases for this resource.
 	CreatedAt     int64   `codec:"created_at"`     // When the resource was created.
 	UpdatedAt     int64   `codec:"updated_at"`     // When the resource was last updated.

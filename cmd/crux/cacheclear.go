@@ -13,10 +13,10 @@ type CacheClearCmd struct {
 }
 
 // Executes the cache clear command.
-func (c *CacheClearCmd) Run(_ context.Context) error {
+func (c *CacheClearCmd) Run(ctx context.Context) error {
 	const description = "cannot clear cache"
 
-	slog.Info("clearing cache...")
+	slog.InfoContext(ctx, "clearing cache...")
 
 	localCache, err := cache.Open(registryDir())
 	if err != nil {
@@ -32,7 +32,7 @@ func (c *CacheClearCmd) Run(_ context.Context) error {
 			Err()
 	}
 
-	slog.Info("cache cleared")
+	slog.InfoContext(ctx, "cache cleared")
 
 	return nil
 }

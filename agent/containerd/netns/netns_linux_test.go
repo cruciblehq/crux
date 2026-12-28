@@ -127,7 +127,7 @@ func TestCreateMakesNewNamespace(t *testing.T) {
 		t.Fatalf("Create() = %v", err)
 	}
 	if inode(t, path) == inode(t, "/proc/self/ns/net") {
-		t.Error("namespace = the namespace of the test, want a new one")
+		t.Error("namespace = the test's namespace, want a new one")
 	}
 }
 
@@ -202,6 +202,21 @@ func TestWriteSysctl(t *testing.T) {
 	}
 	if got := sysctlValue(t, "/proc/self/ns/net", name); got != before {
 		t.Errorf("%s of the test = %q, want %q", name, got, before)
+	}
+}
+
+func TestEnableForwarding(t *testing.T) {
+	requireRoot(t)
+	path := filepath.Join(resetDir(t), "a")
+	if err := Create(path); err != nil {
+		t.Fatalf("Create() = %v", err)
+	}
+	inNamespace(t, path, EnableForwarding)
+	if got := sysctlValue(t, path, "net/ipv6/conf/all/forwarding"); got != "1" {
+		t.Errorf("all/forwarding = %q, want %q", got, "1")
+	}
+	if got := sysctlValue(t, path, "net/ipv6/conf/default/accept_ra"); got != "2" {
+		t.Errorf("default/accept_ra = %q, want %q", got, "2")
 	}
 }
 

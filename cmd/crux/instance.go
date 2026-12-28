@@ -44,8 +44,8 @@ func createInstance(ctx context.Context, p compute.Provider, img, name string) e
 	return auth.AwaitInstance(ctx, name, addr)
 }
 
-// Starts the instance id of p, whose record is name, and blocks until cruxd
-// on it reports healthy.
+// Starts the provider's instance id, whose record is name, and blocks until
+// cruxd on it reports healthy.
 func startInstance(ctx context.Context, p compute.Provider, id, name string) error {
 	auth, err := openAuthority()
 	if err != nil {
@@ -61,7 +61,7 @@ func startInstance(ctx context.Context, p compute.Provider, id, name string) err
 	return auth.AwaitInstance(ctx, name, addr)
 }
 
-// Connects to the agent on the enrolled instance id of p, whose record is name.
+// Connects to the agent on the enrolled instance id, whose record is name.
 func dialAgent(ctx context.Context, p compute.Provider, id, name string) (agent.Agent, error) {
 	auth, err := openAuthority()
 	if err != nil {
@@ -74,7 +74,7 @@ func dialAgent(ctx context.Context, p compute.Provider, id, name string) (agent.
 	return auth.ConnectInstance(ctx, name, addr)
 }
 
-// Returns the address where cruxd on the instance id of p listens.
+// Returns the address where cruxd on the provider's instance id listens.
 func agentAddress(ctx context.Context, p compute.Provider, id string) (string, error) {
 	host, err := p.InstanceAddress(ctx, id)
 	if err != nil {

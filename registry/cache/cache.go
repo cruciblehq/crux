@@ -313,8 +313,8 @@ func (c *Cache) Delete(digest string) error {
 		Err()
 }
 
-// Removes the directories above dir and extracted, the directories of a
-// deleted entry, that the deletion left empty.
+// Removes the directories above dir and extracted, a deleted entry's
+// directories, that the deletion left empty.
 //
 // A directory that cannot be removed is logged at debug level, since an empty
 // directory does no harm.

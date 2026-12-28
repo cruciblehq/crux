@@ -1,12 +1,10 @@
 package server
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/xhttp"
 )
 
 // Answers 204 when the agent can serve requests.
@@ -18,7 +16,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		failure := crex.From(err).
 			Description("health check failed").
 			Err()
-		crex.LogError(slog.Default(), failure, xhttp.RequestIDKey, w.Header().Get(xhttp.HeaderRequestID))
+		crex.LogError(r.Context(), failure)
 		writeError(w, agent.ErrorCodeUnavailable, "the agent cannot reach containerd")
 		return
 	}

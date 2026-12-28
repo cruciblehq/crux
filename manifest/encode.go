@@ -40,7 +40,7 @@ func encodeToMap(c *codec.Codec, v any) (map[string]any, error) {
 func mergeMap(dst, src map[string]any) (map[string]any, error) {
 	for k := range dst {
 		if _, exists := src[k]; exists {
-			return nil, crex.Newf(ErrInvalidConfig, "configuration field %q has the name of a manifest field", k)
+			return nil, crex.Newf(ErrInvalidConfig, "configuration field %q has a manifest field's name", k)
 		}
 	}
 	maps.Copy(dst, src)

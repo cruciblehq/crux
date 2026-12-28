@@ -29,7 +29,7 @@ func (c *PushCmd) Run(ctx context.Context) error {
 			Err()
 	}
 
-	slog.Info("pushing bundle...", "registry", src.Registry())
+	slog.InfoContext(ctx, "pushing bundle...", "registry", src.Registry())
 
 	man, err := readProjectManifest()
 	if err != nil {
@@ -57,7 +57,7 @@ func (c *PushCmd) Run(ctx context.Context) error {
 		return pushError(err)
 	}
 
-	slog.Info("bundle pushed")
+	slog.InfoContext(ctx, "bundle pushed")
 
 	return nil
 }

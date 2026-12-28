@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	containerd "github.com/containerd/containerd/v2/client"
@@ -58,7 +59,7 @@ func (a *Agent) UpdateContainerImageConfig(_ context.Context, id agent.Container
 }
 
 // Creates an image from the container's current state, held by the
-// lease of the container.
+// container's lease.
 func (a *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (_ agent.ImageID, err error) {
 	defer describe(&err, "cannot commit container %s", id)
 	defer tagUnavailable(&err)
@@ -75,6 +76,10 @@ func (a *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, creat
 		return "", err
 	}
 	a.holdImage(ctr.lease, img)
+	slog.DebugContext(ctx, "container committed",
+		"container", id,
+		"image", img,
+	)
 	return img, nil
 }
 
@@ -208,8 +213,8 @@ func appendLayerToImage(ctx context.Context, conn *containerd.Client, img contai
 	return writeNewImage(ctx, conn, mfst, cfg, &layerDesc)
 }
 
-// Writes a new image to the content store and returns it, named by the digest
-// of its manifest.
+// Writes a new image to the content store and returns it, named by its
+// manifest's digest.
 //
 // Uses parentMfst and cfg to build the manifest. When extraLayer is not nil
 // it is appended to the manifest's layer list.

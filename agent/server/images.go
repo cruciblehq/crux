@@ -15,12 +15,12 @@ import (
 // Answers 201 with the image and its path in the Location header.
 func (s *Server) importImage(w http.ResponseWriter, r *http.Request) {
 	if err := xhttp.CheckContentType(r.Header.Get(xhttp.HeaderContentType), agent.MediaTypeImageArchive.String()); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	id, err := s.agent.ImportImage(r.Context(), leaseID(r), r.Body)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.Header().Set(xhttp.HeaderLocation, agent.ImagePath(id))
@@ -35,7 +35,7 @@ func (s *Server) exportImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(xhttp.HeaderContentType, agent.MediaTypeImageArchive.String())
 	body := xio.NewTrackingWriter(w)
 	if err := s.agent.ExportImage(r.Context(), imageID(r), body); err != nil && !body.Written() {
-		fail(w, err)
+		fail(w, r, err)
 	}
 }
 
@@ -44,7 +44,7 @@ func (s *Server) exportImage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) exportImageFiles(w http.ResponseWriter, r *http.Request) {
 	files, err := s.agent.ExportImageFiles(r.Context(), imageID(r), r.URL.Query().Get(agent.QueryPath))
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	defer files.Close()
@@ -56,7 +56,7 @@ func (s *Server) exportImageFiles(w http.ResponseWriter, r *http.Request) {
 func (s *Server) readImageConfig(w http.ResponseWriter, r *http.Request) {
 	cfg, err := s.agent.ReadImageConfig(r.Context(), imageID(r))
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	_ = xhttp.Write(w, agent.MediaTypeImageConfig, agent.BodyFormat, http.StatusOK, cfg)

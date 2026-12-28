@@ -30,22 +30,19 @@ func writeError(w http.ResponseWriter, code agent.ErrorCode, message string) {
 	})
 }
 
-// Answers the request with err, as the [agent.Error] that [answer] gives it,
+// Answers request r with err, as the [agent.Error] that [answer] gives it,
 // and logs it.
 //
 // A refusal is the client's fault, so it is logged at info level. Any other
-// failure is a failure of the agent, logged at error level for whoever runs
-// it. Both records carry the request's identifier.
-func fail(w http.ResponseWriter, err error) {
+// failure is the agent's failure, logged at error level for whoever runs it.
+// Both records carry the attributes of the request's context, its identifier
+// among them.
+func fail(w http.ResponseWriter, r *http.Request, err error) {
 	e := answer(err)
-	id := w.Header().Get(xhttp.HeaderRequestID)
 	if e.Code.Refusal() {
-		slog.Info("request refused",
-			"error", err,
-			xhttp.RequestIDKey, id,
-		)
+		slog.InfoContext(r.Context(), "request refused", "error", err)
 	} else {
-		crex.LogError(slog.Default(), describedFailure(err), xhttp.RequestIDKey, id)
+		crex.LogError(r.Context(), describedFailure(err))
 	}
 	writeError(w, e.Code, e.Message)
 }
@@ -67,12 +64,11 @@ func describedFailure(err error) error {
 // Returns the [agent.Error] that tells the client about err.
 //
 // The code is the one [classify] gives err. A refusal is about the request, so
-// its reason goes to the client. Any other failure is about the agent, and
-// its reason goes to the client only when an error of the chain is marked
-// public ([crex.PublicReason]), since the client can do nothing about the
-// state of the agent. A plain message stands in for it otherwise, and the
-// identifier of the request lets whoever runs the agent find the failure in
-// its logs.
+// its reason goes to the client. Any other failure is about the agent, and its
+// reason goes to the client only when an error of the chain is marked public
+// ([crex.PublicReason]), since the client can do nothing about the agent's
+// state. A plain message stands in for it otherwise, and the request's
+// identifier lets whoever runs the agent find the failure in its logs.
 func answer(err error) agent.Error {
 	code := classify(err)
 	if code.Refusal() {

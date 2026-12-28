@@ -34,7 +34,7 @@ const (
 // Media types for data bodies and the execution stream, used as is.
 const (
 	MediaTypeImageArchive xmime.MediaType = "application/vnd.crucible.agent.image-archive.v0" // OCI image tar archive.
-	MediaTypeBundle       xmime.MediaType = "application/vnd.crucible.agent.bundle.v0"        // Bundle of a resource, tar.zst.
+	MediaTypeBundle       xmime.MediaType = "application/vnd.crucible.agent.bundle.v0"        // A resource's bundle, tar.zst.
 	MediaTypeFileTree     xmime.MediaType = "application/vnd.crucible.agent.file-tree.v0"     // Uncompressed tar of files in an image or a container.
 	MediaTypeExecResponse xmime.MediaType = "application/vnd.crucible.agent.exec-response.v0" // Stream of [ExecResponse] messages, one JSON object per line.
 )

@@ -33,7 +33,7 @@ const stopTimeout = 15 * time.Second
 const killTimeout = 10 * time.Second
 
 // Description of errors from starting a server.
-const descStartServer = "cannot start the server of a worker's socket"
+const descStartServer = "cannot start a worker's server"
 
 // One run of the program that serves a socket.
 type process struct {
@@ -44,13 +44,14 @@ type process struct {
 	err     error         // Why the process exited; set before exited is closed.
 }
 
-// Starts the connector's program in the server's cgroup, and sends it the
-// worker of s over a new control connection.
+// Starts the server program in its cgroup, and tells it which worker it
+// serves over a new control connection.
 //
-// Each report the server sends goes to s.onReport. The process is killed once
-// the server's end of the control connection closes, or sends what is not a
-// report, since such a server no longer follows the agent.
-func (s *Socket) startProcess() (*process, error) {
+// Reports the server sends back are handed to the socket's report handler. If
+// the server closes its end of the connection, or sends anything that is not a
+// report, it is killed, since it is no longer behaving as the agent expects.
+// Records about the server carry ctx's log attributes.
+func (s *Socket) startProcess(ctx context.Context) (*process, error) {
 	ours, theirs, err := openConn(s.assigned)
 	if err != nil {
 		return nil, err
@@ -71,16 +72,22 @@ func (s *Socket) startProcess() (*process, error) {
 		p.err = crex.Catch(cmd.Wait)
 		close(p.exited)
 	}()
-	go p.receiveReports(s.onReport, s.logger)
+	go p.receiveReports(ctx, s.onReport)
+	slog.DebugContext(ctx, "worker's server started",
+		"pid", cmd.Process.Pid,
+		"cgroup", s.serverCgroup,
+	)
 	return p, nil
 }
 
-// Passes each report of the server to onReport, and kills the process once
-// the server's end of the control connection closes or sends what is not a
-// report. Returns without killing it when the agent's end is closed first.
+// Reads the server's reports and hands each one to onReport.
 //
-// A message that is not a report is logged to logger.
-func (p *process) receiveReports(onReport func(control.Report), logger *slog.Logger) {
+// When the server closes its end of the connection, or sends something that is
+// not a report, the server is killed. A message that is not a report is also
+// logged, since it points to a bug in the server. When the agent closes its own
+// end first, the server is being stopped on purpose, so it is left alone.
+// Records carry ctx's log attributes.
+func (p *process) receiveReports(ctx context.Context, onReport func(control.Report)) {
 	for {
 		r, err := p.conn.ReceiveReport()
 		if errors.Is(err, net.ErrClosed) {
@@ -88,10 +95,14 @@ func (p *process) receiveReports(onReport func(control.Report), logger *slog.Log
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {
-				crex.LogError(logger, err)
+				crex.LogError(ctx, err)
 			}
 			break
 		}
+		slog.DebugContext(ctx, "report received from the worker",
+			"cgroup", r.Cgroup,
+			"ready", r.Readiness.Ready,
+		)
 		onReport(r)
 	}
 	// Kill signals through the process's pidfd, which cannot reach another process.
@@ -195,10 +206,10 @@ func (s *Socket) supervise(ctx context.Context, delays *retry.Backoff) {
 			if !ok || !retry.Sleep(ctx, delays.Next(ran)) {
 				return nil
 			}
-			p, err := s.startProcess()
+			p, err := s.startProcess(ctx)
 			if err != nil {
-				crex.LogError(s.logger, crex.From(err).
-					Description("cannot start the server of a worker's socket again").
+				crex.LogError(ctx, crex.From(err).
+					Description("cannot start a worker's server again").
 					Err())
 				continue
 			}
@@ -206,8 +217,8 @@ func (s *Socket) supervise(ctx context.Context, delays *retry.Backoff) {
 		}
 	})
 	if err != nil {
-		crex.LogError(s.logger, crex.From(err).
-			Description("cannot supervise the server of a worker's socket").
+		crex.LogError(ctx, crex.From(err).
+			Description("cannot supervise a worker's server").
 			Recovery("Stop and start the blueprint to start the server again.").
 			Err())
 	}
@@ -234,14 +245,14 @@ func (s *Socket) awaitProcessExit(ctx context.Context) (time.Duration, bool) {
 			Reason("the server exited while its control connection was open").
 			Blame(crex.BlameDeveloper)
 	}
-	crex.LogError(s.logger, b.
-		Description("the server of a worker's socket exited").
+	crex.LogError(ctx, b.
+		Description("worker's server exited").
 		Err())
 	_ = s.process.conn.Close()
 	s.process = nil
 	if err := killLeftovers(ctx, s.serverCgroup); err != nil {
-		crex.LogError(s.logger, crex.From(err).
-			Description("cannot kill what the server of a worker's socket left").
+		crex.LogError(ctx, crex.From(err).
+			Description("cannot kill what a worker's server left behind").
 			Err())
 	}
 	return ran, true

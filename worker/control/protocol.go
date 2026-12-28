@@ -11,7 +11,7 @@ import (
 
 // File descriptors through which the agent hands a server what it serves.
 const (
-	ListenerFD = 3 // Listening socket of the worker.
+	ListenerFD = 3 // The worker's listening socket.
 	ConnFD     = 4 // The server's end of its control connection to the agent.
 	JournalFD  = 5 // Datagram socket connected to journald, where the server writes its log.
 )
@@ -22,8 +22,11 @@ const messageFormat = codec.JSON
 // Name of a server's cgroup, below its worker's cgroup.
 const serverCgroupName = "server"
 
-// Returns the cgroup of the server of the worker whose cgroup is
-// workerCgroup.
+// Returns the cgroup that a worker's server runs in.
+//
+// The server's cgroup sits below the worker's cgroup at workerCgroup. Because
+// the server has a cgroup of its own, the agent can kill the server and every
+// process it started without touching the worker's containers.
 func ServerCgroup(workerCgroup string) string {
 	return path.Join(workerCgroup, serverCgroupName)
 }

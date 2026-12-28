@@ -17,12 +17,12 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Suffix appended to random IDs when naming the views a diff reads the
-// parent of a snapshot through.
+// Suffix appended to random IDs when naming the views a diff reads a snapshot's
+// parent through.
 const parentViewSuffix = "parent"
 
-// Writes the files the container changed to the content store as a gzip
-// layer, and returns it with the digest of its uncompressed content.
+// Writes the files the container changed to the content store as a gzip layer,
+// and returns it with its uncompressed content's digest.
 //
 // The changes are exactly what the snapshot's upper directory holds, so only
 // those files are read, from that directory, with the IDs of the container's
@@ -66,7 +66,7 @@ func (c *container) withParentMounted(ctx context.Context, f func(base string) e
 	if err != nil {
 		return crex.Wrapf(ErrContainer, err, "could not view the snapshot's parent")
 	}
-	// The lease of ctx holds the view until it ends, when it fails to go now.
+	// ctx's lease holds the view until it ends, when it fails to go now.
 	defer func() { _ = sn.Remove(context.WithoutCancel(ctx), key) }()
 	if err := mount.WithReadonlyTempMount(ctx, mounts, f); err != nil {
 		return crex.Wrapf(ErrContainer, err, "the snapshot's parent could not be mounted")

@@ -62,7 +62,7 @@ func originOf(pcs []uintptr) Frame {
 	return frames[0]
 }
 
-// Returns the file of function, named by the function's package path and file's
+// Returns the function's file, named by the function's package path and file's
 // base name.
 //
 // The directory where the program was built is left out, since it can name
@@ -71,8 +71,8 @@ func sourceFile(function, file string) string {
 	return path.Join(packagePath(function), path.Base(file))
 }
 
-// Returns the package path of a qualified function name, such as
-// "example.com/a/b" for "example.com/a/b.(*T).Method".
+// Returns a qualified function name's package path, such as "example.com/a/b"
+// for "example.com/a/b.(*T).Method".
 func packagePath(function string) string {
 	slash := strings.LastIndex(function, "/")
 	dot := strings.Index(function[slash+1:], ".")

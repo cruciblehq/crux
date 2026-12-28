@@ -18,12 +18,12 @@ const maxUserID = 1<<31 - 1
 // Controls how a container process is executed.
 //
 // Each field configures one aspect of the process's environment. Fields with
-// zero values fall back to the defaults of the agent or the image configuration.
+// zero values fall back to the agent's defaults or the image configuration's.
 // What a container may do beyond its baseline comes from its [Profile], never
 // from a process's options.
 type ExecOptions struct {
 	Shell   string            `codec:"shell,omitempty"`   // Shell for "shell -c command" invocation; defaults to /bin/sh.
-	Env     map[string]string `codec:"env,omitempty"`     // Variables merged into the process environment of the specification.
+	Env     map[string]string `codec:"env,omitempty"`     // Variables merged into the specification's process environment.
 	Workdir string            `codec:"workdir,omitempty"` // Working directory for the process.
 	User    string            `codec:"user,omitempty"`    // User identity as numeric "uid" or "uid:gid".
 }

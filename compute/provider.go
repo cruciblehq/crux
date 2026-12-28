@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-// Name of an infrastructure provider, as the user names it.
+// An infrastructure provider's name, as the user names it.
 type ProviderName string
 
 const (

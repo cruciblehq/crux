@@ -2,7 +2,7 @@ package manifest
 
 import "github.com/cruciblehq/crux/crex"
 
-// Represents the type of a Crucible resource.
+// Represents a Crucible resource's type.
 type ResourceType string
 
 // Known resource types.

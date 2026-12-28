@@ -32,7 +32,7 @@ func (c *Client) Enroll(ctx context.Context) (agent.EnrollResponse, tls.Connecti
 		return agent.EnrollResponse{}, tls.ConnectionState{}, err
 	}
 	if resp.TLS == nil {
-		return agent.EnrollResponse{}, tls.ConnectionState{}, crex.Newf(ErrCruxd, "the enrollment response did not arrive over TLS")
+		return agent.EnrollResponse{}, tls.ConnectionState{}, crex.Newf(ErrAgent, "the enrollment response did not arrive over TLS")
 	}
 	return er, *resp.TLS, nil
 }

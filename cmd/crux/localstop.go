@@ -12,7 +12,7 @@ type LocalStopCmd struct{}
 
 // Stops the local instance.
 func (c *LocalStopCmd) Run(ctx context.Context) error {
-	slog.Info("stopping local instance...")
+	slog.InfoContext(ctx, "stopping local instance...")
 
 	p, err := providerFor(compute.Local)
 	if err != nil {
@@ -35,7 +35,7 @@ func (c *LocalStopCmd) Run(ctx context.Context) error {
 		return localStopError(err)
 	}
 
-	slog.Info("local instance stopped")
+	slog.InfoContext(ctx, "local instance stopped")
 	return nil
 }
 

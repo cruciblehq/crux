@@ -11,7 +11,7 @@ type RegistryUseCmd struct {
 }
 
 // Makes a registry the default for commands that take --registry.
-func (c *RegistryUseCmd) Run(_ context.Context) error {
+func (c *RegistryUseCmd) Run(ctx context.Context) error {
 	cfg, err := loadRegistryConfig()
 	if err != nil {
 		return err
@@ -28,6 +28,6 @@ func (c *RegistryUseCmd) Run(_ context.Context) error {
 		return err
 	}
 
-	slog.Info("default registry set", "name", c.Name)
+	slog.InfoContext(ctx, "default registry set", "name", c.Name)
 	return nil
 }

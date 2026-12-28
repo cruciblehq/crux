@@ -6,14 +6,18 @@ import (
 	"github.com/cruciblehq/crux/worker"
 )
 
-// What a server passes on to the agent from the worker it serves.
+// Something a worker told its server, passed on to the agent.
+//
+// The server adds the cgroup of the process that sent it, which it gets from
+// the kernel rather than from the worker. That tells the agent which of the
+// worker's containers the report came from.
 type Report struct {
-	Cgroup    string           `codec:"cgroup"`    // Cgroup of the worker's process that made the report.
-	Readiness worker.Readiness `codec:"readiness"` // The worker's readiness, as it reports it.
+	Cgroup    string           `codec:"cgroup"`    // Cgroup of the process that sent the report.
+	Readiness worker.Readiness `codec:"readiness"` // Whether the worker says it is ready.
 }
 
-// Checks that the cgroup is a clean path below the root of the cgroup
-// hierarchy ([cgroup.Validate]).
+// Checks that the report's cgroup is a proper path in the cgroup hierarchy
+// ([cgroup.Validate]).
 //
 // Fails with [ErrInvalidReport].
 func (r Report) Validate() error {

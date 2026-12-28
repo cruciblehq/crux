@@ -72,12 +72,12 @@ func rebaseHeader(hdr *tar.Header, from, to string) bool {
 	return true
 }
 
-// Writes hdr to tw, followed by the content of its entry, read from r.
+// Writes hdr to tw, followed by its entry's content, read from r.
 func copyEntry(tw *tar.Writer, hdr *tar.Header, r io.Reader) error {
 	if err := tw.WriteHeader(hdr); err != nil {
 		return crex.From(err).
 			Description(descWriteArchive).
-			Reason("the header of an entry could not be written").
+			Reason("an entry's header could not be written").
 			Err()
 	}
 	if _, err := io.Copy(tw, r); err != nil {

@@ -20,7 +20,7 @@ type LocalCmd struct {
 	Restart LocalRestartCmd `cmd:"" help:"Stop the local instance if it is running, then start it."`
 	Reset   LocalResetCmd   `cmd:"" help:"Remove and create the local instance from scratch."`
 	Remove  LocalRemoveCmd  `cmd:"" help:"Remove the local instance and all its data."`
-	State   LocalStateCmd   `cmd:"" help:"Show the state of the local instance."`
+	State   LocalStateCmd   `cmd:"" help:"Show the local instance's state."`
 	Exec    LocalExecCmd    `cmd:"" help:"Run a command inside the local instance."`
 }
 

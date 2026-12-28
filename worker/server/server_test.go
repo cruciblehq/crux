@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -22,8 +21,6 @@ import (
 	"github.com/cruciblehq/crux/worker"
 	"github.com/cruciblehq/crux/worker/control"
 )
-
-var testLogger = slog.New(slog.DiscardHandler)
 
 const testTimeout = time.Second
 
@@ -128,7 +125,7 @@ func serveWithAgent(t *testing.T, cgroup string) (string, *control.Conn) {
 	assign(t, agent, cgroup)
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(context.Background(), listener, own, testLogger, testTimeout)
+		done <- Serve(context.Background(), listener, own, testTimeout)
 	}()
 	t.Cleanup(func() {
 		_ = agent.Close()
@@ -167,7 +164,7 @@ func put(t *testing.T, socket, target, contentType, body string) *http.Response 
 func parentCgroup(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS != "linux" {
-		t.Skip("only Linux reports the cgroup of a peer")
+		t.Skip("only Linux reports a peer's cgroup")
 	}
 	data, err := os.ReadFile("/proc/self/cgroup")
 	if err != nil {
@@ -253,7 +250,7 @@ func TestServe_InvalidAssignment(t *testing.T) {
 	if _, err := f.Write(msg); err != nil {
 		t.Fatal(err)
 	}
-	if err := Serve(context.Background(), listener, own, testLogger, testTimeout); !errors.Is(err, control.ErrInvalidAssignment) {
+	if err := Serve(context.Background(), listener, own, testTimeout); !errors.Is(err, control.ErrInvalidAssignment) {
 		t.Errorf("Serve() = %v, want %v", err, control.ErrInvalidAssignment)
 	}
 }
@@ -263,7 +260,7 @@ func TestServe_NoAssignment(t *testing.T) {
 	if err := agent.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := Serve(context.Background(), listener, own, testLogger, testTimeout); !errors.Is(err, io.EOF) {
+	if err := Serve(context.Background(), listener, own, testTimeout); !errors.Is(err, io.EOF) {
 		t.Errorf("Serve() = %v, want %v", err, io.EOF)
 	}
 }
@@ -272,7 +269,7 @@ func TestServe_MessageAfterAssignment(t *testing.T) {
 	_, listener, agent, own := serverEnds(t)
 	assign(t, agent, "/crux/worker")
 	assign(t, agent, "/crux/worker")
-	err := Serve(context.Background(), listener, own, testLogger, testTimeout)
+	err := Serve(context.Background(), listener, own, testTimeout)
 	if !errors.Is(err, control.ErrInvalidMessage) {
 		t.Errorf("Serve() = %v, want %v", err, control.ErrInvalidMessage)
 	}
@@ -287,7 +284,7 @@ func TestServe_StopsWhenContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(ctx, listener, own, testLogger, testTimeout)
+		done <- Serve(ctx, listener, own, testTimeout)
 	}()
 	cancel()
 	if err := <-done; err != nil {

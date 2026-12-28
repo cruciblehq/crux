@@ -13,7 +13,7 @@ import (
 func (s *Server) listBlueprints(w http.ResponseWriter, r *http.Request) {
 	ids, err := s.agent.ListBlueprints(r.Context())
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	_ = xhttp.Write(w, agent.MediaTypeBlueprintList, agent.BodyFormat, http.StatusOK, agent.BlueprintList{Blueprints: ids})
@@ -26,16 +26,16 @@ func (s *Server) listBlueprints(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	var info agent.BlueprintInfo
 	if err := xhttp.DecodeRequest(r, agent.MediaTypeBlueprintInfo, agent.BodyFormat, &info); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	if err := s.agent.CreateBlueprint(r.Context(), id, info); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.Header().Set(xhttp.HeaderLocation, agent.BlueprintPath(id))
@@ -46,12 +46,12 @@ func (s *Server) createBlueprint(w http.ResponseWriter, r *http.Request) {
 func (s *Server) readBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	b, err := s.agent.ReadBlueprint(r.Context(), id)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	_ = xhttp.Write(w, agent.MediaTypeBlueprint, agent.BodyFormat, http.StatusOK, b)
@@ -61,11 +61,11 @@ func (s *Server) readBlueprint(w http.ResponseWriter, r *http.Request) {
 func (s *Server) startBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	if err := s.agent.StartBlueprint(r.Context(), id); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -75,11 +75,11 @@ func (s *Server) startBlueprint(w http.ResponseWriter, r *http.Request) {
 func (s *Server) stopBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	if err := s.agent.StopBlueprint(r.Context(), id); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -89,11 +89,11 @@ func (s *Server) stopBlueprint(w http.ResponseWriter, r *http.Request) {
 func (s *Server) removeBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	if err := s.agent.RemoveBlueprint(r.Context(), id); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

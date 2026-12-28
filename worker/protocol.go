@@ -11,13 +11,13 @@ const SocketName = "agent.sock"
 // Path of the agent's socket inside every worker container.
 const SocketPath = SocketDir + "/" + SocketName
 
-// URL path patterns of the worker protocol.
+// The worker protocol's URL path patterns.
 const (
 	PatternIdentity  = "/identity"  // Identity of the worker that sends the request.
 	PatternReadiness = "/readiness" // Readiness of the worker that sends the request.
 )
 
-// Returns the path of the identity of the worker that sends the request.
+// Returns the path of the sending worker's identity.
 func IdentityPath() string {
 	return PatternIdentity
 }

@@ -67,10 +67,10 @@ func readExecStream(stream *agent.ExecReader, stdout, stderr io.Writer, s subjec
 	for {
 		msg, err := stream.Next()
 		if errors.Is(err, io.EOF) {
-			return 0, crex.Newf(ErrCruxd, "execution stream ended without a result")
+			return 0, crex.Newf(ErrAgent, "execution stream ended without a result")
 		}
 		if err != nil {
-			return 0, crex.Wrap(ErrCruxd, err)
+			return 0, crex.Wrap(ErrAgent, err)
 		}
 		if msg.Type != agent.ExecOutput {
 			return execResult(msg, s)
@@ -91,11 +91,11 @@ func execResult(msg agent.ExecResponse, s subject) (int, error) {
 		return msg.Code, nil
 	case agent.ExecError:
 		if msg.Error == nil {
-			return 0, crex.Newf(ErrCruxd, "execution error message without an error")
+			return 0, crex.Newf(ErrAgent, "execution error message without an error")
 		}
 		return 0, operationError(msg.Error, s)
 	default:
-		return 0, crex.Newf(ErrCruxd, "unknown execution message type %q", msg.Type)
+		return 0, crex.Newf(ErrAgent, "unknown execution message type %q", msg.Type)
 	}
 }
 
@@ -160,10 +160,10 @@ func writeOutput(stdout, stderr io.Writer, msg agent.ExecResponse) error {
 	case agent.StreamStderr:
 		w = stderr
 	default:
-		return crex.Newf(ErrCruxd, "unknown output stream %q", msg.Stream)
+		return crex.Newf(ErrAgent, "unknown output stream %q", msg.Stream)
 	}
 	if _, err := w.Write(msg.Data); err != nil {
-		return crex.Wrap(ErrCruxd, err)
+		return crex.Wrap(ErrAgent, err)
 	}
 	return nil
 }

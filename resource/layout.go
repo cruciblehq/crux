@@ -21,7 +21,7 @@ const (
 const (
 	buildDirName = "build"          // Build output directory.
 	distDirName  = "dist"           // Distributable archive directory.
-	bundleFile   = "bundle.tar.zst" // Bundle of the built resource.
+	bundleFile   = "bundle.tar.zst" // The built resource's bundle.
 )
 
 // Returns the build output directory of the project in dir.

@@ -9,7 +9,7 @@ import (
 // A service of a plan, with the ingress it serves and the binding of each of
 // its dependencies.
 type Service struct {
-	ID       string             `codec:"id"`                 // Identifier of the service in the plan.
+	ID       string             `codec:"id"`                 // The service's identifier in the plan.
 	Ref      string             `codec:"ref"`                // Reference to the service's bundle, frozen with its digest.
 	Args     manifest.Args      `codec:"args,omitempty"`     // Named arguments for the service.
 	Ingress  manifest.Ingress   `codec:"ingress,omitempty"`  // Ports the service serves.

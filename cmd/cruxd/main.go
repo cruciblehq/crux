@@ -55,8 +55,8 @@ func main() {
 		"version", buildInfo.String(),
 	)
 
-	if err := serve(log.Logger, opts); err != nil {
-		crex.LogError(log.Logger, err)
+	if err := serve(opts); err != nil {
+		crex.LogError(context.Background(), err)
 		os.Exit(exitFailure)
 	}
 }
@@ -74,7 +74,7 @@ func exitParse(code int) {
 
 // Opens the listener, loads the agent identity, starts the agent, and serves
 // the agent protocol with opts until a termination signal arrives.
-func serve(logger *slog.Logger, opts options) error {
+func serve(opts options) error {
 	ln, err := listen(opts.Port)
 	if err != nil {
 		return err
@@ -86,10 +86,10 @@ func serve(logger *slog.Logger, opts options) error {
 		return identityError(err)
 	}
 	if !id.Enrolled() {
-		logger.Info("agent is not enrolled, serving enrollment only")
+		slog.Info("agent is not enrolled, serving enrollment only")
 	}
 
-	agent, err := startAgent(opts, logger)
+	agent, err := startAgent(opts)
 	if err != nil {
 		return err
 	}
@@ -102,13 +102,13 @@ func serve(logger *slog.Logger, opts options) error {
 	s := server.New(agent, id, build)
 	srv := newServer(s, s.TLSConfig())
 	srv.RegisterOnShutdown(s.EndAllLeases)
-	return run(logger, srv, ln)
+	return run(srv, ln)
 }
 
 // Starts the agent on containerd with opts and the workers' sockets
 // ([openConnector]), then recovers the instance's state ([recoverAgent]).
-func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
-	sockets, err := openConnector(opts, logger)
+func startAgent(opts options) (*containerd.Agent, error) {
+	sockets, err := openConnector(opts)
 	if err != nil {
 		return nil, err
 	}
@@ -127,8 +127,7 @@ func startAgent(opts options, logger *slog.Logger) (*containerd.Agent, error) {
 	return agent, nil
 }
 
-// Returns the configuration of the agent on containerd, with the directories of
-// cruxd and opts.
+// Returns the containerd agent's configuration, with cruxd's directories and opts.
 func agentConfig(opts options) containerd.Config {
 	return containerd.Config{
 		ContainerdSocket: containerd.DefaultContainerdSocket,
@@ -140,15 +139,15 @@ func agentConfig(opts options) containerd.Config {
 }
 
 // Checks that the user and group IDs the agent assigns are free, and returns
-// the connector of the workers' sockets. The servers log to journald, with cruxd's
-// flags, and their failures go to logger.
-func openConnector(opts options, logger *slog.Logger) (*supervisor.Connector, error) {
+// the connector for the workers' sockets. The servers log to journald, with
+// cruxd's flags, and their failures go to logger.
+func openConnector(opts options) (*supervisor.Connector, error) {
 	if err := containerd.CheckIDs(); err != nil {
 		return nil, crex.From(err).
 			Description(descStartAgent).
 			Err()
 	}
-	sockets, err := supervisor.OpenConnector(socketDir(), opts.Cruxw, opts.Log.args(), logger)
+	sockets, err := supervisor.OpenConnector(socketDir(), opts.Cruxw, opts.Log.args())
 	if err != nil {
 		return nil, crex.From(err).
 			Recovery("Make sure that %s can be written, then restart cruxd.", socketDir()).
@@ -190,19 +189,19 @@ func newServer(handler http.Handler, tlsConfig *tls.Config) *http.Server {
 
 // Serves srv on ln until a termination signal arrives, then shuts it down
 // gracefully. A second signal stops cruxd at once.
-func run(logger *slog.Logger, srv *http.Server, ln net.Listener) error {
+func run(srv *http.Server, ln net.Listener) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	context.AfterFunc(ctx, stop)
 
-	logger.Info("serving the agent protocol", "address", ln.Addr().String())
+	slog.InfoContext(ctx, "serving the agent protocol", "address", ln.Addr().String())
 	if err := xhttp.Serve(ctx, srv, ln, shutdownTimeout); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description("cannot serve the agent protocol").
 			Detail("address", ln.Addr().String()).
 			Err()
 	}
-	logger.Info("cruxd stopped")
+	slog.InfoContext(ctx, "cruxd stopped")
 	return nil
 }
 

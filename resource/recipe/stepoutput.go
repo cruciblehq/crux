@@ -65,6 +65,6 @@ func (o *stepOutput) logAllErrors(ctx context.Context) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, line := range o.lines {
-		slog.Error(line.text, logStreamKey, line.stream)
+		slog.ErrorContext(ctx, line.text, logStreamKey, line.stream)
 	}
 }

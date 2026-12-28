@@ -37,7 +37,7 @@ const maxRegistryNameLength = 63
 // Rule of names of configured registries, for error messages.
 const registryNameRule = "1 to 63 lowercase letters and digits, starting with a letter, optionally separated by single hyphens"
 
-// Matches a name of a configured registry, as [registryNameRule] describes.
+// Matches a configured registry's name, as [registryNameRule] describes.
 var registryNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 
 // Manages the registries crux pushes to and pulls from.
@@ -142,7 +142,7 @@ func (c *registryConfig) defaultName() string {
 	return c.Default
 }
 
-// Returns the path of the registry settings file.
+// Returns the registry settings file's path.
 func registryConfigPath() string {
 	return filepath.Join(configDir(), registriesFile)
 }
@@ -257,7 +257,7 @@ func (rc registryCredentials) Credential(_ context.Context, r reference.Registry
 
 // Checks that name can name a registry, as [registryNameRule] describes.
 //
-// The name is an argument of the user, so one that breaks the rule is the
+// The name is one of the user's arguments, so one that breaks the rule is the
 // user's fault.
 func validateRegistryName(name string) error {
 	if len(name) <= maxRegistryNameLength && registryNamePattern.MatchString(name) {
@@ -287,7 +287,7 @@ func parseRegistryURL(raw string) (reference.Registry, error) {
 
 // Returns the error for a registry name that is not configured.
 //
-// The name is an argument of the user, so it is the user's fault.
+// The name is one of the user's arguments, so it is the user's fault.
 func unknownRegistryError(name string) error {
 	return crex.Fail(nil).
 		Description("unknown registry").

@@ -2,7 +2,7 @@ package agent
 
 import "github.com/cruciblehq/crux/crex"
 
-// Profile of a container, which relaxes its baseline for one kind of work.
+// A container's profile, which relaxes its baseline for one kind of work.
 //
 // The agent defines each profile and what it grants, so a request names the
 // work, never a capability, a mount, or a network. A container with no

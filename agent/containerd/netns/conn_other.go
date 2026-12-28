@@ -10,7 +10,7 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Connection to the routing netlink of one network namespace. Only Linux has
+// Connection to one network namespace's routing netlink. Only Linux has
 // network namespaces, so no Conn is ever made on this platform.
 type Conn struct{}
 
@@ -21,7 +21,7 @@ func DialCurrent() (*Conn, error) {
 	return nil, unsupported()
 }
 
-// Connects to the routing netlink of a network namespace. Only Linux has
+// Connects to a network namespace's routing netlink. Only Linux has
 // network namespaces, so this fails with [ErrUnsupportedPlatform].
 func Dial(_ string) (*Conn, error) {
 	return nil, unsupported()

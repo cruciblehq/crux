@@ -16,7 +16,7 @@ import (
 func (s *Server) execContainer(w http.ResponseWriter, r *http.Request) {
 	var req agent.ExecRequest
 	if err := xhttp.DecodeRequest(r, agent.MediaTypeExecRequest, agent.BodyFormat, &req); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 

@@ -35,19 +35,18 @@ const (
 // Grace period for SIGTERM before SIGKILL is sent when a container stops.
 const stopGraceTimeout = 10 * time.Second
 
-// An isolation boundary with a persistent writable snapshot.
+// A container with a writable snapshot that persists between runs.
 //
-// A container holds a writable overlayfs snapshot over the image it was
-// created from. A worker's container runs its image's command as its main
-// process, from [container.start] until [container.stop]. A container of a
-// lease runs only while [container.exec] executes a command as its main
-// process. [container.importFiles] applies a tar archive to the snapshot.
-// Commands and imported files accumulate changes in the snapshot.
-// [container.commit] captures the snapshot as a new image. [container.remove]
-// releases the snapshot.
+// The snapshot is a writable layer over the image the container was created
+// from. A worker's container runs its image's command, from [container.start]
+// until [container.stop]. A container of a lease, such as one a build uses,
+// runs only while [container.exec] runs a command in it. Between commands,
+// [container.importFiles] can add files. Everything commands and imports
+// change stays in the snapshot, which [container.commit] turns into a new
+// image and [container.remove] deletes.
 type container struct {
 	id           agent.ContainerID            // The container's identity.
-	lease        agent.LeaseID                // Lease that holds the container; empty for the workers of blueprints.
+	lease        agent.LeaseID                // Lease that holds the container; empty for a blueprint's workers.
 	namespace    string                       // Containerd namespace for all operations.
 	cgroupParent string                       // Cgroup path the container's own cgroup is created under.
 	leaseID      string                       // Lease protecting the snapshot and build content from GC.
@@ -59,7 +58,7 @@ type container struct {
 	ids          idBlock                      // Block of IDs the container's IDs map onto.
 	pool         *idBlocks                    // Pool ids goes back to when the container is removed; nil when ids belongs to a worker.
 	profile      agent.Profile                // What the container's baseline is relaxed for; none for workers.
-	opts         agent.ExecOptions            // Process settings every main process of the container starts with.
+	opts         agent.ExecOptions            // Process settings each of the container's main processes starts with.
 	mounts       []specs.Mount                // Mounts added to the main process's specification; nil for none.
 	netns        string                       // Path of the network namespace the main process joins; empty for a new one.
 	mu           sync.Mutex                   // Serializes operations on the container.
@@ -116,13 +115,18 @@ func (a *Agent) CreateContainer(ctx context.Context, lease agent.LeaseID, image 
 	if !ok {
 		if err := ctr.remove(context.WithoutCancel(ctx)); err != nil {
 			// Prune removes what is left at the next start.
-			slog.Debug("container of a removed lease was not removed", "error", err)
+			logHandledFailure(ctx, "cannot remove a container whose lease was removed", err, "container", ctr.id)
 		}
 		return "", crex.Newf(agent.ErrLeaseNotFound, "lease %q was removed while the container was created", lease)
 	}
 	l.containers[ctr.id] = struct{}{}
 	l.images[image] = struct{}{}
 	a.containers[ctr.id] = ctr
+	slog.DebugContext(ctx, "container created",
+		"container", ctr.id,
+		"image", image,
+		"lease", lease,
+	)
 	return ctr.id, nil
 }
 
@@ -147,6 +151,7 @@ func (a *Agent) RemoveContainer(ctx context.Context, id agent.ContainerID) (err 
 		delete(l.containers, id)
 	}
 	a.mu.Unlock()
+	slog.DebugContext(ctx, "container removed", "container", id)
 	return nil
 }
 
@@ -187,7 +192,7 @@ func (a *Agent) container(id agent.ContainerID) (*container, func(), error) {
 		return ctr, a.use(ctr.lease, l), nil
 	}
 	return ctr, func() {
-		// The workers of blueprints belong to no lease, so there is nothing to release.
+		// A blueprint's workers belong to no lease, so there is nothing to release.
 	}, nil
 }
 
@@ -221,7 +226,7 @@ func (a *Agent) createContainer(ctx context.Context, namespace, cgroupParent str
 	}, nil
 }
 
-// Returns image from the namespace of ctx, with its layers unpacked.
+// Returns image from ctx's namespace, with its layers unpacked.
 func (a *Agent) unpackedImage(ctx context.Context, image agent.ImageID) (containerd.Image, error) {
 	img, err := a.image(ctx, image)
 	if err != nil {
@@ -282,14 +287,14 @@ func (a *Agent) prepareSnapshot(ctx context.Context, img containerd.Image, ids i
 	return snapshotID, nil
 }
 
-// Commits an empty snapshot, held by the lease of ctx, and returns its key.
+// Commits an empty snapshot, held by ctx's lease, and returns its key.
 //
 // Works as a parent of the snapshot for a container whose image has no layers.
 // A snapshot without a parent is bound to its directory with the container's
 // IDs mapped, which the instance's root cannot create files through. With a
 // parent, the snapshotter uses an overlay, as for every other container. The
-// container's own files are then in its upper directory, with the IDs of its
-// block, and the instance's root writes there directly.
+// container's own files are then in its upper directory, with its block's IDs,
+// and the instance's root writes there directly.
 func (a *Agent) prepareEmptyParent(ctx context.Context) (string, error) {
 	sn := a.conn.SnapshotService(overlayfsSnapshotter)
 	key := fmt.Sprintf("%s-%s", rand.Text(), emptySnapshotSuffix)
@@ -304,13 +309,12 @@ func (a *Agent) prepareEmptyParent(ctx context.Context) (string, error) {
 	return key, nil
 }
 
-// Starts the container's main process with the image's command, in a containerd
-// record with ID id, from [newRecordID].
+// Starts a worker's container, running its image's entrypoint and command.
 //
-// The command is the image's Entrypoint and Cmd, and the container's options
-// apply to it. The container's cgroup is the one [containerCgroup] names for
-// id, so a caller that chooses id knows it before the process starts. Fails
-// with [ErrContainer] when the image has no command, since nothing would run.
+// The caller picks the containerd record's ID with [newRecordID]. The
+// container's cgroup is named after that ID ([containerCgroup]), so the caller
+// knows the cgroup before the container starts. Fails with [ErrContainer]
+// when the image has no entrypoint or command, since nothing would run.
 func (c *container) start(ctx context.Context, id string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -341,13 +345,16 @@ func (c *container) start(ctx context.Context, id string) error {
 	return nil
 }
 
-// Returns a new random ID for a containerd record of a container.
+// Returns a new random ID for a container's containerd record. Each start of
+// a container gets a record of its own.
 func newRecordID() string {
 	return fmt.Sprintf("%s-%s", rand.Text(), containerIDSuffix)
 }
 
-// Creates the containerd record id of the container, whose specification
-// comes from [container.specOpts] and then extra.
+// Creates a containerd record for one start of the container, with the given ID.
+//
+// The record's specification is the container's usual one ([container.specOpts]),
+// with extra applied on top, such as the command to run.
 func (c *container) newRecord(ctx context.Context, id string, extra ...oci.SpecOpts) (containerd.Container, error) {
 	ctn, err := c.conn.NewContainer(ctx, id,
 		containerd.WithImage(c.img),
@@ -400,7 +407,8 @@ func (c *container) grants() []oci.SpecOpts {
 	return append([]oci.SpecOpts{withProcessOptions(c.opts)}, profileGrants[c.profile].specOpts()...)
 }
 
-// Creates and starts the main task of ctn and returns it with its exit channel.
+// Creates and starts the container's main task and returns it with its exit
+// channel.
 //
 // The exit channel outlives ctx, because the task keeps running after the
 // request that started it ends. The task is removed again when any step fails.

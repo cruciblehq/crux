@@ -16,7 +16,7 @@ type grant struct {
 	hostNetwork  bool          // Whether the container uses the instance's network.
 	writableRoot bool          // Whether the container may write to its root filesystem.
 	mounts       []specs.Mount // System filesystems mounted into the container, in order.
-	capabilities []string      // Capabilities of the main process, by their names in the kernel.
+	capabilities []string      // The main process's capabilities, by their names in the kernel.
 }
 
 // An empty /dev in memory, which holds the devices the runtime creates.

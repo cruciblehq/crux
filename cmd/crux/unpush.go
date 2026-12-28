@@ -26,9 +26,9 @@ type UnpushCmd struct {
 
 // Executes the unpush command.
 //
-// The type and the reference are arguments of the user, so a type or a
-// reference that does not parse, a reference that names no exact version, and
-// a refusal of the registry, are the user's fault.
+// The type and the reference are the user's arguments, so a type or a
+// reference that does not parse, a reference that names no exact version,
+// and the registry's refusal, are the user's fault.
 func (c *UnpushCmd) Run(ctx context.Context) error {
 	resType, err := manifest.ParseResourceType(c.Type)
 	if err != nil {
@@ -56,14 +56,14 @@ func (c *UnpushCmd) Run(ctx context.Context) error {
 			Err()
 	}
 
-	slog.Info("removing release...",
+	slog.InfoContext(ctx, "removing release...",
 		"reference", ref,
 		"registry", src.Registry(),
 	)
 	if err := src.RemoveRelease(ctx, ref); err != nil {
 		return unpushError(err)
 	}
-	slog.Info("release removed", "reference", ref)
+	slog.InfoContext(ctx, "release removed", "reference", ref)
 	return nil
 }
 

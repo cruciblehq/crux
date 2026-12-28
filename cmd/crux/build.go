@@ -32,7 +32,7 @@ const recoveryManifest = "Fix crucible.yaml, then try again."
 
 // Performs an initial build, and if the Watch flag is set, enters watch mode.
 func (c *BuildCmd) Run(ctx context.Context) error {
-	slog.Info("building resource...", "watch", c.Watch)
+	slog.InfoContext(ctx, "building resource...", "watch", c.Watch)
 
 	src, err := openRegistrySource(c.Registry)
 	if err != nil {
@@ -49,11 +49,11 @@ func (c *BuildCmd) Run(ctx context.Context) error {
 			Err()
 	}
 
-	slog.Info("resource built", "output", result.Output)
+	slog.InfoContext(ctx, "resource built", "output", result.Output)
 
 	// Watch mode
 	if c.Watch {
-		slog.Info("watching for changes (CTRL+C to exit)...")
+		slog.InfoContext(ctx, "watching for changes (CTRL+C to exit)...")
 		return c.watchAndRebuild(ctx, src)
 	}
 
@@ -84,19 +84,19 @@ func (c *BuildCmd) watchAndRebuild(ctx context.Context, src registry.Source) err
 // Builds the resource again after the change we.
 //
 // A build that fails is logged and not returned, so watching goes on. Returns
-// the error of ctx once it ends.
+// the context's error once it ends.
 func (c *BuildCmd) rebuild(ctx context.Context, src registry.Source, we *watch.Event) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	slog.Info("change detected, rebuilding...", "file", we.Path)
+	slog.InfoContext(ctx, "change detected, rebuilding...", "file", we.Path)
 	if _, err := c.build(ctx, src); err != nil {
-		crex.LogError(slog.Default(), crex.From(err).
+		crex.LogError(ctx, crex.From(err).
 			Description(descBuildResource).
 			Err())
 		return nil
 	}
-	slog.Info("resource rebuilt")
+	slog.InfoContext(ctx, "resource rebuilt")
 	return nil
 }
 
@@ -129,15 +129,15 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 	if _, err := resource.Pack(ctx, output, path); err != nil {
 		return nil, err
 	}
-	slog.Info("bundle created", "path", path)
+	slog.InfoContext(ctx, "bundle created", "path", path)
 
 	return result, nil
 }
 
 // Adds to err, a failure to build the resource, what the user can do about it.
 //
-// A type crux cannot build and a refusal of a registry are the user's fault.
-// An agent that does not serve a request of the build is older than crux, and
+// A type crux cannot build and a registry's refusal are the user's fault. An
+// agent that does not serve one of the build's requests is older than crux, and
 // resetting the local instance updates it.
 func buildError(err error) error {
 	if errors.Is(err, resource.ErrUnsupportedType) {

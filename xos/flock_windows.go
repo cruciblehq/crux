@@ -9,8 +9,8 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Error returned by every file locking function, since only the developers of
-// this package can add locking on Windows.
+// Error returned by every file locking function, since only this package's
+// developers can add locking on Windows.
 var errUnsupportedLocking = crex.Developerf(errors.ErrUnsupported, "file locking is not supported on Windows")
 
 // Acquires an exclusive file lock on f.

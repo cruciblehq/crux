@@ -92,7 +92,7 @@ func writeLayerBlob(ctx context.Context, cs content.Store, mediaType string, wri
 	}
 	st, err := w.Status()
 	if err != nil {
-		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not read the size of the layer blob")
+		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not read the layer blob's size")
 	}
 	if err := w.Commit(ctx, st.Offset, ""); err != nil && !errdefs.IsAlreadyExists(err) {
 		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not commit layer blob")

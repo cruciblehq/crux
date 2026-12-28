@@ -71,7 +71,7 @@ func (ca testCA) signInstance(t *testing.T, csr *x509.CertificateRequest, id tru
 	return sign(t, tmpl, ca.root, csr.PublicKey.(ed25519.PublicKey), ca.rootKey).Raw
 }
 
-// Signs the certificate request of id directly, without the enrollment
+// Signs the identity's certificate request directly, without the enrollment
 // exchange.
 func (ca testCA) signRequest(t *testing.T, id *Identity, instance trust.InstanceID) []byte {
 	t.Helper()

@@ -51,16 +51,16 @@ func TestImportBundleLocationURL(t *testing.T) {
 func TestImportBundleWithoutLocation(t *testing.T) {
 	c := serveBundleLocation(t, "")
 
-	if _, err := c.ImportBundle(context.Background(), strings.NewReader("bundle")); !errors.Is(err, ErrCruxd) {
-		t.Errorf("ImportBundle() = %v, want %v", err, ErrCruxd)
+	if _, err := c.ImportBundle(context.Background(), strings.NewReader("bundle")); !errors.Is(err, ErrAgent) {
+		t.Errorf("ImportBundle() = %v, want %v", err, ErrAgent)
 	}
 }
 
 func TestImportBundleLocationNotBundle(t *testing.T) {
 	c := serveBundleLocation(t, agent.ImagePath("sha256:abc"))
 
-	if _, err := c.ImportBundle(context.Background(), strings.NewReader("bundle")); !errors.Is(err, ErrCruxd) {
-		t.Errorf("ImportBundle() = %v, want %v", err, ErrCruxd)
+	if _, err := c.ImportBundle(context.Background(), strings.NewReader("bundle")); !errors.Is(err, ErrAgent) {
+		t.Errorf("ImportBundle() = %v, want %v", err, ErrAgent)
 	}
 }
 

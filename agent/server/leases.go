@@ -21,10 +21,10 @@ func (s *Server) createLease(w http.ResponseWriter, r *http.Request) {
 
 	id, err := s.agent.CreateLease(ctx)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
-	if err := writeLease(w, id); err != nil {
+	if err := writeLease(w, r, id); err != nil {
 		return
 	}
 	select {
@@ -37,10 +37,10 @@ func (s *Server) createLease(w http.ResponseWriter, r *http.Request) {
 //
 // An error means the client is gone, or the lease could not be encoded, in
 // which case a failure is answered.
-func writeLease(w http.ResponseWriter, id agent.LeaseID) error {
+func writeLease(w http.ResponseWriter, r *http.Request, id agent.LeaseID) error {
 	data, err := codec.Encode(agent.Lease{ID: id}, codec.JSON)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return err
 	}
 	w.Header().Set(xhttp.HeaderLocation, agent.LeasePath(id))
@@ -62,7 +62,7 @@ func writeLease(w http.ResponseWriter, id agent.LeaseID) error {
 // Removes the lease with its containers and images.
 func (s *Server) removeLease(w http.ResponseWriter, r *http.Request) {
 	if err := s.agent.RemoveLease(r.Context(), leaseID(r)); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

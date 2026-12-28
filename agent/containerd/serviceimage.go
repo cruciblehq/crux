@@ -3,6 +3,7 @@ package containerd
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -43,6 +44,10 @@ func (a *Agent) serviceImage(ctx context.Context, b *blueprint, s bundle.Service
 		if img, err = a.pullImage(ctx, ref, token); err != nil {
 			return err
 		}
+		slog.DebugContext(ctx, "service image pulled",
+			"service", s.ID,
+			"image", img.Name(),
+		)
 	}
 	if err := a.checkCommand(ctx, img, s.ID); err != nil {
 		return err
@@ -51,7 +56,7 @@ func (a *Agent) serviceImage(ctx context.Context, b *blueprint, s bundle.Service
 	return nil
 }
 
-// Returns the image b.images gives for service id, from the namespace of ctx.
+// Returns the image b.images gives for service id, from ctx's namespace.
 //
 // Returns nil when b.images gives no image for the service, or the store no
 // longer has it.
@@ -83,9 +88,9 @@ func (a *Agent) checkCommand(ctx context.Context, img containerd.Image, id strin
 //
 // The bundle goes through the agent's bundle cache, which keeps only its
 // extracted copy once the image is imported. For a registry, token is sent
-// only if the registry issued it. A bundle whose digest is not the digest
-// of the reference is refused with [agent.ErrInvalidDigest]. Returns the
-// imported image, named by its manifest's digest.
+// only if the registry issued it. A bundle whose digest is not the reference's
+// digest is refused with [agent.ErrInvalidDigest]. Returns the imported image,
+// named by its manifest's digest.
 func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token pullToken) (containerd.Image, error) {
 	var client *registry.Client
 	if !ref.IsLocal() {
@@ -115,13 +120,13 @@ func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 	}
 	if err := a.cache.DeleteArchive(result.Digest); err != nil {
 		// The cache removes the archive with its entry when it trims.
-		logHandledFailure("cannot remove a bundle's archive from the cache", err, "digest", result.Digest)
+		logHandledFailure(ctx, "cannot remove a bundle's archive from the cache", err, "digest", result.Digest)
 	}
 	return img, nil
 }
 
-// Imports the OCI image archive at path into the namespace of ctx and returns
-// its first image, named by its manifest's digest.
+// Imports the OCI image archive at path into ctx's namespace and returns its
+// first image, named by its manifest's digest.
 func (a *Agent) importImageFile(ctx context.Context, path string) (containerd.Image, error) {
 	f, err := os.Open(path)
 	if err != nil {

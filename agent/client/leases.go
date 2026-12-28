@@ -13,8 +13,8 @@ import (
 // Creates a lease that lasts until [Client.RemoveLease] removes it or ctx ends.
 //
 // The request that creates the lease stays open while the lease lasts, and
-// cruxd removes the lease when that request ends. So the lease also ends when
-// the client is closed, or when the connection to cruxd is lost.
+// the agent removes the lease when that request ends. So the lease also ends
+// when the client is closed, or when the connection to the agent is lost.
 func (c *Client) CreateLease(ctx context.Context) (agent.LeaseID, error) {
 	resp, err := c.send(ctx, http.MethodPost, agent.LeaseListPath(), message{})
 	if err != nil {
@@ -45,7 +45,7 @@ func (c *Client) RemoveLease(ctx context.Context, id agent.LeaseID) error {
 	return err
 }
 
-// Ends the request that holds lease id, if it is still open, so cruxd
+// Ends the request that holds lease id, if it is still open, so the agent
 // removes the lease.
 func (c *Client) endLease(id agent.LeaseID) {
 	c.mu.Lock()
@@ -80,14 +80,14 @@ func readLease(resp *http.Response, l *agent.Lease) error {
 	line, err := bufio.NewReader(resp.Body).ReadSlice('\n')
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Is(ErrCruxd).
-			Description("cannot read the answer of cruxd").
+			Is(ErrAgent).
+			Description("cannot read the agent's answer").
 			Err()
 	}
 	if err := codec.Decode(line, l, codec.JSON); err != nil {
 		return crex.From(err).
-			Is(ErrCruxd).
-			Reason("the answer of cruxd does not decode").
+			Is(ErrAgent).
+			Reason("the agent's answer does not decode").
 			Blame(crex.BlameSystem).
 			Err()
 	}

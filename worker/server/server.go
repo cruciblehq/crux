@@ -16,7 +16,7 @@ import (
 )
 
 // Description of errors from [Serve].
-const descServe = "cannot serve the socket of a worker"
+const descServe = "cannot serve a worker's socket"
 
 // Messages of the errors the server answers with.
 const (
@@ -26,28 +26,27 @@ const (
 	msgInternal         = "the agent failed while handling the request"
 )
 
-// Key of the cgroup of a connection's peer in the context of its requests.
+// Key of the peer's cgroup in the context of a connection's requests.
 type peerKey struct{}
 
-// The cgroup of a connection's peer, as the kernel reports it.
+// The cgroup a connection's peer is in, as the kernel reports it.
 type peerCgroup struct {
 	path string // Cgroup v2 path of the process that opened the connection.
 	err  error  // Why the cgroup could not be read; nil when path is set.
 }
 
-// The server of the worker protocol for one worker.
+// The worker protocol's server for one worker.
 type server struct {
 	assigned control.Assignment // Worker the server answers.
 	ctl      *control.Conn      // The agent's control connection.
-	logger   *slog.Logger       // Logger whose records name the worker.
 	http     *http.Server       // Server of the worker protocol.
 }
 
 // Serves on listener the worker that the agent assigns over ctl, until the
-// agent closes ctl or ctx ends. Records go to logger, and each names the worker.
-// Once ctx ends, requests in progress get up to timeout to finish, and Serve
-// returns nil. Closes listener and ctl before it returns.
-func Serve(ctx context.Context, listener net.Listener, ctl *control.Conn, logger *slog.Logger, timeout time.Duration) error {
+// agent closes ctl or ctx ends. Every record logged once the worker is known
+// names it. Once ctx ends, requests in progress get up to timeout to finish,
+// and Serve returns nil. Closes listener and ctl before it returns.
+func Serve(ctx context.Context, listener net.Listener, ctl *control.Conn, timeout time.Duration) error {
 	defer ctl.Close()
 	a, err := ctl.ReceiveAssignment()
 	if err != nil {
@@ -56,7 +55,9 @@ func Serve(ctx context.Context, listener net.Listener, ctl *control.Conn, logger
 			Description(descServe).
 			Err()
 	}
-	s := newServer(a, ctl, logger)
+	ctx = crex.WithLogAttrs(ctx, a.Identity.LogAttrs()...)
+	s := newServer(a, ctl)
+	slog.DebugContext(ctx, "serving the worker", "address", listener.Addr())
 	served := make(chan error, 1)
 	go func() {
 		served <- crex.Catch(func() error {
@@ -85,7 +86,7 @@ func Serve(ctx context.Context, listener net.Listener, ctl *control.Conn, logger
 }
 
 // Shuts the server down once ctx ended, giving requests in progress up to
-// timeout to finish, and waits for served, the end of the server.
+// timeout to finish, and waits for served, the server's end.
 func (s *server) shutdown(ctx context.Context, served <-chan error, timeout time.Duration) error {
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
@@ -101,19 +102,24 @@ func (s *server) shutdown(ctx context.Context, served <-chan error, timeout time
 	return nil
 }
 
-// Returns the server of the worker named by assignment a.
+// Returns the server for the worker the assignment names.
 //
 // The server routes requests from the worker and forwards its readiness
-// reports to the agent over the control connection (ctl), with records
-// going to logger.
-func newServer(a control.Assignment, ctl *control.Conn, logger *slog.Logger) *server {
+// reports to the agent over the control connection (ctl). Every request's
+// context names the worker in its log records. It does not come from the
+// context of [Serve], so requests in progress are not cancelled when that
+// context ends, and get the time a shutdown gives them.
+func newServer(a control.Assignment, ctl *control.Conn) *server {
 	s := &server{
 		assigned: a,
 		ctl:      ctl,
-		logger:   logger.With("worker", a.Identity),
 	}
+	base := crex.WithLogAttrs(context.Background(), a.Identity.LogAttrs()...)
 	s.http = &http.Server{
-		Handler:     s.handler(),
+		Handler: s.handler(),
+		BaseContext: func(net.Listener) context.Context {
+			return base
+		},
 		ConnContext: withPeerCgroup,
 	}
 	return s
@@ -126,9 +132,9 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc(fmt.Sprintf("%s %s", http.MethodGet, worker.PatternIdentity), s.readIdentity)
 	mux.HandleFunc(fmt.Sprintf("%s %s", http.MethodPut, worker.PatternReadiness), s.updateReadiness)
 	mux.HandleFunc("/", endpointNotFound)
-	routed := xhttp.Recover(mux, func(w http.ResponseWriter, _ *http.Request, err error) {
-		crex.LogError(s.logger, crex.From(err).
-			Description("cannot handle a request of a worker").
+	routed := xhttp.Recover(mux, func(w http.ResponseWriter, r *http.Request, err error) {
+		crex.LogError(r.Context(), crex.From(err).
+			Description("cannot handle a worker's request").
 			Blame(crex.BlameDeveloper).
 			Err())
 		writeError(w, worker.ErrorCodeInternalError, msgInternal)
@@ -138,6 +144,10 @@ func (s *server) handler() http.Handler {
 			writeError(w, worker.ErrorCodeWorkerNotIdentified, msgNotIdentified)
 			return
 		}
+		slog.DebugContext(r.Context(), "request received",
+			"method", r.Method,
+			"path", r.URL.Path,
+		)
 		routed.ServeHTTP(w, r)
 	})
 }
@@ -156,7 +166,7 @@ func (s *server) identified(r *http.Request) bool {
 	if p.err != nil {
 		attrs = append(attrs, "error", p.err)
 	}
-	s.logger.Warn("request refused: the caller is not the worker of the socket", attrs...)
+	slog.WarnContext(r.Context(), "request refused, since its caller is not in one of the worker's containers", attrs...)
 	return false
 }
 
@@ -180,12 +190,16 @@ func (s *server) updateReadiness(w http.ResponseWriter, r *http.Request) {
 		Readiness: rd,
 	})
 	if err != nil {
-		crex.LogError(s.logger, crex.From(err).
-			Description("cannot pass the readiness of a worker on to the agent").
+		crex.LogError(r.Context(), crex.From(err).
+			Description("cannot pass a worker's readiness on to the agent").
 			Err())
 		writeError(w, worker.ErrorCodeInternalError, msgInternal)
 		return
 	}
+	slog.DebugContext(r.Context(), "readiness passed on to the agent",
+		"cgroup", p.path,
+		"ready", rd.Ready,
+	)
 	w.WriteHeader(http.StatusNoContent)
 }
 

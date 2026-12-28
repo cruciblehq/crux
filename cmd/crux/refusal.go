@@ -8,8 +8,8 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
-// Blames the user for err when it is a refusal of a server that nothing has
-// blamed yet: an answer of the registry or of cruxd that the request is wrong.
+// Blames the user for err when it is a server's refusal that nothing has
+// blamed yet: the registry's or the agent's answer that the request is wrong.
 //
 // Commands call it for requests made only of what the user gave (arguments,
 // settings, and the project), so the user can change the request. Any other

@@ -1,8 +1,6 @@
 package worker
 
 import (
-	"log/slog"
-
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest/bundle"
 )
@@ -34,12 +32,15 @@ func (i Identity) Validate() error {
 	return nil
 }
 
-// Returns the identity as a group of its four fields, for log records.
-func (i Identity) LogValue() slog.Value {
-	return slog.GroupValue(
-		slog.String("blueprint", i.Blueprint.String()),
-		slog.String("service", i.Service),
-		slog.String("replica", i.Replica),
-		slog.String("worker", i.Worker),
-	)
+// Returns the identity's four fields as key and value pairs for log records.
+//
+// The pairs are flat rather than a group, so a record about a worker has the
+// same keys as a record about its blueprint or its replica.
+func (i Identity) LogAttrs() []any {
+	return []any{
+		"blueprint", i.Blueprint.String(),
+		"service", i.Service,
+		"replica", i.Replica,
+		"worker", i.Worker,
+	}
 }

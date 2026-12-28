@@ -35,7 +35,7 @@ type Service struct {
 	// A port name an implemented interface already declares is an error.
 	Ingress Ingress `codec:"ingress,omitempty"`
 
-	// Dependencies of the service, by the local name the service reaches each
+	// The service's dependencies, by the local name the service reaches each
 	// one by.
 	//
 	// The blueprint binds each dependency to a service. A dependency on an

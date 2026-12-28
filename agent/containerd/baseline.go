@@ -24,8 +24,8 @@ const baselineHostname = "localhost"
 // first when the instance runs out of memory.
 const oomScoreKillFirst = 1000
 
-// Propagation of the container's root mount: no mount event of the instance
-// reaches the container, and none leaves it.
+// Propagation of the container's root mount: none of the instance's mount
+// events reaches the container, and none leaves it.
 const rootfsPrivate = "rprivate"
 
 // Umask that gives files the main process creates no permission at all.
@@ -80,7 +80,7 @@ var baselineNamespaceTypes = []specs.LinuxNamespaceType{
 	specs.UserNamespace,
 }
 
-// Cgroup files of the baseline and the value each holds: no memory, swap,
+// The baseline's cgroup files and the value each holds: no memory, swap,
 // or tasks, the smallest CPU quota on one CPU and memory node at idle
 // priority, the lowest disk weight at idle class, and the whole cgroup
 // killed when it runs out of memory.
@@ -175,8 +175,8 @@ func withReadOnlyRoot() oci.SpecOpts {
 	}
 }
 
-// Keeps every mount event of the instance out of the container, and every
-// one of the container's in it.
+// Keeps every one of the instance's mount events out of the container, and
+// every one of the container's in it.
 func withPrivateRootPropagation() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		s.Linux.RootfsPropagation = rootfsPrivate
@@ -362,7 +362,7 @@ func overflowID(path string) (uint32, error) {
 	return uint32(id), nil
 }
 
-// Returns a limit of 0 for each huge page size of the instance.
+// Returns a limit of 0 for each of the instance's huge page sizes.
 //
 // An instance without huge pages (e.g., not Linux) has no sizes.
 func hugepageLimitsAtZero() ([]specs.LinuxHugepageLimit, error) {

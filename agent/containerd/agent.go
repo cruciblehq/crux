@@ -57,8 +57,10 @@ type Agent struct {
 	netnsDir       string                            // Directory holding each container's network namespace.
 	links          *netns.Conn                       // Routing netlink of the instance's network namespace.
 	prefix         netip.Prefix                      // The instance's unique local /48, of which each running blueprint takes a /64.
+	endpointSubnet netip.Prefix                      // The /64 of prefix that holds endpoints' virtual addresses.
+	firewallMu     sync.Mutex                        // Serializes updates of the instance's firewall.
 	sockets        *supervisor.Connector             // Connects each worker to the agent through a socket of its own.
-	ids            *idBlocks                         // Blocks of user and group IDs of workers and of the containers of leases.
+	ids            *idBlocks                         // Blocks of user and group IDs of workers and of leases' containers.
 	cacheDir       string                            // The bundle cache's directory.
 	cache          *cache.Cache                      // Bundle cache used when pulling services.
 	localResources bool                              // Whether services may be local resources.
@@ -94,7 +96,7 @@ func Open(cfg Config, sockets *supervisor.Connector) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	netnsDir, links, prefix, err := openNetworking(cfg.RuntimeDir)
+	netnsDir, links, prefix, endpointSubnet, err := openNetworking(cfg.RuntimeDir)
 	if err != nil {
 		return nil, err
 	}
@@ -110,6 +112,7 @@ func Open(cfg Config, sockets *supervisor.Connector) (*Agent, error) {
 		netnsDir:       netnsDir,
 		links:          links,
 		prefix:         prefix,
+		endpointSubnet: endpointSubnet,
 		sockets:        sockets,
 		ids:            newIDBlocks(),
 		cacheDir:       cacheDir,

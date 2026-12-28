@@ -13,7 +13,7 @@ import (
 type Error struct {
 	Code      ErrorCode `codec:"code"`       // Error code (see [ErrorCode]).
 	Message   string    `codec:"message"`    // Error description.
-	RequestID string    `codec:"request_id"` // Identifier of the request in the registry's logs, or empty.
+	RequestID string    `codec:"request_id"` // The request's identifier in the registry's logs, or empty.
 }
 
 // Implements the error interface.

@@ -129,12 +129,7 @@ func (p *Plan) validateBinding(b Binding) error {
 	if target == nil {
 		return crex.Newf(ErrInvalidPlan, "the dependency is bound to service %q, which the plan does not have", b.Service)
 	}
-	for _, name := range b.Ports {
-		if _, ok := target.Ingress[name]; !ok {
-			return crex.Newf(ErrInvalidPlan, "service %q has no port %q", b.Service, name)
-		}
-	}
-	return nil
+	return crex.Wrap(ErrInvalidPlan, b.ValidatePorts(*target))
 }
 
 // Identifies the blueprint version the plan was compiled from.

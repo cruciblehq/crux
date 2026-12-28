@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/content"
@@ -46,6 +47,10 @@ func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reade
 	if err := img.Unpack(ctx, overlayfsSnapshotter); err != nil {
 		return "", crex.Wrapf(ErrImport, err, "the layers of image %s could not be unpacked", id)
 	}
+	slog.DebugContext(ctx, "image imported",
+		"image", id,
+		"lease", lease,
+	)
 	return id, nil
 }
 
@@ -141,7 +146,7 @@ func (a *Agent) ReadImageConfig(ctx context.Context, image agent.ImageID) (_ age
 	return cfg.Config, nil
 }
 
-// Returns the image named id in the namespace of ctx.
+// Returns the image named id in ctx's namespace.
 //
 // Fails with [agent.ErrImageNotFound] when the namespace
 // has no such image.
@@ -156,12 +161,12 @@ func (a *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, 
 	return img, nil
 }
 
-// Imports the OCI image archive r into the namespace of ctx and returns its
-// first image, named by its manifest's digest.
+// Imports the OCI image archive r into ctx's namespace and returns its first
+// image, named by its manifest's digest.
 //
-// When the archive names its image by an index, the manifest for the
-// platform of the instance is used. The names the archive gives its images
-// are removed, so the digest is the only name. The image is not unpacked.
+// When the archive names its image by an index, the manifest for the instance's
+// platform is used. The names the archive gives its images are removed, so the
+// digest is the only name. The image is not unpacked.
 func (a *Agent) importArchive(ctx context.Context, r io.Reader) (containerd.Image, error) {
 	imgs, err := a.conn.Import(ctx, r, containerd.WithDigestRef(digest.Digest.String))
 	if err != nil {
@@ -184,7 +189,7 @@ func (a *Agent) importArchive(ctx context.Context, r io.Reader) (containerd.Imag
 	return containerd.NewImage(a.conn, rec), nil
 }
 
-// Removes the names of imgs from the namespace of ctx, except kept.
+// Removes the names of imgs from ctx's namespace, except kept.
 func (a *Agent) removeOtherImageNames(ctx context.Context, imgs []images.Image, kept string) error {
 	is := a.conn.ImageService()
 	for _, img := range imgs {

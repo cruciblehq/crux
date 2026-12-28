@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/tls"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sync"
 
@@ -75,9 +76,9 @@ func New(a agent.Agent, identity *Identity, build Build) *Server {
 }
 
 // Answers unmatched requests with [agent.ErrorCodeEndpointNotFound], so every
-// answer of the agent is an [agent.Error].
+// one of the agent's answers is an [agent.Error].
 func (s *Server) endpointNotFound(w http.ResponseWriter, r *http.Request) {
-	fail(w, crex.Newf(agent.ErrEndpointNotFound, "the agent does not serve %s %s", r.Method, r.URL.Path))
+	fail(w, r, crex.Newf(agent.ErrEndpointNotFound, "the agent does not serve %s %s", r.Method, r.URL.Path))
 }
 
 // Routes requests with method on pattern to handler.
@@ -104,12 +105,10 @@ func (s *Server) EndAllLeases() {
 	})
 }
 
-// Serves an HTTP request: gives it an identifier, turns a panic of its handler
+// Serves an HTTP request: gives it an identifier, turns its handler's panic
 // into a failure, and routes it ([Server.route]).
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	xhttp.WithRequestID(xhttp.Recover(http.HandlerFunc(s.route), func(w http.ResponseWriter, _ *http.Request, err error) {
-		fail(w, err)
-	})).ServeHTTP(w, r)
+	xhttp.WithRequestID(xhttp.Recover(http.HandlerFunc(s.route), fail)).ServeHTTP(w, r)
 }
 
 // Routes an HTTP request to the matching handler.
@@ -118,6 +117,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // with [agent.ErrorCodeAgentNotEnrolled]. After enrollment, those two answer
 // with [agent.ErrorCodeAgentEnrolled].
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
+	slog.DebugContext(r.Context(), "request received",
+		"method", r.Method,
+		"path", r.URL.Path,
+	)
 	enrolled := s.identity.Enrolled()
 	switch {
 	case !enrolled && !enrollmentPath(r.URL.Path):

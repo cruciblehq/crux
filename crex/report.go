@@ -12,14 +12,12 @@ import (
 // Number of hexadecimal digits of a report fingerprint.
 const fingerprintLength = 16
 
-// What a program's developers need to know about a failure, without its user's
-// data.
+// What a program's developers need to know about a failure, without its user's data.
 //
-// Arguments of messages, values of details, and names in positions are
-// replaced by a marker unless they are marked [Safe]. Source files are
-// named by package rather than by the directory where the program was
-// built. The program adds what only it knows, such as its version, to
-// Context.
+// Message arguments, detail values, and names in positions are replaced by a
+// marker unless they are marked [Safe]. Source files are named by package
+// rather than by the directory where the program was built. The program adds
+// what only it knows, such as its version, to Context.
 type Report struct {
 	Fingerprint string            `codec:"fingerprint"` // Same for reports of the same failure, to group them.
 	Blame       Blame             `codec:"blame"`       // Who is at fault, empty when nobody knew.

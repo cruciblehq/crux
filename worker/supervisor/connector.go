@@ -2,7 +2,6 @@ package supervisor
 
 import (
 	"crypto/rand"
-	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -16,7 +15,7 @@ import (
 )
 
 // Description of errors from [OpenConnector].
-const descCreateConnector = "cannot prepare the sockets of the workers"
+const descCreateConnector = "cannot prepare the workers' sockets"
 
 // User ID of root.
 const rootID = 0
@@ -37,31 +36,26 @@ type Connector struct {
 	args     []string       // Arguments the program is started with, after its path.
 	journal  string         // Path of journald's datagram socket.
 	restarts retry.Strategy // Delay before each restart of a server that exits.
-	logger   *slog.Logger   // Server logger.
 }
 
 // Creates the connector, with the workers' sockets under dir, each served by the
 // program at program, started with args, and writing its log to journald.
 //
 // dir is reset: created again, empty, and reachable only by the current user.
-// A server that exits on its own is started again, and its exit goes to logger.
-// A nil logger discards it.
-func OpenConnector(dir, program string, args []string, logger *slog.Logger) (*Connector, error) {
-	return openJournaledConnector(dir, program, args, journalSocket, logger)
+// A server that exits on its own is started again, and its exit is logged.
+func OpenConnector(dir, program string, args []string) (*Connector, error) {
+	return openJournaledConnector(dir, program, args, journalSocket)
 }
 
 // Creates the connector as [OpenConnector] does, with the servers writing their
 // log to the journald socket at journal.
-func openJournaledConnector(dir, program string, args []string, journal string, logger *slog.Logger) (*Connector, error) {
+func openJournaledConnector(dir, program string, args []string, journal string) (*Connector, error) {
 	restarts, err := retry.NewExponential(minRestartDelay, 2, maxRestartDelay)
 	if err != nil {
 		return nil, crex.From(err).
 			Description(descCreateConnector).
 			Blame(crex.BlameDeveloper).
 			Err()
-	}
-	if logger == nil {
-		logger = slog.New(slog.DiscardHandler)
 	}
 	if err := resetDir(dir); err != nil {
 		return nil, err
@@ -72,7 +66,6 @@ func openJournaledConnector(dir, program string, args []string, journal string, 
 		args:     args,
 		journal:  journal,
 		restarts: restarts,
-		logger:   logger,
 	}, nil
 }
 
@@ -122,26 +115,26 @@ func (o *Connector) dialJournal() (*os.File, error) {
 	return f, nil
 }
 
-// Opens a socket for worker w of replica in blueprint id, and starts the
-// server that serves it.
+// Opens a socket for one worker of a blueprint, and starts the server that
+// serves it.
 //
-// cgroupPath is the worker's cgroup, as a path from the root of the cgroup
-// hierarchy, and holds a cgroup for each worker. The server runs in a cgroup
-// of its own below it ([control.ServerCgroup]), and answers only processes in
-// the other cgroups below it. It runs as serverID, which no other process may
-// use. Each report the server passes on from the worker goes to onReport, one
-// at a time. Fails with [ErrInvalidUserID] when serverID is root's.
+// cgroupPath is the worker's cgroup. The server runs in a cgroup of its own
+// below it ([control.ServerCgroup]), and only answers processes in the worker's
+// other cgroups, which are its containers. The server runs as serverID, an ID
+// no other process uses. Whatever the worker reports through the socket is
+// handed to onReport, one report at a time. Fails with [ErrInvalidUserID] when
+// serverID is root's.
 func (o *Connector) Open(id bundle.BlueprintID, replica bundle.Replica, w bundle.Worker, cgroupPath string, serverID uint32, onReport func(control.Report)) (*Socket, error) {
 	if serverID == rootID {
 		return nil, crex.Fail(ErrInvalidUserID).
 			Description(descOpenSocket).
-			Reason("the server of a socket would run as root").
+			Reason("a socket's server would run as root").
 			Err()
 	}
 	if onReport == nil {
 		return nil, crex.Fail(nil).
 			Description(descOpenSocket).
-			Reason("no function receives the reports of the worker").
+			Reason("no function receives the worker's reports").
 			Blame(crex.BlameDeveloper).
 			Err()
 	}

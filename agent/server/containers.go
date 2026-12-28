@@ -14,12 +14,12 @@ import (
 func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 	var info agent.ContainerInfo
 	if err := xhttp.DecodeRequest(r, agent.MediaTypeContainerInfo, agent.BodyFormat, &info); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	id, err := s.agent.CreateContainer(r.Context(), leaseID(r), info.Image, info.Profile, info.Options)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.Header().Set(xhttp.HeaderLocation, agent.ContainerPath(id))
@@ -30,11 +30,11 @@ func (s *Server) createContainer(w http.ResponseWriter, r *http.Request) {
 // snapshot.
 func (s *Server) importContainerFiles(w http.ResponseWriter, r *http.Request) {
 	if err := xhttp.CheckContentType(r.Header.Get(xhttp.HeaderContentType), agent.MediaTypeFileTree.String()); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	if err := s.agent.ImportContainerFiles(r.Context(), containerID(r), r.Body); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -44,7 +44,7 @@ func (s *Server) importContainerFiles(w http.ResponseWriter, r *http.Request) {
 func (s *Server) readContainerImageConfig(w http.ResponseWriter, r *http.Request) {
 	cfg, err := s.agent.ReadContainerImageConfig(r.Context(), containerID(r))
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	_ = xhttp.Write(w, agent.MediaTypeImageConfig, agent.BodyFormat, http.StatusOK, cfg)
@@ -54,11 +54,11 @@ func (s *Server) readContainerImageConfig(w http.ResponseWriter, r *http.Request
 func (s *Server) updateContainerImageConfig(w http.ResponseWriter, r *http.Request) {
 	var cfg agent.ImageConfig
 	if err := xhttp.DecodeRequest(r, agent.MediaTypeImageConfig, agent.BodyFormat, &cfg); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	if err := s.agent.UpdateContainerImageConfig(r.Context(), containerID(r), cfg); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -70,12 +70,12 @@ func (s *Server) updateContainerImageConfig(w http.ResponseWriter, r *http.Reque
 func (s *Server) commitContainer(w http.ResponseWriter, r *http.Request) {
 	var req agent.CommitRequest
 	if err := xhttp.DecodeRequest(r, agent.MediaTypeCommitRequest, agent.BodyFormat, &req); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	id, err := s.agent.CommitContainer(r.Context(), containerID(r), req.CreatedBy)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.Header().Set(xhttp.HeaderLocation, agent.ImagePath(id))
@@ -85,7 +85,7 @@ func (s *Server) commitContainer(w http.ResponseWriter, r *http.Request) {
 // Removes the container and its writable snapshot.
 func (s *Server) removeContainer(w http.ResponseWriter, r *http.Request) {
 	if err := s.agent.RemoveContainer(r.Context(), containerID(r)); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

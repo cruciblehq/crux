@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,6 +45,11 @@ func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, st
 	}
 
 	state := &stageState{name: cmp.Or(stage.Name, strconv.Itoa(num))}
+	slog.DebugContext(ctx, "stage started",
+		"stage", state.name,
+		"from", stage.From,
+		"container", ctr,
+	)
 	for j := range stage.Steps {
 		step := &stage.Steps[j]
 		if err := b.executeStep(ctx, ctr, step, state, stageImages); err != nil {
@@ -59,6 +65,10 @@ func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, st
 			return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
 		}
 		stageImages[stage.Name] = img
+		slog.DebugContext(ctx, "stage committed",
+			"stage", stage.Name,
+			"image", img,
+		)
 	}
 
 	return ctr, nil

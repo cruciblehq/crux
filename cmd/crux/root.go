@@ -82,9 +82,9 @@ func finish(command string, err error) int {
 		slog.Info("interrupted")
 		return exitInterrupted
 	}
-	crex.LogError(slog.Default(), err)
+	crex.LogError(context.Background(), err)
 	if id, ok := crex.DetailOf(err, xhttp.RequestIDKey); ok {
-		slog.Debug("the server logged this failure", "request", id)
+		slog.Debug("the server logged this failure", xhttp.RequestIDKey, id)
 	}
 	if crex.IsReportable(err) {
 		keepReport(command, err)

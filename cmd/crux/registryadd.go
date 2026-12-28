@@ -18,7 +18,7 @@ type RegistryAddCmd struct {
 //
 // For the built-in registry only the credential is stored. The credential is read
 // from standard input, without echo on a terminal.
-func (c *RegistryAddCmd) Run(_ context.Context) error {
+func (c *RegistryAddCmd) Run(ctx context.Context) error {
 	if err := validateRegistryName(c.Name); err != nil {
 		return err
 	}
@@ -48,7 +48,7 @@ func (c *RegistryAddCmd) Run(_ context.Context) error {
 		}
 	}
 
-	slog.Info("registry added", "name", c.Name)
+	slog.InfoContext(ctx, "registry added", "name", c.Name)
 	return nil
 }
 

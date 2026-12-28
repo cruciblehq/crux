@@ -1,9 +1,11 @@
 package containerd
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/netip"
 	"path/filepath"
@@ -45,45 +47,53 @@ var everyIPv6Addr = netip.PrefixFrom(netip.IPv6Unspecified(), 0)
 // instance routes each of the container's addresses to its end of the pair.
 // Each end knows the other's link layer address from a permanent neighbor
 // entry, so nothing on the link ever needs neighbor discovery. The instance's
-// firewall drops every packet on the link ([resetFirewall]), so the container
-// reaches nothing.
+// firewall drops everything on the link except the connections that bindings
+// allow ([applyFirewall]), so a container can reach only the services its own
+// service is bound to.
 type network struct {
-	netns string       // Path of the network namespace.
+	netns string       // The network namespace's path.
 	link  string       // Name of the instance's end of the pair.
 	addrs []netip.Addr // The container's addresses, one for each address family it has.
 }
 
 // Prepares the instance for its containers' networks.
 //
-// Resets the instance's firewall to the baseline ([resetFirewall]) and the
-// directory of namespaces in runtimeDir, connects to the instance's routing
-// netlink, and chooses the instance's prefix ([newInstancePrefix]). Returns
-// the directory, the connection, and the prefix. Fails with [ErrBlueprint].
-func openNetworking(runtimeDir string) (string, *netns.Conn, netip.Prefix, error) {
+// The firewall goes back to the baseline first ([resetFirewall]), so no
+// container can reach anything. Only then is IPv6 forwarding turned on, which
+// containers need to reach each other through the instance, and which the
+// firewall limits to what bindings allow. The directory of network namespaces
+// in runtimeDir is reset, and the instance gets its network prefix
+// ([newInstancePrefix]), with one /64 of it set aside for endpoints' addresses.
+// Returns the directory, a connection to the instance's routing netlink, the
+// prefix, and the /64 for endpoints. Fails with [ErrBlueprint].
+func openNetworking(runtimeDir string) (string, *netns.Conn, netip.Prefix, netip.Prefix, error) {
 	if err := resetFirewall(); err != nil {
-		return "", nil, netip.Prefix{}, err
+		return "", nil, netip.Prefix{}, netip.Prefix{}, err
+	}
+	if err := netns.EnableForwarding(); err != nil {
+		return "", nil, netip.Prefix{}, netip.Prefix{}, crex.Wrap(ErrBlueprint, err)
 	}
 	netnsDir := filepath.Join(runtimeDir, netnsDirName)
 	if err := netns.ResetDir(netnsDir); err != nil {
-		return "", nil, netip.Prefix{}, crex.Wrap(ErrBlueprint, err)
+		return "", nil, netip.Prefix{}, netip.Prefix{}, crex.Wrap(ErrBlueprint, err)
 	}
 	links, err := netns.DialCurrent()
 	if err != nil {
-		return "", nil, netip.Prefix{}, crex.Wrap(ErrBlueprint, err)
+		return "", nil, netip.Prefix{}, netip.Prefix{}, crex.Wrap(ErrBlueprint, err)
 	}
 	prefix, err := newInstancePrefix(links)
 	if err != nil {
 		_ = links.Close()
-		return "", nil, netip.Prefix{}, err
+		return "", nil, netip.Prefix{}, netip.Prefix{}, err
 	}
-	return netnsDir, links, prefix, nil
+	return netnsDir, links, prefix, randomSubnet(prefix), nil
 }
 
 // Creates a container's network, with an address in subnet and nothing allowed.
 //
 // The network namespace gets a random name, so no container ever finds another's,
 // and a veth pair joins it to the instance. Nothing is left when creating fails.
-func (a *Agent) createNetwork(subnet netip.Prefix) (network, error) {
+func (a *Agent) createNetwork(ctx context.Context, subnet netip.Prefix) (network, error) {
 	n := network{
 		netns: filepath.Join(a.netnsDir, rand.Text()),
 		link:  randomLinkName(),
@@ -97,6 +107,11 @@ func (a *Agent) createNetwork(subnet netip.Prefix) (network, error) {
 		_ = netns.Remove(n.netns)
 		return network{}, err
 	}
+	slog.DebugContext(ctx, "network created",
+		"namespace", n.netns,
+		"link", n.link,
+		"addresses", n.addrs,
+	)
 	return n, nil
 }
 
@@ -116,8 +131,8 @@ func (a *Agent) joinNetwork(n network) error {
 	return nil
 }
 
-// Prepares the instance's end and the container's end of n's link, each with
-// a permanent neighbor entry for the other end.
+// Sets up both ends of a container's link. Each end gets a permanent neighbor
+// entry for the other, so they never need to discover each other.
 func (a *Agent) prepareBothEnds(n network) error {
 	c, err := netns.Dial(n.netns)
 	if err != nil {
@@ -138,8 +153,11 @@ func (a *Agent) prepareBothEnds(n network) error {
 	return n.prepareContainerEnd(c, instanceMAC)
 }
 
-// Brings the instance's end of n's link up, gives it [gatewayAddr], and routes
-// each of n's addresses to it, at containerMAC, the container's end.
+// Sets up the instance's end of a container's link.
+//
+// The link comes up with [gatewayAddr], and the instance gets a route to each
+// of the container's addresses through it. containerMAC, the container end's
+// link layer address, goes into the neighbor entries for those addresses.
 func (a *Agent) prepareInstanceEnd(n network, containerMAC net.HardwareAddr) error {
 	if err := a.links.SetUp(n.link); err != nil {
 		return err
@@ -158,8 +176,12 @@ func (a *Agent) prepareInstanceEnd(n network, containerMAC net.HardwareAddr) err
 	return nil
 }
 
-// Brings the container's end of n's link up through c, gives it n's addresses,
-// and routes everything through the instance's end, at instanceMAC.
+// Sets up the container's end of its link, through a connection to the
+// container's network namespace.
+//
+// The link comes up with the container's addresses, and a default route sends
+// everything to the instance's end. instanceMAC, the instance end's link layer
+// address, goes into the neighbor entry for [gatewayAddr].
 func (n network) prepareContainerEnd(c *netns.Conn, instanceMAC net.HardwareAddr) error {
 	if err := c.SetUp(containerLinkName); err != nil {
 		return err
@@ -176,16 +198,20 @@ func (n network) prepareContainerEnd(c *netns.Conn, instanceMAC net.HardwareAddr
 }
 
 // Deletes n's link, with its routes, and removes n's network namespace.
-func (a *Agent) removeNetwork(n network) error {
-	return errors.Join(
+func (a *Agent) removeNetwork(ctx context.Context, n network) error {
+	err := errors.Join(
 		a.links.DeleteLink(n.link),
 		netns.Remove(n.netns),
 	)
+	if err == nil {
+		slog.DebugContext(ctx, "network removed", "link", n.link)
+	}
+	return err
 }
 
 // Returns a random name for a link the agent adds to the instance.
 //
-// The name has 55 random bits, so no two links of the instance get the same.
+// The name has 55 random bits, so no two of the instance's links get the same.
 func randomLinkName() string {
 	random := strings.ToLower(rand.Text())
 	return fmt.Sprintf("%s%s", linkNamePrefix, random[:maxLinkNameLen-len(linkNamePrefix)])

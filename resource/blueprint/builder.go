@@ -18,7 +18,7 @@ import (
 
 const (
 	replicaSuffixLength = 4           // Length of a replica ID's random suffix.
-	localComputeHost    = "localhost" // Hostname of the single local compute in a blueprint plan.
+	localComputeHost    = "localhost" // The single local compute's hostname in a blueprint plan.
 	defaultComputeID    = "default"   // Identifier of the default compute created in a blueprint plan.
 	mainWorker          = "main"      // Name of the one worker each replica has, until services declare workers.
 )
@@ -170,7 +170,7 @@ func (b *Builder) resolveAllServices(ctx context.Context, services []manifest.Se
 	return results, nil
 }
 
-// Adds the service of each result to p, with its bindings from bindings, by
+// Adds each result's service to p, with its bindings from bindings, by
 // service ID.
 func addAllServices(p *bundle.Plan, results []serviceResult, bindings map[string]map[string]bundle.Binding) {
 	for _, r := range results {

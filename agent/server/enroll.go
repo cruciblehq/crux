@@ -18,12 +18,12 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 	proof, err := s.identity.proof(*r.TLS)
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	request, err := s.identity.request()
 	if err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	_ = xhttp.Write(w, agent.MediaTypeEnrollResponse, agent.BodyFormat, http.StatusOK, agent.EnrollResponse{

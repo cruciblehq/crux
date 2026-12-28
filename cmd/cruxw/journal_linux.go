@@ -72,13 +72,13 @@ func sealedFile(p []byte) (*os.File, error) {
 	if _, err := unix.FcntlInt(f.Fd(), unix.F_ADD_SEALS, seals); err != nil {
 		f.Close()
 		return nil, crex.From(crex.Explain(err)).
-			Reason("the memory file of the journal entry could not be sealed").
+			Reason("the journal entry's memory file could not be sealed").
 			Err()
 	}
 	return f, nil
 }
 
-// Sends the descriptor of f over the socket, as a message with no data.
+// Sends the file's descriptor over the socket, as a message with no data.
 //
 // The net package refuses messages with descriptors on a connected datagram
 // socket, so the message goes through the socket's descriptor itself.
@@ -86,7 +86,7 @@ func (j *journalWriter) sendFile(f *os.File) error {
 	raw, err := j.conn.SyscallConn()
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Reason("the descriptor of the journald socket could not be obtained").
+			Reason("the journald socket's descriptor could not be obtained").
 			Err()
 	}
 	rights := unix.UnixRights(int(f.Fd()))
@@ -100,7 +100,7 @@ func (j *journalWriter) sendFile(f *os.File) error {
 	}
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Reason("the memory file of the journal entry could not be sent to journald").
+			Reason("the journal entry's memory file could not be sent to journald").
 			Err()
 	}
 	return nil

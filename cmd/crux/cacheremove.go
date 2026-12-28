@@ -23,7 +23,7 @@ type CacheRemoveCmd struct {
 }
 
 // Executes the cache remove command.
-func (c *CacheRemoveCmd) Run(_ context.Context) error {
+func (c *CacheRemoveCmd) Run(ctx context.Context) error {
 	localCache, err := cache.Open(registryDir())
 	if err != nil {
 		return crex.From(err).
@@ -32,7 +32,7 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 	}
 	defer localCache.Close()
 
-	slog.Info("removing cache entries...")
+	slog.InfoContext(ctx, "removing cache entries...")
 
 	resType, err := manifest.ParseResourceType(c.Type)
 	if err != nil {
@@ -51,7 +51,7 @@ func (c *CacheRemoveCmd) Run(_ context.Context) error {
 		}
 	}
 
-	slog.Info("cache entries removed")
+	slog.InfoContext(ctx, "cache entries removed")
 
 	return nil
 }

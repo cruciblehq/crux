@@ -36,7 +36,7 @@ func (c *Client) ExportImage(ctx context.Context, image agent.ImageID, w io.Writ
 		return err
 	}
 	if _, err := io.Copy(w, resp.Body); err != nil {
-		return crex.Wrapf(ErrCruxd, err, "the archive of image %s could not be received", image)
+		return crex.Wrapf(ErrAgent, err, "the archive of image %s could not be received", image)
 	}
 	return nil
 }

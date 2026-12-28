@@ -3,11 +3,9 @@ package supervisor
 import (
 	"bytes"
 	"errors"
-	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/cruciblehq/crux/crex"
@@ -76,20 +74,11 @@ func newConnectorWithJournal(t *testing.T, program string) (*Connector, <-chan [
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
 	journal, entries := testJournal(t)
-	o, err := openJournaledConnector(base, program, nil, journal, slog.New(slog.NewTextHandler(testLog{t}, nil)))
+	o, err := openJournaledConnector(base, program, nil, journal)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return o, entries
-}
-
-type testLog struct {
-	t *testing.T
-}
-
-func (l testLog) Write(p []byte) (int, error) {
-	l.t.Log(strings.TrimSpace(string(p)))
-	return len(p), nil
 }
 
 func newConnector(t *testing.T, program string) *Connector {
@@ -103,7 +92,7 @@ func TestNewConnectorEmptiesDir(t *testing.T) {
 	if err := os.WriteFile(dir+"/left", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o, err := OpenConnector(dir, "/usr/local/bin/cruxw", nil, nil)
+	o, err := OpenConnector(dir, "/usr/local/bin/cruxw", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +161,7 @@ func TestDialJournal(t *testing.T) {
 }
 
 func TestDialJournalMissing(t *testing.T) {
-	o, err := openJournaledConnector(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"), nil)
+	o, err := openJournaledConnector(t.TempDir(), "/usr/local/bin/cruxw", nil, filepath.Join(t.TempDir(), "missing"))
 	if err != nil {
 		t.Fatal(err)
 	}

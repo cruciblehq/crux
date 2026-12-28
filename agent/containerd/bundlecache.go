@@ -2,6 +2,7 @@ package containerd
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"slices"
 	"time"
@@ -33,10 +34,10 @@ const (
 // imported for a blueprint about to be created. Failures are logged at debug
 // level and not returned, since the cache only saves downloads and the next
 // trim tries again.
-func (a *Agent) trimCache() {
+func (a *Agent) trimCache(ctx context.Context) {
 	usage, err := xos.DiskUsage(a.cacheDir)
 	if err != nil {
-		logHandledFailure(descTrimCache, err)
+		logHandledFailure(ctx, descTrimCache, err)
 		return
 	}
 	if usage < cacheHighWatermark {
@@ -44,7 +45,7 @@ func (a *Agent) trimCache() {
 	}
 	entries, err := a.cache.List()
 	if err != nil {
-		logHandledFailure(descTrimCache, err)
+		logHandledFailure(ctx, descTrimCache, err)
 		return
 	}
 	for _, e := range a.unusedEntries(entries, time.Now()) {
@@ -52,15 +53,15 @@ func (a *Agent) trimCache() {
 			return
 		}
 		if err := a.cache.Delete(e.Digest); err != nil {
-			logHandledFailure("cannot remove a bundle from the cache", err, "digest", e.Digest)
+			logHandledFailure(ctx, "cannot remove a bundle from the cache", err, "digest", e.Digest)
 			continue
 		}
-		slog.Info("unused bundle removed from the cache",
+		slog.InfoContext(ctx, "unused bundle removed from the cache",
 			"digest", e.Digest,
 			"reference", e.Reference,
 		)
 		if usage, err = xos.DiskUsage(a.cacheDir); err != nil {
-			logHandledFailure(descTrimCache, err)
+			logHandledFailure(ctx, descTrimCache, err)
 			return
 		}
 	}

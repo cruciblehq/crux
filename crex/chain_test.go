@@ -118,7 +118,7 @@ func TestPublicReasonCoversErrorBelow(t *testing.T) {
 		Err()
 	got, ok := PublicReason(outside)
 	if !ok || got != `version "1.x" is not valid (at release 1)` {
-		t.Errorf("PublicReason() = %q, %t, want the reason of the check", got, ok)
+		t.Errorf("PublicReason() = %q, %t, want the check's reason", got, ok)
 	}
 }
 

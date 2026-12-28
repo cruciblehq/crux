@@ -4,10 +4,10 @@ import "github.com/cruciblehq/crux/crex"
 
 // Name of a stream of process output.
 //
-// The output of a command is multiplexed over one or more named streams (not
-// just stdout and stderr). Names enclosed in angle brackets (e.g.,
-// [StreamStdout] and [StreamStderr]) are reserved by the protocol. Any other
-// name denotes a custom stream.
+// A command's output is multiplexed over one or more named streams (not just
+// stdout and stderr). Names enclosed in angle brackets (e.g., [StreamStdout]
+// and [StreamStderr]) are reserved by the protocol. Any other name denotes a
+// custom stream.
 type Stream string
 
 // Reserved protocol streams.

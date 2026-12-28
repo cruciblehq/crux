@@ -168,8 +168,8 @@ func TestExecContainerWithoutResult(t *testing.T) {
 	c := serveClient(t, mux)
 
 	_, err := c.ExecContainer(context.Background(), "c1", io.Discard, io.Discard, "x", agent.ExecOptions{})
-	if !errors.Is(err, ErrCruxd) {
-		t.Errorf("ExecContainer() = %v, want %v", err, ErrCruxd)
+	if !errors.Is(err, ErrAgent) {
+		t.Errorf("ExecContainer() = %v, want %v", err, ErrAgent)
 	}
 }
 
@@ -184,8 +184,8 @@ func TestExecContainerUnknownStream(t *testing.T) {
 	c := serveClient(t, mux)
 
 	_, err := c.ExecContainer(context.Background(), "c1", io.Discard, io.Discard, "x", agent.ExecOptions{})
-	if !errors.Is(err, ErrCruxd) {
-		t.Errorf("ExecContainer() = %v, want %v", err, ErrCruxd)
+	if !errors.Is(err, ErrAgent) {
+		t.Errorf("ExecContainer() = %v, want %v", err, ErrAgent)
 	}
 }
 

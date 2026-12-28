@@ -2,6 +2,7 @@ package crex
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -20,11 +21,29 @@ func newBufferLogger(verbose bool) (*slog.Logger, Handler, *bytes.Buffer) {
 func logged(t *testing.T, verbose bool, err error, attrs ...any) string {
 	t.Helper()
 	logger, h, buf := newBufferLogger(verbose)
-	LogError(logger, err, attrs...)
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(logger)
+	LogError(context.Background(), err, attrs...)
 	if _, ferr := h.Flush(); ferr != nil {
 		t.Fatalf("Flush() error = %v", ferr)
 	}
 	return buf.String()
+}
+
+func TestWithLogAttrs(t *testing.T) {
+	logger, h, buf := newBufferLogger(true)
+	ctx := WithLogAttrs(WithLogAttrs(context.Background(), "request_id", "r1"), "blueprint", "b1")
+	logger.InfoContext(ctx, "m")
+	if _, err := h.Flush(); err != nil {
+		t.Fatalf("Flush() error = %v", err)
+	}
+	got := buf.String()
+	if id, _ := fieldOf(got, "request_id"); id != "r1" {
+		t.Errorf("request_id = %q, want %q", id, "r1")
+	}
+	if b, _ := fieldOf(got, "blueprint"); b != "b1" {
+		t.Errorf("blueprint = %q, want %q", b, "b1")
+	}
 }
 
 func TestLogErrorWithBlame(t *testing.T) {

@@ -48,7 +48,7 @@ type options struct {
 	// Path of the cruxw program, which the agent starts for each worker to
 	// serve its socket. Whoever provisions the instance installs the program
 	// and passes its path.
-	Cruxw string `type:"existingfile" required:"" help:"Path of the cruxw program, which serves the socket of each worker."`
+	Cruxw string `type:"existingfile" required:"" help:"Path of the cruxw program, which serves each worker's socket."`
 
 	// Whether the agent refuses local resources. Instances that serve requests
 	// Crucible does not fully trust set it, so no request can make the agent

@@ -23,10 +23,10 @@ const cloneNamespaceFlags = unix.CLONE_NEWNS | unix.CLONE_NEWCGROUP | unix.CLONE
 
 // Syscalls cruxw makes once it is confined.
 //
-// They are those of the Go runtime, and those that serve the socket, read
-// the cgroups of its peers, talk to cruxd over the control connection, and
-// write to journald. clone is not listed, since [serverFilter] allows it
-// only without namespace flags.
+// They are those of the Go runtime, and those that serve the socket, read its
+// peers' cgroups, talk to cruxd over the control connection, and write to
+// journald. clone is not listed, since [serverFilter] allows it only without
+// namespace flags.
 var serverSyscalls = append([]uint32{
 	unix.SYS_ACCEPT4, unix.SYS_CLOCK_GETTIME, unix.SYS_CLOCK_NANOSLEEP,
 	unix.SYS_CLOSE, unix.SYS_EPOLL_CREATE1, unix.SYS_EPOLL_CTL, unix.SYS_EPOLL_PWAIT,

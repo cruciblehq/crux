@@ -37,7 +37,7 @@ type BlueprintList struct {
 
 // State of one replica of a blueprint on the instance.
 type ReplicaState struct {
-	ID      string        `codec:"id"`      // ID of the replica.
+	ID      string        `codec:"id"`      // The replica's ID.
 	Service string        `codec:"service"` // ID of the service the replica runs.
 	Slice   string        `codec:"slice"`   // ID of the slice the replica runs in.
 	Workers []WorkerState `codec:"workers"` // Each worker's state, in the order the replica declares them.
@@ -164,9 +164,9 @@ func BlueprintInfoFor(p *bundle.Plan, compute string) (bundle.BlueprintID, Bluep
 //
 // Every slice must be on the compute and valid ([bundle.ValidateAllSlices]).
 // Each service must be valid ([bundle.ValidateAllServices]), which requires its
-// reference to be frozen, so the instance knows the exact archive to get. The
-// compute must be set. A token needs the registry that issued it, and that
-// registry needs a token.
+// reference to be frozen, so the instance knows the exact archive to get. Every
+// binding must name only ports its service has. The compute must be set. A
+// token needs the registry that issued it, and that registry needs a token.
 func (b BlueprintInfo) Validate() error {
 	if b.Compute == "" {
 		return crex.Newf(ErrInvalidBlueprintInfo, "blueprint has no compute")
@@ -184,6 +184,29 @@ func (b BlueprintInfo) Validate() error {
 	}
 	if err := bundle.ValidateAllSlices(b.Slices, b.Services, b.Envs); err != nil {
 		return crex.Wrap(ErrInvalidBlueprintInfo, err)
+	}
+	return b.validateAllBindings()
+}
+
+// Checks that every binding names only ports its service has.
+//
+// A binding to a service on another compute can't be checked here, since the
+// description only holds the services that run on this compute.
+func (b BlueprintInfo) validateAllBindings() error {
+	byID := make(map[string]bundle.Service, len(b.Services))
+	for _, s := range b.Services {
+		byID[s.ID] = s
+	}
+	for _, s := range b.Services {
+		for name, binding := range s.Bindings {
+			target, ok := byID[binding.Service]
+			if !ok {
+				continue
+			}
+			if err := binding.ValidatePorts(target); err != nil {
+				return crex.AtName(crex.AtName(crex.Wrap(ErrInvalidBlueprintInfo, err), "dependency", name), "service", s.ID)
+			}
+		}
 	}
 	return nil
 }

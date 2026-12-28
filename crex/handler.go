@@ -178,10 +178,11 @@ func (h *handler) Enabled(_ context.Context, level slog.Level) bool {
 	return buffering || level >= h.state.level.Level()
 }
 
-// Appends a clone of the record (with local attrs merged) to the shared buffer
-// and triggers an implicit flush.
-func (h *handler) Handle(_ context.Context, record slog.Record) error {
+// Appends a clone of the record, with the attributes ctx carries and the
+// handler's own merged, to the shared buffer, and triggers an implicit flush.
+func (h *handler) Handle(ctx context.Context, record slog.Record) error {
 	newRecord := record.Clone()
+	newRecord.AddAttrs(logAttrs(ctx)...)
 	newRecord.AddAttrs(h.attrs...)
 
 	h.state.mux.Lock()

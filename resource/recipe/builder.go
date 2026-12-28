@@ -71,7 +71,10 @@ func (b *Builder) Build(ctx context.Context, recipe manifest.Recipe, entrypoint 
 // failure here is handled, and only logged at debug level.
 func (b *Builder) removeLease(ctx context.Context, lease agent.LeaseID) {
 	if err := b.agent.RemoveLease(context.WithoutCancel(ctx), lease); err != nil {
-		slog.Debug("lease of the build was not removed", "error", err)
+		slog.DebugContext(ctx, "cannot remove the build's lease",
+			"lease", lease,
+			"error", err,
+		)
 	}
 }
 

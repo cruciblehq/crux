@@ -128,8 +128,8 @@ func TestDialUnreachable(t *testing.T) {
 	srv.Close()
 
 	_, err := Dial(context.Background(), addr, tlsConfig(srv), nil)
-	if !errors.Is(err, ErrCruxd) {
-		t.Errorf("Dial() = %v, want %v", err, ErrCruxd)
+	if !errors.Is(err, ErrAgent) {
+		t.Errorf("Dial() = %v, want %v", err, ErrAgent)
 	}
 }
 
@@ -175,7 +175,7 @@ func TestHealthUnavailable(t *testing.T) {
 
 	err := c.Health(context.Background())
 	var e *agent.Error
-	if !errors.Is(err, ErrCruxd) || !errors.As(err, &e) || e.Code != agent.ErrorCodeUnavailable {
+	if !errors.Is(err, ErrAgent) || !errors.As(err, &e) || e.Code != agent.ErrorCodeUnavailable {
 		t.Errorf("Health() = %v, want an unavailable agent error", err)
 	}
 	if got := crex.BlameOf(err); got != crex.BlameSystem {
@@ -184,7 +184,7 @@ func TestHealthUnavailable(t *testing.T) {
 	if !crex.IsTransient(err) {
 		t.Error("IsTransient() = false, want true")
 	}
-	if got, want := crex.Reason(err), "a service cruxd depends on is unavailable"; got != want {
+	if got, want := crex.Reason(err), "a service the agent depends on is unavailable"; got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}
 }
@@ -204,7 +204,7 @@ func TestRefusedRequestHasNoBlame(t *testing.T) {
 		t.Errorf("BlameOf() = %q, want %q, since only the caller knows where the request came from", got, crex.BlameUnknown)
 	}
 	if got, want := crex.Reason(err), "container c1 does not exist on the instance"; got != want {
-		t.Errorf("Reason() = %q, want %q, not the message of cruxd", got, want)
+		t.Errorf("Reason() = %q, want %q, not the agent's message", got, want)
 	}
 }
 
@@ -229,8 +229,8 @@ func TestErrorAboutSubjectNotInRequest(t *testing.T) {
 	c := serveClient(t, mux)
 
 	_, err := c.ListBlueprints(context.Background())
-	if got := crex.Reason(err); got != reasonCruxdFailed {
-		t.Errorf("Reason() = %q, want %q", got, reasonCruxdFailed)
+	if got := crex.Reason(err); got != reasonAgentFailed {
+		t.Errorf("Reason() = %q, want %q", got, reasonAgentFailed)
 	}
 }
 
@@ -262,8 +262,8 @@ func TestErrorCodeSentinels(t *testing.T) {
 			if !errors.Is(err, tt.sentinel) {
 				t.Errorf("RemoveContainer() = %v, want %v", err, tt.sentinel)
 			}
-			if !errors.Is(err, ErrCruxd) {
-				t.Errorf("RemoveContainer() = %v, want %v", err, ErrCruxd)
+			if !errors.Is(err, ErrAgent) {
+				t.Errorf("RemoveContainer() = %v, want %v", err, ErrAgent)
 			}
 			var e *agent.Error
 			if !errors.As(err, &e) || e.Code != tt.code {
@@ -278,7 +278,7 @@ func TestErrorCodeWithoutSentinel(t *testing.T) {
 
 	err := c.RemoveContainer(context.Background(), "c1")
 	var e *agent.Error
-	if !errors.Is(err, ErrCruxd) || !errors.As(err, &e) || e.Code != agent.ErrorCodeInternalError {
+	if !errors.Is(err, ErrAgent) || !errors.As(err, &e) || e.Code != agent.ErrorCodeInternalError {
 		t.Errorf("RemoveContainer() = %v, want an internal_error agent error", err)
 	}
 }
@@ -307,7 +307,7 @@ func TestUnexpectedStatus(t *testing.T) {
 
 	err := c.RemoveContainer(context.Background(), "c1")
 	var e *agent.Error
-	if !errors.Is(err, ErrCruxd) || errors.As(err, &e) {
+	if !errors.Is(err, ErrAgent) || errors.As(err, &e) {
 		t.Errorf("RemoveContainer() = %v, want a transport error", err)
 	}
 }
@@ -350,7 +350,7 @@ func TestUnexpectedContentType(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, ErrCruxd) {
-		t.Errorf("CreateContainer() = %v, want %v", err, ErrCruxd)
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, ErrAgent) {
+		t.Errorf("CreateContainer() = %v, want %v", err, ErrAgent)
 	}
 }

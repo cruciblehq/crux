@@ -22,10 +22,10 @@ import (
 const (
 	descRemove = "cannot remove cgroup"
 	descStart  = "cannot start a process in a cgroup"
-	descKill   = "cannot kill the processes of a cgroup"
+	descKill   = "cannot kill a cgroup's processes"
 )
 
-// Interface files of a cgroup, in its directory.
+// A cgroup's interface files, in its directory.
 const (
 	killFile   = "cgroup.kill"   // Kills every process of the cgroup and those below it when [killValue] is written.
 	eventsFile = "cgroup.events" // The cgroup's events, one key and its value on each line.

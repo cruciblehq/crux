@@ -22,7 +22,7 @@ const programName = "cruxw"
 
 // Messages of errors from [run].
 const (
-	descServe     = "cannot serve the socket of a worker"
+	descServe     = "cannot serve a worker's socket"
 	recoveryAgent = "Leave cruxw to the agent, which starts it for each worker."
 )
 
@@ -33,8 +33,8 @@ const (
 	exitUsage   = 2 // The command line is wrong.
 )
 
-// Starts the log, reads the command line, and serves the socket of the worker
-// that the agent assigns, until the agent stops this process.
+// Starts the log, reads the command line, and serves the assigned worker's
+// socket, until the agent stops this process.
 //
 // The log goes to journald through the socket the agent hands this process.
 // Without one, it goes to standard error.
@@ -47,14 +47,14 @@ func main() {
 	journal, err := control.InheritJournal()
 	if err != nil {
 		log.Start(crex.LogOptions(opts.Log))
-		crex.LogError(log.Logger, err)
+		crex.LogError(context.Background(), err)
 	} else {
 		log.StartJournal(crex.LogOptions(opts.Log), newJournalWriter(journal))
 	}
 
 	log.Info("starting cruxw", "version", buildInfo.String())
-	if err := run(log.Logger); err != nil {
-		crex.LogError(log.Logger, err)
+	if err := run(); err != nil {
+		crex.LogError(context.Background(), err)
 		os.Exit(exitFailure)
 	}
 	log.Info("cruxw stopped")
@@ -75,7 +75,7 @@ func exitParse(code int) {
 // hands this process, and serves the socket until the agent closes the control
 // connection or a termination signal arrives. A second signal stops cruxw at
 // once.
-func run(logger *slog.Logger) error {
+func run() error {
 	if err := confine(); err != nil {
 		return crex.From(err).
 			Description(descServe).
@@ -93,5 +93,5 @@ func run(logger *slog.Logger) error {
 	defer stop()
 	context.AfterFunc(ctx, stop)
 
-	return server.Serve(ctx, listener, ctl, logger, shutdownTimeout)
+	return server.Serve(ctx, listener, ctl, shutdownTimeout)
 }

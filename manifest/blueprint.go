@@ -200,8 +200,8 @@ func validateAllBindings(s ServiceRef, ids map[string]struct{}) error {
 	return nil
 }
 
-// Fails with [ErrInvalidBlueprint] when the binding of the dependency name of
-// s names a service that is not in ids, or s itself.
+// Fails with [ErrInvalidBlueprint] when the service's binding for the
+// dependency name names a service that is not in ids, or the service itself.
 func validateBinding(s ServiceRef, name string, ids map[string]struct{}) error {
 	target := s.Bindings[name].Service
 	if target == s.ID {
@@ -216,7 +216,7 @@ func validateBinding(s ServiceRef, name string, ids map[string]struct{}) error {
 // Fails with [ErrInvalidBlueprint] when a service of the blueprint is bound by
 // more than one dependency, of the same service or of different ones.
 func (b *Blueprint) validateBoundOnce() error {
-	boundBy := make(map[string][2]string) // Service ID and dependency name of the first binding of each service.
+	boundBy := make(map[string][2]string) // Service ID and dependency name of each service's first binding.
 	for _, s := range b.Services {
 		for _, name := range slices.Sorted(maps.Keys(s.Bindings)) {
 			target := s.Bindings[name].Service

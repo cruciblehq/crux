@@ -22,12 +22,16 @@ type requestIDContextKey struct{}
 //
 // The identifier is random so it reveals nothing about the server. Handlers
 // read it with [RequestID] and the response carries it in the [HeaderRequestID]
-// header, so a client can name the request to whoever runs the server.
+// header, so a client can name the request to whoever runs the server. The
+// request's context also carries it as a log attribute under [RequestIDKey]
+// ([crex.WithLogAttrs]), so every record logged with that context names the
+// request.
 func WithRequestID(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := newRequestID()
 		w.Header().Set(HeaderRequestID, id)
-		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDContextKey{}, id)))
+		ctx := context.WithValue(r.Context(), requestIDContextKey{}, id)
+		h.ServeHTTP(w, r.WithContext(crex.WithLogAttrs(ctx, RequestIDKey, id)))
 	})
 }
 

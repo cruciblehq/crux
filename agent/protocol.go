@@ -7,7 +7,7 @@ import (
 	"github.com/cruciblehq/crux/xhttp"
 )
 
-// Version of the wire contract.
+// The wire contract's version.
 //
 // Used for compatibility between a client and the agent. Both sides exchange it
 // during the handshake, and the client refuses an agent with an incompatible
@@ -17,7 +17,7 @@ const Version = "0"
 // Default port the agent listens on.
 const DefaultPort = 2789
 
-// URL path patterns of the agent protocol.
+// The agent protocol's URL path patterns.
 //
 // Each pattern names its variable segments in braces, in the form
 // [net/http.ServeMux] accepts. Servers route on them, and clients build
@@ -32,7 +32,7 @@ const (
 	PatternLeaseImageList       = "/leases/{lease}/images"                             // Images a lease holds.
 	PatternLeaseContainerList   = "/leases/{lease}/containers"                         // Containers a lease holds.
 	PatternImage                = "/images/{image}"                                    // One image.
-	PatternImageArchive         = "/images/{image}/archive"                            // OCI archive of an image.
+	PatternImageArchive         = "/images/{image}/archive"                            // An image's OCI archive.
 	PatternImageFiles           = "/images/{image}/files"                              // Files in an image.
 	PatternImageConfig          = "/images/{image}/config"                             // An image's configuration.
 	PatternContainer            = "/containers/{container}"                            // One container.
@@ -67,17 +67,17 @@ func HealthPath() string {
 	return PatternHealth
 }
 
-// Returns the path of the handshake.
+// Returns the handshake's path.
 func HandshakePath() string {
 	return PatternHandshake
 }
 
-// Returns the path of the enrollment.
+// Returns the enrollment's path.
 func EnrollPath() string {
 	return PatternEnroll
 }
 
-// Returns the path of the installation of the agent certificate.
+// Returns the path of the agent certificate's installation.
 func CertifyPath() string {
 	return PatternCertify
 }
@@ -179,11 +179,11 @@ func BundlePath(digest string) string {
 	return xhttp.ExpandPath(PatternBundle, digest)
 }
 
-// Returns the namespace, the name, and the version of blueprint id, the
-// values of the variable segments of a blueprint path.
+// Returns the blueprint's namespace, name, and version, the values of the
+// variable segments of a blueprint path.
 //
-// The name of a valid blueprint is "namespace/name". A name without a slash
-// gives an empty namespace.
+// A valid blueprint name is "namespace/name". A name without a slash gives an
+// empty namespace.
 func blueprintSegments(id bundle.BlueprintID) []string {
 	ns, name, ok := strings.Cut(id.Name, "/")
 	if !ok {

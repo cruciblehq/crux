@@ -28,7 +28,7 @@ type BuildResult struct {
 	Manifest *manifest.Manifest // The fully resolved manifest used for the build.
 }
 
-// Where the image of a runtime or service is built and its sources are read.
+// Where a runtime's or service's image is built and its sources are read.
 type imageBuild struct {
 	src     registry.Source                            // Registry access for pulling base images.
 	dial    func(context.Context) (agent.Agent, error) // Connects to the agent that runs the build.

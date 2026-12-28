@@ -15,8 +15,8 @@ import (
 
 // Descriptions of errors from control connections.
 const (
-	descReceive = "cannot receive over the control connection of a server"
-	descOpen    = "cannot open the control connection of a server"
+	descReceive = "cannot receive over a server's control connection"
+	descOpen    = "cannot open a server's control connection"
 )
 
 // Returns the two ends of a new control connection.
@@ -77,8 +77,8 @@ func (c *Conn) receive() ([]byte, error) {
 	return msg[:n], nil
 }
 
-// Returns the size of the next message once one has arrived, without taking
-// it from the socket, or zero when the other end is closed.
+// Returns the next message's size once one has arrived, without taking it from
+// the socket, or zero when the other end is closed.
 func (c *Conn) nextSize() (int, error) {
 	raw, err := c.conn.SyscallConn()
 	if err != nil {
@@ -95,14 +95,14 @@ func (c *Conn) nextSize() (int, error) {
 	if err = errors.Join(err, peekErr); err != nil {
 		return 0, crex.From(crex.Explain(err)).
 			Description(descReceive).
-			Reason("the size of the next message could not be read from the socket").
+			Reason("the next message's size could not be read from the socket").
 			Err()
 	}
 	return size, nil
 }
 
-// Returns the size of the next message on the socket fd without taking it,
-// trying again when a signal interrupts the call.
+// Returns the next message's size on the socket fd without taking it, trying
+// again when a signal interrupts the call.
 func peekSize(fd int) (int, error) {
 	for {
 		n, _, err := unix.Recvfrom(fd, nil, unix.MSG_PEEK|unix.MSG_TRUNC)

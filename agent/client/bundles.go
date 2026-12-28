@@ -33,11 +33,11 @@ func (c *Client) ImportBundle(ctx context.Context, r io.Reader) (string, error) 
 func bundleDigest(location string) (string, error) {
 	u, err := url.Parse(location)
 	if err != nil {
-		return "", crex.Wrapf(ErrCruxd, err, "bundle location %q", location)
+		return "", crex.Wrapf(ErrAgent, err, "bundle location %q", location)
 	}
 	dir, digest := path.Split(u.Path)
 	if path.Clean(dir) != agent.BundleListPath() || digest == "" {
-		return "", crex.Newf(ErrCruxd, "bundle location %q is not the path of a bundle", location)
+		return "", crex.Newf(ErrAgent, "bundle location %q is not a bundle's path", location)
 	}
 	return digest, nil
 }

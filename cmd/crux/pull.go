@@ -24,9 +24,8 @@ type PullCmd struct {
 
 // Executes the pull command.
 //
-// The type and the reference are arguments of the user, so a type or a
-// reference that does not parse, and a refusal of the registry, are the
-// user's fault.
+// The type and the reference are the user's arguments, so a type or a reference
+// that does not parse, and the registry's refusal, are the user's fault.
 func (c *PullCmd) Run(ctx context.Context) error {
 	src, ref, err := c.resolve()
 	if err != nil {
@@ -36,15 +35,15 @@ func (c *PullCmd) Run(ctx context.Context) error {
 	if err != nil {
 		return pullError(err)
 	}
-	slog.Info("resource pulled",
+	slog.InfoContext(ctx, "resource pulled",
 		"reference", result.Reference,
 		"size", result.Size,
 	)
 	return nil
 }
 
-// Opens the registry of c and parses the reference of c for it, with the
-// type of c.
+// Opens the command's registry, and parses the command's reference for it
+// with the command's type.
 func (c *PullCmd) resolve() (registry.Source, *reference.Reference, error) {
 	resType, err := manifest.ParseResourceType(c.Type)
 	if err != nil {
@@ -78,8 +77,8 @@ func (c *PullCmd) resolve() (registry.Source, *reference.Reference, error) {
 
 // Wraps err, a failure to pull the resource, with a description.
 //
-// The reference is an argument of the user, so a release the registry does not
-// have, and a refusal of the registry, are the user's fault.
+// The reference is one of the user's arguments, so a release the registry does
+// not have, and the registry's refusal, are the user's fault.
 func pullError(err error) error {
 	if errors.Is(err, registry.ErrReleaseNotFound) {
 		return crex.From(err).

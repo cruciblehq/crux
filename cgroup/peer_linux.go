@@ -16,11 +16,11 @@ import (
 )
 
 // Description of errors from [Peer].
-const descPeer = "cannot read the cgroup of the peer"
+const descPeer = "cannot read the peer's cgroup"
 
 // Files of the proc file system that [Peer] reads.
 const (
-	fdinfoFormat     = "/proc/self/fdinfo/%d" // Facts about a file descriptor of this process, by number.
+	fdinfoFormat     = "/proc/self/fdinfo/%d" // Facts about one of this process's file descriptors, by number.
 	procCgroupFormat = "/proc/%d/cgroup"      // A process's cgroups, by process ID.
 )
 
@@ -61,7 +61,7 @@ func Peer(conn syscall.Conn) (string, error) {
 	return cgroup, nil
 }
 
-// Fails with [ErrPeerNotFound] when the process of pidfd has exited and been
+// Fails with [ErrPeerNotFound] when the pidfd's process has exited and been
 // reaped, so its process ID may name another process.
 //
 // Signal 0 checks the process without sending anything. A process that this
@@ -110,13 +110,13 @@ func peerProcess(conn syscall.Conn) (int, int, error) {
 	if err := errors.Join(ctrlErr, sockErr); err != nil {
 		return -1, 0, crex.From(crex.Explain(err)).
 			Description(descPeer).
-			Reason("the kernel did not report the peer of the connection").
+			Reason("the kernel did not report the connection's peer").
 			Err()
 	}
 	return pidfd, pid, nil
 }
 
-// Returns the process ID pidfd refers to, from the fdinfo of pidfd.
+// Returns the process ID pidfd refers to, from the pidfd's fdinfo.
 //
 // The kernel reports -1 for a process that exited.
 func pidOf(pidfd int) (int, error) {
@@ -143,7 +143,7 @@ func pidOf(pidfd int) (int, error) {
 	}
 	return 0, crex.Fail(nil).
 		Description(descPeer).
-		Reason("the kernel did not report the process of a pidfd").
+		Reason("the kernel did not report a pidfd's process").
 		Err()
 }
 

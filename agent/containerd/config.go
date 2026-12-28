@@ -35,8 +35,8 @@ type Config struct {
 	LocalResources bool
 }
 
-// Checks that every directory and socket of c is a clean absolute path, and
-// that c names a namespace.
+// Checks that every one of the configuration's directories and sockets is a
+// clean absolute path, and that the configuration names a namespace.
 //
 // Fails with [ErrInvalidConfig].
 func (c Config) Validate() error {

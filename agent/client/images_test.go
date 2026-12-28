@@ -43,8 +43,8 @@ func TestImportImageStatusOK(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.ImportImage(context.Background(), "l1", strings.NewReader("archive")); !errors.Is(err, ErrCruxd) {
-		t.Errorf("ImportImage() = %v, want %v", err, ErrCruxd)
+	if _, err := c.ImportImage(context.Background(), "l1", strings.NewReader("archive")); !errors.Is(err, ErrAgent) {
+		t.Errorf("ImportImage() = %v, want %v", err, ErrAgent)
 	}
 }
 

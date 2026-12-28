@@ -17,7 +17,7 @@ type LocalRestartCmd struct{}
 
 // Stops the local instance if it is running, then starts it, keeping its data.
 func (c *LocalRestartCmd) Run(ctx context.Context) error {
-	slog.Info("restarting local instance...")
+	slog.InfoContext(ctx, "restarting local instance...")
 
 	p, err := providerFor(compute.Local)
 	if err != nil {
@@ -42,6 +42,6 @@ func (c *LocalRestartCmd) Run(ctx context.Context) error {
 		return localRestartError(err)
 	}
 
-	slog.Info("local instance restarted")
+	slog.InfoContext(ctx, "local instance restarted")
 	return nil
 }

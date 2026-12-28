@@ -145,7 +145,7 @@ func awaitError(ctx context.Context, err error) error {
 	return crex.From(err).
 		Is(retry.ErrTimeout).
 		Description("cannot reach the instance").
-		Reason("cruxd did not become healthy within %s", crex.Safe(instanceReadyTimeout)).
+		Reason("the agent did not become healthy within %s", crex.Safe(instanceReadyTimeout)).
 		Recovery("Recreate the instance, then try again.").
 		Err()
 }

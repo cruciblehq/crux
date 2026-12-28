@@ -9,7 +9,7 @@ import (
 
 // The interface for an agent on one instance.
 //
-// Methods of this interface take the identity of what they act uppon. IDs for
+// This interface's methods take the identity of what they act uppon. IDs for
 // leases, images, and containers are assigned by the agent; IDs for blueprints
 // are assigned by the client. A method that acts on an entity that the instance
 // doesn't know fails with an error. Requests are not idempotent. After calling
@@ -117,18 +117,18 @@ type Agent interface {
 	//
 	// The agent gets every service's image: pulls a service in a registry, and
 	// finds a local resource imported with [Agent.ImportBundle]. It keeps the
-	// blueprint, without its token, across restarts of the agent and instance.
-	// Fails with [ErrBlueprintExists] when the instance has the blueprint,
-	// since a blueprint never changes, and [ErrInvalidDigest] when an archive
-	// does not have the digest its reference names.
+	// blueprint, without its token, across the agent's and the instance's
+	// restarts. Fails with [ErrBlueprintExists] when the instance has the
+	// blueprint, since a blueprint never changes, and [ErrInvalidDigest] when
+	// an archive does not have the digest its reference names.
 	CreateBlueprint(ctx context.Context, id bundle.BlueprintID, info BlueprintInfo) error
 
 	// Starts the blueprint.
 	//
 	// Sets up its slices and starts every replica's workers, each from its
 	// image with a new writable layer. A worker that exits is started again.
-	// The blueprint keeps running across restarts of the agent and the instance.
-	// Fails with [ErrBlueprintRunning] when the blueprint is running.
+	// The blueprint keeps running across the agent's and the instance's
+	// restarts. Fails with [ErrBlueprintRunning] when the blueprint is running.
 	StartBlueprint(ctx context.Context, id bundle.BlueprintID) error
 
 	// Stops the blueprint's workers.
@@ -143,7 +143,7 @@ type Agent interface {
 	// Returns the blueprints on the instance, ordered by name and version.
 	ListBlueprints(ctx context.Context) ([]bundle.BlueprintID, error)
 
-	// Removes the slices, images, and record of the blueprint.
+	// Removes the blueprint's slices, images, and record.
 	//
 	// Fails with [ErrBlueprintRunning] when the blueprint is running.
 	RemoveBlueprint(ctx context.Context, id bundle.BlueprintID) error

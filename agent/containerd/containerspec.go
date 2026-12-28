@@ -50,10 +50,11 @@ func withImageCommand(img containerd.Image) oci.SpecOpts {
 	}
 }
 
-// Sets the main process to execute command with opts.Shell, or the default
-// shell, and applies opts over the options the process has.
+// Makes the container's only process a shell running command.
 //
-// Fails when opts names a user that does not parse.
+// The shell is opts.Shell, or the default one when opts names none. The
+// environment, working directory, and user in opts replace the container's
+// own. Fails when opts names a user that cannot be parsed.
 func withCommand(command string, opts agent.ExecOptions) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		s.Process.Terminal = false
@@ -62,9 +63,11 @@ func withCommand(command string, opts agent.ExecOptions) oci.SpecOpts {
 	}
 }
 
-// Fails when the main process has no command, since nothing would run.
+// Refuses to start a container that would have nothing to run.
 //
-// img names the image the container is created from, for the error.
+// A worker runs its image's entrypoint and command. An image with neither
+// would leave the container empty, so this fails, naming img, the image the
+// container comes from, so the user can see which service is at fault.
 func withCommandRequired(img string) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		if s.Process == nil || len(s.Process.Args) == 0 {
@@ -104,8 +107,8 @@ func applyProcessOptions(proc *specs.Process, opts *agent.ExecOptions) error {
 	return nil
 }
 
-// Applies the environment, working directory, and user of opts to the main
-// process of the specification.
+// Applies the environment, working directory, and user of opts to the
+// specification's main process.
 func withProcessOptions(opts agent.ExecOptions) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		return applyProcessOptions(s.Process, &opts)

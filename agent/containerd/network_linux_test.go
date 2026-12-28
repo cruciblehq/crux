@@ -3,6 +3,7 @@
 package containerd
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"net/netip"
@@ -90,7 +91,7 @@ func TestCreateNetwork(t *testing.T) {
 	requireNetworkRoot(t)
 	a, _ := testNetworkAgent(t)
 	subnet := netip.MustParsePrefix("fd12:3456:789a:1::/64")
-	n, err := a.createNetwork(subnet)
+	n, err := a.createNetwork(context.Background(), subnet)
 	if err != nil {
 		t.Fatalf("createNetwork() = %v", err)
 	}
@@ -113,11 +114,11 @@ func TestCreateNetwork(t *testing.T) {
 func TestRemoveNetwork(t *testing.T) {
 	requireNetworkRoot(t)
 	a, _ := testNetworkAgent(t)
-	n, err := a.createNetwork(netip.MustParsePrefix("fd12:3456:789a:1::/64"))
+	n, err := a.createNetwork(context.Background(), netip.MustParsePrefix("fd12:3456:789a:1::/64"))
 	if err != nil {
 		t.Fatalf("createNetwork() = %v", err)
 	}
-	if err := a.removeNetwork(n); err != nil {
+	if err := a.removeNetwork(context.Background(), n); err != nil {
 		t.Fatalf("removeNetwork() = %v", err)
 	}
 	if got, host := instancePrefixes(t, a), netip.PrefixFrom(n.addrs[0], 128); slices.Contains(got, host) {

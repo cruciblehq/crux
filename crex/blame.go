@@ -3,9 +3,9 @@ package crex
 // Who is at fault for a failure.
 //
 // Blame decides how a failure is handled: whether its cause is shown, whether
-// it is logged as a failure of the program, and whether it is worth a report
-// to the developers. Sometimes nobody can know: a disk may be full because of
-// the program or because of anything else on it. The zero value is [BlameUnknown].
+// it is logged as the program's failure, and whether it is worth a report to
+// the developers. Sometimes nobody can know: a disk may be full because of the
+// program or because of anything else on it. The zero value is [BlameUnknown].
 type Blame string
 
 const (

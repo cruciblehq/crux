@@ -3,6 +3,7 @@
 package containerd
 
 import (
+	"context"
 	"net"
 	"net/netip"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/cruciblehq/crux/agent/containerd/netns"
+	"github.com/cruciblehq/crux/manifest"
 )
 
 // Longest wait for a connection the firewall drops.
@@ -87,11 +89,15 @@ func listenIn(t *testing.T, path string) net.Listener {
 
 func dialGatewayFrom(t *testing.T, path string, port int) error {
 	t.Helper()
+	return dialFrom(t, path, gatewayAddr.WithZone(containerLinkName), port)
+}
+
+func dialFrom(t *testing.T, path string, addr netip.Addr, port int) error {
+	t.Helper()
 	var err error
 	inNamespace(t, path, func() {
-		addr := net.JoinHostPort(gatewayAddr.WithZone(containerLinkName).String(), strconv.Itoa(port))
 		var conn net.Conn
-		conn, err = net.DialTimeout("tcp6", addr, droppedDialTimeout)
+		conn, err = net.DialTimeout("tcp6", net.JoinHostPort(addr.String(), strconv.Itoa(port)), droppedDialTimeout)
 		if err == nil {
 			_ = conn.Close()
 		}
@@ -99,7 +105,39 @@ func dialGatewayFrom(t *testing.T, path string, port int) error {
 	return err
 }
 
-func TestApplyBaselineFirewall(t *testing.T) {
+func acceptAll(ln net.Listener) {
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+}
+
+func testNetwork(t *testing.T, a *Agent) network {
+	t.Helper()
+	n, err := a.createNetwork(context.Background(), netip.MustParsePrefix("fd12:3456:789a:1::/64"))
+	if err != nil {
+		t.Fatalf("createNetwork() = %v", err)
+	}
+	return n
+}
+
+func forwardingAgent(t *testing.T) (*Agent, string) {
+	t.Helper()
+	a, instancePath := testNetworkAgent(t)
+	inNamespace(t, instancePath, func() {
+		if err := netns.EnableForwarding(); err != nil {
+			t.Errorf("EnableForwarding() = %v", err)
+		}
+	})
+	return a, instancePath
+}
+
+func TestApplyFirewallBaseline(t *testing.T) {
 	requireNetworkRoot(t)
 	dir := t.TempDir()
 	resetNamespaceDir(t, dir)
@@ -109,15 +147,15 @@ func TestApplyBaselineFirewall(t *testing.T) {
 	}
 	c := firewallIn(t, path)
 	for range 2 {
-		if err := applyBaselineFirewall(c); err != nil {
-			t.Fatalf("applyBaselineFirewall() = %v", err)
+		if err := applyFirewall(c, nil); err != nil {
+			t.Fatalf("applyFirewall() = %v", err)
 		}
 	}
 	chains, err := c.ListChainsOfTableFamily(nftables.TableFamilyINet)
 	if err != nil {
 		t.Fatalf("ListChainsOfTableFamily() = %v", err)
 	}
-	want := map[string]int{"input": 1, "output": 1, "forward": 2}
+	want := map[string]int{"input": 1, "output": 2, "forward": 3, "prerouting": 0}
 	for _, ch := range chains {
 		if ch.Table.Name != firewallTable {
 			continue
@@ -139,7 +177,7 @@ func TestApplyBaselineFirewall(t *testing.T) {
 func TestBaselineFirewallClosesTheInstance(t *testing.T) {
 	requireNetworkRoot(t)
 	a, instancePath := testNetworkAgent(t)
-	n, err := a.createNetwork(netip.MustParsePrefix("fd12:3456:789a:1::/64"))
+	n, err := a.createNetwork(context.Background(), netip.MustParsePrefix("fd12:3456:789a:1::/64"))
 	if err != nil {
 		t.Fatalf("createNetwork() = %v", err)
 	}
@@ -157,10 +195,75 @@ func TestBaselineFirewallClosesTheInstance(t *testing.T) {
 	if err := dialGatewayFrom(t, n.netns, port); err != nil {
 		t.Fatalf("dial before the firewall = %v, want a connection", err)
 	}
-	if err := applyBaselineFirewall(firewallIn(t, instancePath)); err != nil {
-		t.Fatalf("applyBaselineFirewall() = %v", err)
+	if err := applyFirewall(firewallIn(t, instancePath), nil); err != nil {
+		t.Fatalf("applyFirewall() = %v", err)
 	}
 	if err := dialGatewayFrom(t, n.netns, port); err == nil {
 		t.Error("dial after the firewall = nil, want it dropped")
+	}
+}
+
+func endpointTest(t *testing.T) (*Agent, string, network, network, endpointRule) {
+	t.Helper()
+	a, instancePath := forwardingAgent(t)
+	client := testNetwork(t, a)
+	member := testNetwork(t, a)
+	ln := listenIn(t, member.netns)
+	acceptAll(ln)
+	rule := endpointRule{
+		addr: netip.MustParseAddr("fd12:3456:789a:ffff::1"),
+		port: manifest.Port{
+			Number:   uint16(ln.Addr().(*net.TCPAddr).Port),
+			Protocol: manifest.ProtocolTCP,
+		},
+		members: member.addrs,
+		clients: []network{client},
+	}
+	return a, instancePath, client, member, rule
+}
+
+func TestFirewallPassesClientToMember(t *testing.T) {
+	requireNetworkRoot(t)
+	_, instancePath, client, _, rule := endpointTest(t)
+	if err := applyFirewall(firewallIn(t, instancePath), []endpointRule{rule}); err != nil {
+		t.Fatalf("applyFirewall() = %v", err)
+	}
+	if err := dialFrom(t, client.netns, rule.addr, int(rule.port.Number)); err != nil {
+		t.Errorf("dial to the endpoint = %v, want a connection", err)
+	}
+}
+
+func TestFirewallRefusesOtherContainer(t *testing.T) {
+	requireNetworkRoot(t)
+	a, instancePath, _, _, rule := endpointTest(t)
+	other := testNetwork(t, a)
+	if err := applyFirewall(firewallIn(t, instancePath), []endpointRule{rule}); err != nil {
+		t.Fatalf("applyFirewall() = %v", err)
+	}
+	if err := dialFrom(t, other.netns, rule.addr, int(rule.port.Number)); err == nil {
+		t.Error("dial from a container that is not a client = nil, want it refused")
+	}
+}
+
+func TestFirewallRefusesMemberAddress(t *testing.T) {
+	requireNetworkRoot(t)
+	_, instancePath, client, member, rule := endpointTest(t)
+	if err := applyFirewall(firewallIn(t, instancePath), []endpointRule{rule}); err != nil {
+		t.Fatalf("applyFirewall() = %v", err)
+	}
+	if err := dialFrom(t, client.netns, member.addrs[0], int(rule.port.Number)); err == nil {
+		t.Error("dial to the member's own address = nil, want it refused")
+	}
+}
+
+func TestFirewallRefusesEndpointWithoutMembers(t *testing.T) {
+	requireNetworkRoot(t)
+	_, instancePath, client, _, rule := endpointTest(t)
+	rule.members = nil
+	if err := applyFirewall(firewallIn(t, instancePath), []endpointRule{rule}); err != nil {
+		t.Fatalf("applyFirewall() = %v", err)
+	}
+	if err := dialFrom(t, client.netns, rule.addr, int(rule.port.Number)); err == nil {
+		t.Error("dial to an endpoint without members = nil, want it refused")
 	}
 }

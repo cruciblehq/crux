@@ -46,6 +46,7 @@ func (a *Agent) CreateLease(ctx context.Context) (_ agent.LeaseID, err error) {
 	context.AfterFunc(ctx, func() {
 		a.endLease(id)
 	})
+	slog.DebugContext(ctx, "lease created", "lease", id)
 	return id, nil
 }
 
@@ -75,11 +76,19 @@ func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 			errs = append(errs, crex.Wrapf(ErrContainer, err, "image %s could not be deleted", img))
 		}
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
+	slog.DebugContext(ctx, "lease removed",
+		"lease", id,
+		"containers", len(ctrs),
+		"images", len(imgs),
+	)
+	return nil
 }
 
-// Forgets the lease id with its containers, and returns them with the images
-// of the lease that no other lease holds.
+// Forgets the lease id with its containers, and returns them with the lease's
+// images that no other lease holds.
 //
 // Fails with [agent.ErrLeaseNotFound] when there is no such
 // lease.
@@ -195,14 +204,15 @@ func (a *Agent) endLease(id agent.LeaseID) {
 // A lease removed meanwhile, or an agent closed meanwhile, is not a failure:
 // cruxd removes what is left at its next start.
 func (a *Agent) removeEndedLease(id agent.LeaseID) {
+	ctx := crex.WithLogAttrs(context.Background(), "lease", id)
 	err := crex.Catch(func() error {
-		return a.RemoveLease(context.Background(), id)
+		return a.RemoveLease(ctx, id)
 	})
 	switch {
 	case err == nil:
-		slog.Info("lease removed after its client ended it", "lease", id)
+		slog.InfoContext(ctx, "lease removed after its client ended it")
 	case errors.Is(err, agent.ErrLeaseNotFound), errors.Is(err, agent.ErrClosed):
 	default:
-		logFailure("cannot remove a lease its client ended", recoveryLease, err, "lease", id)
+		logFailure(ctx, "cannot remove a lease its client ended", recoveryLease, err)
 	}
 }

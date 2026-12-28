@@ -116,8 +116,11 @@ func createRelease(ctx context.Context, client *Client, cacheDir string, ref *re
 	}
 
 	if err := updateLocalCache(cacheDir, ref.String(), archive, created.Digest); err != nil {
-		// Cache errors are just logged, since the release was created.
-		slog.Error("failed to update local cache", "error", err)
+		// The release was created, so the cache only saves a later download.
+		slog.DebugContext(ctx, "cannot add the pushed bundle to the local cache",
+			"reference", ref.String(),
+			"error", err,
+		)
 	}
 
 	return nil

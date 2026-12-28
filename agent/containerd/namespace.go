@@ -79,8 +79,8 @@ func (a *Agent) removeBlueprintNamespace(ctx context.Context, ns string) error {
 	return removeNamespaceCgroup(ns)
 }
 
-// Removes every image in the namespace of ctx, waiting for the garbage
-// collector to release its content.
+// Removes every image in ctx's namespace, waiting for the garbage collector to
+// release its content.
 func (a *Agent) removeAllImages(ctx context.Context) error {
 	is := a.conn.ImageService()
 	imgs, err := is.List(ctx)
@@ -127,7 +127,7 @@ func (a *Agent) removeAllContainerRecords(ctx context.Context) error {
 	return nil
 }
 
-// Removes every lease in the namespace of ctx.
+// Removes every lease in ctx's namespace.
 func (a *Agent) removeAllLeases(ctx context.Context) error {
 	ls := a.conn.LeasesService()
 	all, err := ls.List(ctx)
@@ -142,7 +142,7 @@ func (a *Agent) removeAllLeases(ctx context.Context) error {
 	return nil
 }
 
-// Removes every active (writable) snapshot in the namespace of ctx.
+// Removes every active (writable) snapshot in ctx's namespace.
 func (a *Agent) removeAllWritableSnapshots(ctx context.Context) error {
 	sn := a.conn.SnapshotService(overlayfsSnapshotter)
 	var active []string

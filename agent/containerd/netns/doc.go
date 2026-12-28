@@ -10,8 +10,8 @@
 //
 // The directory that holds the namespaces is reset with [ResetDir] before use.
 // It becomes a shared mount, so a namespace removed there is also removed from
-// the mount namespaces of containers, which start as copies of the instance's
-// mounts, and the namespaces an earlier user left in it are removed.
+// containers' mount namespaces, which start as copies of the instance's mounts,
+// and the namespaces an earlier user left in it are removed.
 //
 // A [Conn] changes and lists one namespace's links, addresses, and routes
 // through the kernel's routing netlink. [Dial] connects to a namespace

@@ -35,9 +35,15 @@ func EnableLoopback(_ string) error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
 }
 
-// Writes a setting of a network namespace. Only Linux has network namespaces,
-// so this fails with [ErrUnsupportedPlatform].
+// Writes a network namespace's setting. Only Linux has network namespaces, so
+// this fails with [ErrUnsupportedPlatform].
 func WriteSysctl(_, _, _ string) error {
+	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
+}
+
+// Turns on IPv6 forwarding. Only Linux has network namespaces, so this fails
+// with [ErrUnsupportedPlatform].
+func EnableForwarding() error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
 }
 

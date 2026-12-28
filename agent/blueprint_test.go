@@ -137,6 +137,24 @@ func TestBlueprintInfoValidate_ReplicaOfMissingService(t *testing.T) {
 	}
 }
 
+func TestBlueprintInfoValidate_BindingToUnservedPort(t *testing.T) {
+	b := validBlueprintInfo()
+	b.Services = append(b.Services, bundle.Service{ID: "db", Ref: "acme/db 1.0.0 sha256:def"})
+	b.Services[0].Bindings = map[string]bundle.Binding{"db": {Service: "db", Ports: []string{"sql"}}}
+	err := b.Validate()
+	if !errors.Is(err, ErrInvalidBlueprintInfo) || !errors.Is(err, bundle.ErrInvalidBinding) {
+		t.Errorf("Validate() = %v, want %v and %v", err, ErrInvalidBlueprintInfo, bundle.ErrInvalidBinding)
+	}
+}
+
+func TestBlueprintInfoValidate_BindingToServiceOnOtherCompute(t *testing.T) {
+	b := validBlueprintInfo()
+	b.Services[0].Bindings = map[string]bundle.Binding{"db": {Service: "db", Ports: []string{"sql"}}}
+	if err := b.Validate(); err != nil {
+		t.Errorf("Validate() = %v, want nil", err)
+	}
+}
+
 func TestBlueprintInfoValidate_TokenWithRegistry(t *testing.T) {
 	b := validBlueprintInfo()
 	b.Token, b.TokenRegistry = "token", "https://hub.example.com"

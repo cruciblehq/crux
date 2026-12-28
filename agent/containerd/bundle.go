@@ -3,6 +3,7 @@ package containerd
 import (
 	"context"
 	"io"
+	"log/slog"
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
@@ -14,9 +15,9 @@ import (
 // it by its digest when a service names that local resource frozen to the
 // digest, so the agent never reads the local file itself. Refused with
 // [agent.ErrUnsupportedLocalResource] when the agent does not accept local
-// resources. Returns the digest of the bundle in the cache. The bundle cache
-// is trimmed afterwards ([Agent.trimCache]).
-func (a *Agent) ImportBundle(_ context.Context, r io.Reader) (_ string, err error) {
+// resources. Returns the bundle's digest in the cache. The bundle cache is
+// trimmed afterwards ([Agent.trimCache]).
+func (a *Agent) ImportBundle(ctx context.Context, r io.Reader) (_ string, err error) {
 	defer describe(&err, "cannot import a bundle")
 	if err := a.checkOpen(); err != nil {
 		return "", err
@@ -28,6 +29,7 @@ func (a *Agent) ImportBundle(_ context.Context, r io.Reader) (_ string, err erro
 	if err != nil {
 		return "", crex.Wrap(ErrImport, err)
 	}
-	a.trimCache()
+	slog.DebugContext(ctx, "bundle cached", "digest", entry.Digest)
+	a.trimCache(ctx)
 	return entry.Digest, nil
 }

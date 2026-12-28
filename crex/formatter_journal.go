@@ -67,7 +67,7 @@ func (f *JournalFormatter) Write(w io.Writer, rctx *RecordContext) error {
 	return nil
 }
 
-// Returns the priority of a journal entry at level.
+// Returns a journal entry's priority at level.
 func journalPriority(level slog.Level) int {
 	switch {
 	case level >= slog.LevelError:

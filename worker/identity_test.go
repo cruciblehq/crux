@@ -1,10 +1,8 @@
 package worker
 
 import (
-	"bytes"
 	"errors"
-	"log/slog"
-	"strings"
+	"slices"
 	"testing"
 
 	"github.com/cruciblehq/crux/crex"
@@ -43,11 +41,9 @@ func TestIdentityValidate_NoWorker(t *testing.T) {
 	}
 }
 
-func TestIdentityLogValue(t *testing.T) {
-	var out bytes.Buffer
-	slog.New(slog.NewTextHandler(&out, nil)).Info("m", "worker", validIdentity())
-	want := "worker.blueprint=acme.shop.1.0.0 worker.service=api worker.replica=api-1 worker.worker=main"
-	if !strings.Contains(out.String(), want) {
-		t.Errorf("log = %q, want it to hold %q", out.String(), want)
+func TestIdentityLogAttrs(t *testing.T) {
+	want := []any{"blueprint", "acme.shop.1.0.0", "service", "api", "replica", "api-1", "worker", "main"}
+	if got := validIdentity().LogAttrs(); !slices.Equal(got, want) {
+		t.Errorf("LogAttrs() = %v, want %v", got, want)
 	}
 }

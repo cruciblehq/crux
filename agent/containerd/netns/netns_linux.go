@@ -4,9 +4,12 @@ package netns
 
 import (
 	"errors"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"golang.org/x/sys/unix"
 
@@ -14,16 +17,34 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Descriptions of errors from [ResetDir], [Create], [WriteSysctl], and
-// [Remove].
+// Descriptions of errors from [ResetDir], [Create], [WriteSysctl], [Remove],
+// and [EnableForwarding].
 const (
-	descReset       = "cannot reset the directory of network namespaces"
-	descCreate      = "cannot create a network namespace"
-	descWriteSysctl = "cannot change a setting of a network namespace"
-	descRemove      = "cannot remove a network namespace"
+	descReset            = "cannot reset the directory of network namespaces"
+	descCreate           = "cannot create a network namespace"
+	descWriteSysctl      = "cannot change a network namespace's setting"
+	descEnableForwarding = "cannot turn on IPv6 forwarding"
+	descRemove           = "cannot remove a network namespace"
 )
 
-// File of the calling thread that refers to its network namespace.
+// Directory below [sysctlDir] with a folder of IPv6 settings for each link.
+// It also has the folders [allLinks], which applies to every link, and
+// "default", which new links start from.
+const ipv6ConfDir = "net/ipv6/conf"
+
+// Folder of [ipv6ConfDir] whose settings apply to every link at once.
+const allLinks = "all"
+
+// The IPv6 settings this package changes, and the values it writes to them.
+const (
+	settingForwarding       = "forwarding" // Whether the link forwards packets.
+	settingAcceptRA         = "accept_ra"  // Whether the link takes router advertisements.
+	forwardingOn            = "1"          // Turns forwarding on.
+	acceptRA                = "1"          // Takes router advertisements, but only while forwarding is off.
+	acceptRAWhileForwarding = "2"          // Takes router advertisements even while forwarding is on.
+)
+
+// The calling thread's network namespace, as a file.
 const threadNamespace = "/proc/thread-self/ns/net"
 
 // Directory of the kernel's settings. The settings below its net directory
@@ -150,6 +171,61 @@ func writeSysctl(name, value string) error {
 			Err()
 	}
 	return nil
+}
+
+// Turns on IPv6 forwarding in the calling thread's network namespace.
+//
+// Turning forwarding on has a side effect: a link stops accepting router
+// advertisements, which is how many networks give a machine its IPv6 routes.
+// To keep them, every link that accepts router advertisements now, and the
+// default for links created later, is first told to keep accepting them while
+// forwarding.
+func EnableForwarding() error {
+	entries, err := os.ReadDir(filepath.Join(sysctlDir, ipv6ConfDir))
+	if err != nil {
+		return crex.From(crex.Explain(err)).
+			Description(descEnableForwarding).
+			Reason("the links' IPv6 settings could not be listed").
+			Err()
+	}
+	for _, e := range entries {
+		if e.Name() == allLinks {
+			continue
+		}
+		if err := keepRouterAdvertisements(e.Name()); err != nil {
+			return crex.From(err).
+				Description(descEnableForwarding).
+				Err()
+		}
+	}
+	if err := writeSysctl(path.Join(ipv6ConfDir, allLinks, settingForwarding), forwardingOn); err != nil {
+		return crex.From(err).
+			Description(descEnableForwarding).
+			Err()
+	}
+	return nil
+}
+
+// Tells a link that accepts router advertisements to keep accepting them
+// once forwarding is on. Links that don't accept them are left as they are.
+//
+// link is the link's folder name below [ipv6ConfDir]. A link that has gone
+// away since the folders were listed is skipped.
+func keepRouterAdvertisements(link string) error {
+	name := path.Join(ipv6ConfDir, link, settingAcceptRA)
+	value, err := os.ReadFile(filepath.Join(sysctlDir, name))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return crex.From(crex.Explain(err)).
+			Reason("setting %s could not be read", name).
+			Err()
+	}
+	if strings.TrimSpace(string(value)) != acceptRA {
+		return nil
+	}
+	return writeSysctl(name, acceptRAWhileForwarding)
 }
 
 // Runs fn on a thread locked to a goroutine of its own, then moves the thread

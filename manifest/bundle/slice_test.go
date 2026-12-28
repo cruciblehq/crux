@@ -92,6 +92,16 @@ func TestValidateAllSlices_UnknownEnv(t *testing.T) {
 	}
 }
 
+func TestValidateAllSlices_PortsWithSeveralWorkers(t *testing.T) {
+	s := validSlice()
+	s.Replicas[0].Workers = []Worker{{Name: "main"}, {Name: "aux"}}
+	services := testServices()
+	services[0].Ingress = manifest.Ingress{"http": {Number: 80, Protocol: manifest.ProtocolTCP}}
+	if err := ValidateAllSlices(map[string]Slice{"slice-1": s}, services, testEnvs()); !errors.Is(err, ErrInvalidReplica) {
+		t.Errorf("ValidateAllSlices() = %v, want %v", err, ErrInvalidReplica)
+	}
+}
+
 func TestValidateAllSlices_SameReplicaIDTwice(t *testing.T) {
 	slices := map[string]Slice{
 		"s1": validSlice(),

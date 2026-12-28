@@ -18,13 +18,13 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// User and group IDs in a block, the full range of a user namespace.
+// User and group IDs in a block, a user namespace's full range.
 const blockSize = 65536
 
 // First user and group ID the agent assigns, the first ID of block 1.
 //
-// The IDs of the operating system are fixed when the machine image is built
-// and lie below it, in block 0. The agent assigns every other one.
+// The operating system's IDs are fixed when the machine image is built and
+// lie below it, in block 0. The agent assigns every other one.
 const firstID = blockSize
 
 // Index of the first block the agent assigns.
@@ -35,7 +35,7 @@ const firstBlock = firstID / blockSize
 const lastBlock = 65534
 
 // IDs a container maps from its ID 0. These are every ID of its block but the
-// last, which is the ID of the server of its worker's socket.
+// last, which its worker's server runs as.
 const mappedIDs = blockSize - 1
 
 // containerd's form of an ID mapping in a snapshot label, with the first
@@ -43,20 +43,20 @@ const mappedIDs = blockSize - 1
 const snapshotMappingFormat = "%d:%d:%d"
 
 // Description of errors from [CheckIDs].
-const descCheckIDs = "cannot take the user and group IDs of the agent"
+const descCheckIDs = "cannot take the agent's user and group IDs"
 
 // Directory of the files that give the instance's users and groups.
 const etcDir = "/etc"
 
 // Block of [blockSize] user and group IDs, identified by its first ID.
 //
-// A container maps its IDs 0 to [mappedIDs] - 1 onto the block, in order. The
-// server of a worker's socket runs as the block's last ID, which no process
-// in the worker's containers can become.
+// A container maps its IDs 0 to [mappedIDs] - 1 onto the block, in order. A
+// worker's server runs as the block's last ID, which no process in the worker's
+// containers can become.
 type idBlock uint32
 
-// Returns the user and group ID of the server of the socket of the worker
-// that holds b.
+// Returns the user and group ID that the worker's server runs as, for the
+// worker that holds the block.
 func (b idBlock) serverID() uint32 {
 	return uint32(b) + mappedIDs
 }
@@ -123,12 +123,12 @@ func (p *idBlocks) release(b idBlock) {
 	p.free = append(p.free, b)
 }
 
-// Checks that no user, group, or subordinate ID range of the instance reaches
-// the IDs the agent assigns, from 65536 up.
+// Checks that none of the instance's user, group, or subordinate ID ranges
+// reaches the IDs the agent assigns, from 65536 up.
 //
 // Reads passwd, group, subuid, and subgid in /etc. A missing file holds no
 // IDs. Fails with [ErrIDExists] naming the first entry that reaches them,
-// since a process with that ID could act as the server of another worker.
+// since a process with that ID could act as another worker's server.
 func CheckIDs() error {
 	return checkIDs(etcDir)
 }

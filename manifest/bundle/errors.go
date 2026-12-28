@@ -5,6 +5,7 @@ import "github.com/cruciblehq/crux/crex"
 var (
 	ErrInvalidPlan           = crex.New("invalid plan")
 	ErrInvalidService        = crex.New("invalid service")
+	ErrInvalidBinding        = crex.New("invalid binding")
 	ErrInvalidInfrastructure = crex.New("invalid infrastructure")
 	ErrInvalidCompute        = crex.New("invalid compute")
 	ErrInvalidReplica        = crex.New("invalid replica")

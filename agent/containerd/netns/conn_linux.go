@@ -361,7 +361,7 @@ func (c *Conn) link(desc, name string) (*rtnetlink.LinkMessage, error) {
 		Err()
 }
 
-// Returns the address family of addr.
+// Returns the address's family.
 func family(addr netip.Addr) uint8 {
 	if addr.Is4() {
 		return unix.AF_INET
@@ -369,7 +369,7 @@ func family(addr netip.Addr) uint8 {
 	return unix.AF_INET6
 }
 
-// Returns the scope of addr.
+// Returns the address's scope.
 //
 // The scope is the link for a link local address, and everywhere otherwise.
 func scope(addr netip.Addr) uint8 {

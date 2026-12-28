@@ -52,14 +52,14 @@ func TestLocalErrorExists(t *testing.T) {
 }
 
 func TestLocalErrorOther(t *testing.T) {
-	err := localError(crex.Systemf(client.ErrCruxd, "cruxd is down"), "cannot start local instance", "")
+	err := localError(crex.Systemf(client.ErrAgent, "cruxd is down"), "cannot start local instance", "")
 	if got := crex.BlameOf(err); got != crex.BlameSystem {
 		t.Errorf("BlameOf() = %q, want %q, the blame set below", got, crex.BlameSystem)
 	}
 	if got, want := crex.Description(err), "cannot start local instance"; got != want {
 		t.Errorf("Description() = %q, want %q", got, want)
 	}
-	if !errors.Is(err, client.ErrCruxd) {
-		t.Errorf("errors.Is(err, ErrCruxd) = false, want true")
+	if !errors.Is(err, client.ErrAgent) {
+		t.Errorf("errors.Is(err, ErrAgent) = false, want true")
 	}
 }

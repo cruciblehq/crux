@@ -17,12 +17,12 @@ import (
 func (s *Server) handshake(w http.ResponseWriter, r *http.Request) {
 	var req agent.HandshakeRequest
 	if err := xhttp.DecodeRequest(r, agent.MediaTypeHandshakeRequest, agent.BodyFormat, &req); err != nil {
-		fail(w, err)
+		fail(w, r, err)
 		return
 	}
 	if len(req.Revocations) > 0 {
 		if err := s.identity.updateRevocationList(req.Revocations); err != nil {
-			fail(w, err)
+			fail(w, r, err)
 			return
 		}
 	}

@@ -3,6 +3,6 @@ package client
 import "github.com/cruciblehq/crux/crex"
 
 var (
-	ErrCruxd                   = crex.New("cruxd request failed")
-	ErrUnsupportedAgentVersion = crex.New("unsupported cruxd protocol version")
+	ErrAgent                   = crex.New("agent request failed")
+	ErrUnsupportedAgentVersion = crex.New("unsupported agent protocol version")
 )

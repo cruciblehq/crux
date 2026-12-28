@@ -2,9 +2,9 @@
 // server of a worker's socket.
 //
 // The server is the program cruxw. The agent runs one for each worker, to
-// serve the worker's socket (package worker). Together they are the server
-// side of the worker protocol, split across two processes, and this package
-// is the contract between them.
+// serve the worker's socket (package worker). Together they are the worker
+// protocol's server side, split across two processes, and this package is
+// the contract between them.
 //
 // Two connections are involved, and this package names them apart. The
 // worker's socket is the file the worker opens to talk to the agent, at

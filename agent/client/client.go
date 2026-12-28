@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sync"
@@ -23,14 +24,14 @@ var _ agent.Agent = (*Client)(nil)
 // What each error code in an [agent.Error] means to crux.
 //
 // A code about a subject of the request, such as a blueprint, names it in its
-// reason. Codes not listed are failures of cruxd, with [reasonCruxdFailed] as
-// reason.
+// reason. Codes not listed are the agent's failures, with [reasonAgentFailed]
+// as reason.
 var errorCodes = map[agent.ErrorCode]struct {
 	sentinel error                  // Sentinel the error matches, or nil.
 	subject  func(s subject) string // Name of the request's subject, or nil.
 	reason   string                 // Why the request failed, with %s for the name when subject is set.
 }{
-	agent.ErrorCodeBadRequest:               {nil, nil, "cruxd could not accept the request"},
+	agent.ErrorCodeBadRequest:               {nil, nil, "the agent could not accept the request"},
 	agent.ErrorCodeLeaseNotFound:            {agent.ErrLeaseNotFound, subject.leaseName, "lease %s does not exist on the instance"},
 	agent.ErrorCodeImageNotFound:            {agent.ErrImageNotFound, subject.imageName, "image %s does not exist on the instance"},
 	agent.ErrorCodePathNotFound:             {agent.ErrPathNotFound, subject.pathName, "path %s does not exist in the image"},
@@ -45,21 +46,21 @@ var errorCodes = map[agent.ErrorCode]struct {
 	agent.ErrorCodeAgentNotEnrolled:         {agent.ErrNotEnrolled, nil, "the instance is not enrolled"},
 	agent.ErrorCodeAgentEnrolled:            {nil, nil, "the instance is already enrolled"},
 	agent.ErrorCodeEndpointNotFound:         {agent.ErrEndpointNotFound, nil, reasonVersionMismatch},
-	agent.ErrorCodeUnavailable:              {agent.ErrUnavailable, nil, "a service cruxd depends on is unavailable"},
+	agent.ErrorCodeUnavailable:              {agent.ErrUnavailable, nil, "a service the agent depends on is unavailable"},
 }
 
-// Reason of a failure of cruxd that names no subject of the request.
-const reasonCruxdFailed = "cruxd failed to complete the request"
+// Reason of the agent's failure that names no subject of the request.
+const reasonAgentFailed = "the agent failed to complete the request"
 
-// Reason of a request that cruxd does not serve.
-const reasonVersionMismatch = "the instance runs a version of cruxd that does not work with this version of crux"
+// Reason of a request that the agent does not serve.
+const reasonVersionMismatch = "the instance's agent does not work with this version of crux"
 
-// Client for cruxd, the agent on an instance, over HTTPS.
+// Client for the agent on an instance, over HTTPS.
 //
-// Each method sends one request to cruxd and maps its response back to the
-// [agent.Agent] contract.
+// Each method sends one request to the agent and maps its response back to
+// the [agent.Agent] contract.
 type Client struct {
-	base   string                   // Base URL of the cruxd endpoint.
+	base   string                   // Base URL of the agent's endpoint.
 	http   *http.Client             // Client used for every request.
 	mu     sync.Mutex               // Protects leases.
 	leases map[agent.LeaseID]func() // Ends the open request that holds each lease.
@@ -70,16 +71,16 @@ type Client struct {
 //
 // The zero message is no body.
 type message struct {
-	mediaType xmime.MediaType // Media type of the body; empty for no body.
+	mediaType xmime.MediaType // The body's media type; empty for no body.
 	value     any             // Value encoded as the body, or decoded from it.
 }
 
-// Connects to cruxd at addr over TLS with cfg.
+// Connects to the agent at addr over TLS with cfg.
 //
 // addr is a host and port. cfg decides which agent certificate is accepted.
 // revocations is the DER revocation list sent in the handshake, so the agent
-// learns about revoked certificates. Returns an error when cruxd cannot be
-// reached or reports a protocol version other than [agent.Version].
+// learns about revoked certificates. Returns an error when the agent cannot
+// be reached or reports a protocol version other than [agent.Version].
 func Dial(ctx context.Context, addr string, cfg *tls.Config, revocations []byte) (agent.Agent, error) {
 	c := newClient(addr, cfg)
 	var resp agent.HandshakeResponse
@@ -97,12 +98,12 @@ func Dial(ctx context.Context, addr string, cfg *tls.Config, revocations []byte)
 		return nil, err
 	}
 	if resp.Version != agent.Version {
-		return nil, crex.Newf(ErrUnsupportedAgentVersion, "cruxd speaks protocol version %q where version %q is expected", resp.Version, agent.Version)
+		return nil, crex.Newf(ErrUnsupportedAgentVersion, "the agent speaks protocol version %q where version %q is expected", resp.Version, agent.Version)
 	}
 	return c, nil
 }
 
-// Returns a client for cruxd at addr over TLS with cfg, without a handshake.
+// Returns a client for the agent at addr over TLS with cfg, without a handshake.
 func newClient(addr string, cfg *tls.Config) *Client {
 	return &Client{
 		base: (&url.URL{
@@ -117,14 +118,14 @@ func newClient(addr string, cfg *tls.Config) *Client {
 	}
 }
 
-// Checks that cruxd and the services it depends on can serve requests.
+// Checks that the agent and the services it depends on can serve requests.
 func (c *Client) Health(ctx context.Context) error {
 	return c.call(ctx, http.MethodGet, agent.HealthPath(), subject{}, message{}, http.StatusNoContent, message{})
 }
 
-// Ends the client's leases and releases idle connections to cruxd.
+// Ends the client's leases and releases idle connections to the agent.
 //
-// cruxd removes the leases once no request uses them. Blueprints on the
+// The agent removes the leases once no request uses them. Blueprints on the
 // instance are not affected. Later requests fail with [agent.ErrClosed].
 // Always returns nil.
 func (c *Client) Close() error {
@@ -169,7 +170,7 @@ func (c *Client) send(ctx context.Context, method, path string, in message) (*ht
 	body, err := codec.Encode(in.value, agent.BodyFormat)
 	if err != nil {
 		return nil, crex.From(err).
-			Is(ErrCruxd).
+			Is(ErrAgent).
 			Description("cannot encode the request").
 			Blame(crex.BlameDeveloper).
 			Err()
@@ -188,20 +189,30 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	}
 	req, err := xhttp.NewRequest(ctx, method, c.base, path, query, body)
 	if err != nil {
-		return nil, crex.Wrap(ErrCruxd, err)
+		return nil, crex.Wrap(ErrAgent, err)
 	}
 	if body != nil {
 		req.Header.Set(xhttp.HeaderContentType, contentType)
 	}
+	slog.DebugContext(ctx, "sending a request to the agent",
+		"method", method,
+		"path", path,
+	)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
-			Is(ErrCruxd).
-			Description("cannot reach cruxd").
+			Is(ErrAgent).
+			Description("cannot reach the agent").
 			Recovery("Check that the instance is running, then try again.").
 			Detail("address", c.base).
 			Err()
 	}
+	slog.DebugContext(ctx, "the agent answered",
+		"method", method,
+		"path", path,
+		"status", resp.StatusCode,
+		xhttp.RequestIDKey, resp.Header.Get(xhttp.HeaderRequestID),
+	)
 	return resp, nil
 }
 
@@ -218,7 +229,7 @@ func decodeResponse(resp *http.Response, s subject, status int, mt xmime.MediaTy
 //
 // An [agent.Error] body is an operation failure, whatever the status, and is
 // returned by [operationError]. A status of 404 or 405 without one comes from
-// a cruxd older than [agent.ErrorCodeEndpointNotFound], which does not serve
+// an agent older than [agent.ErrorCodeEndpointNotFound], which does not serve
 // the request. Any other response with a status other than status is a
 // transport failure. When contentType is not empty, the response must carry
 // that content type.
@@ -232,51 +243,51 @@ func checkResponse(resp *http.Response, s subject, status int, contentType strin
 		return operationError(&e, s)
 	}
 	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
-		return crex.Fail(ErrCruxd).
+		return crex.Fail(ErrAgent).
 			Is(agent.ErrEndpointNotFound).
 			Reason(reasonVersionMismatch).
 			Blame(crex.BlameSystem).
 			Err()
 	}
 	if resp.StatusCode != status {
-		return crex.Fail(ErrCruxd).
-			Reason("cruxd answered with status %d where %d is expected", crex.Safe(resp.StatusCode), crex.Safe(status)).
+		return crex.Fail(ErrAgent).
+			Reason("the agent answered with status %d where %d is expected", crex.Safe(resp.StatusCode), crex.Safe(status)).
 			Detail("body", xhttp.ErrorBody(resp)).
 			Blame(crex.BlameSystem).
 			Err()
 	}
 	if contentType != "" && !xmime.Matches(ct, contentType) {
-		return crex.Fail(ErrCruxd).
-			Reason("cruxd answered with media type %q where %q is expected", crex.Safe(ct), crex.Safe(contentType)).
+		return crex.Fail(ErrAgent).
+			Reason("the agent answered with media type %q where %q is expected", crex.Safe(ct), crex.Safe(contentType)).
 			Blame(crex.BlameSystem).
 			Err()
 	}
 	return nil
 }
 
-// Wraps e, the error cruxd answered a request about s with.
+// Wraps e, the error the agent answered a request about s with.
 //
-// The returned error matches [ErrCruxd] and e's sentinel ([errorCodes]), and
-// keeps e in the chain. The reason is the meaning of the code in crux's words,
-// since cruxd's message is written for crux, not for people. A code about a
-// subject that s does not name does not fit the request, so it is cruxd's
-// failure. The message goes into the details, for logs. A failure inside cruxd
-// blames the system, since the instance is crux's environment, and a service
-// that is unavailable may come back. The returned error keeps the request's
-// identifier, which finds the failure in cruxd's logs.
+// The returned error matches [ErrAgent] and e's sentinel ([errorCodes]), and
+// keeps e in the chain. The reason is the code's meaning in crux's words,
+// since the agent's message is written for crux, not for people. A code about
+// a subject that s does not name does not fit the request, so it is the agent's
+// failure. The message goes into the details, for logs. A failure inside the
+// agent blames the system, since the instance is crux's environment, and a
+// service that is unavailable may come back. The returned error keeps the
+// request's identifier, which finds the failure in the agent's logs.
 func operationError(e *agent.Error, s subject) error {
 	code, known := errorCodes[e.Code]
-	b := crex.From(e).Is(ErrCruxd)
+	b := crex.From(e).Is(ErrAgent)
 	if code.sentinel != nil {
 		b.Is(code.sentinel)
 	}
 	switch {
 	case !known:
-		b.Reason(reasonCruxdFailed)
+		b.Reason(reasonAgentFailed)
 	case code.subject == nil:
 		b.Reason(code.reason)
 	case code.subject(s) == "":
-		b.Reason(reasonCruxdFailed)
+		b.Reason(reasonAgentFailed)
 	default:
 		b.Reason(code.reason, code.subject(s))
 	}
@@ -299,26 +310,26 @@ func operationError(e *agent.Error, s subject) error {
 // Reads r to the end, decodes it into out, and validates out when it is a
 // [codec.Validatable].
 //
-// A body that does not decode, or is not valid, is the fault of cruxd.
+// A body that does not decode, or is not valid, is the agent's fault.
 func decodeBody(r io.Reader, out any) error {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Is(ErrCruxd).
-			Description("cannot read the answer of cruxd").
+			Is(ErrAgent).
+			Description("cannot read the agent's answer").
 			Err()
 	}
 	if err := codec.Decode(data, out, agent.BodyFormat); err != nil {
 		return crex.From(err).
-			Is(ErrCruxd).
-			Reason("the answer of cruxd does not decode").
+			Is(ErrAgent).
+			Reason("the agent's answer does not decode").
 			Blame(crex.BlameSystem).
 			Err()
 	}
 	if answer, ok := out.(codec.Validatable); ok {
 		if err := answer.Validate(); err != nil {
 			return crex.From(err).
-				Is(ErrCruxd).
+				Is(ErrAgent).
 				Blame(crex.BlameSystem).
 				Err()
 		}

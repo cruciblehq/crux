@@ -75,13 +75,13 @@ func (c *Conn) AwaitClose() error {
 		return err
 	}
 	return crex.Fail(ErrInvalidMessage).
-		Description("cannot receive over the control connection of a server").
+		Description("cannot receive over a server's control connection").
 		Reason("a message arrived after the assignment").
 		Blame(crex.BlameDeveloper).
 		Err()
 }
 
-// Validates report r and sends it to the agent.
+// Checks a report and sends it to the agent.
 func (c *Conn) SendReport(r Report) error {
 	if err := r.Validate(); err != nil {
 		return err
@@ -96,10 +96,10 @@ func (c *Conn) SendReport(r Report) error {
 	return c.send(msg)
 }
 
-// Waits for the next report from the server, and checks it.
+// Waits for the server's next report, and checks it.
 //
 // Fails with io.EOF when the server closes the connection, and with
-// [ErrInvalidReport] when what arrives is not a valid report.
+// [ErrInvalidReport] when what arrives is not a proper report.
 func (c *Conn) ReceiveReport() (Report, error) {
 	msg, err := c.receive()
 	if err != nil {
@@ -147,7 +147,7 @@ func (c *Conn) File() (*os.File, error) {
 	f, err := c.conn.File()
 	if err != nil {
 		return nil, crex.From(err).
-			Description("cannot open the control connection of a server").
+			Description("cannot open a server's control connection").
 			Err()
 	}
 	return f, nil
@@ -156,6 +156,6 @@ func (c *Conn) File() (*os.File, error) {
 // Closes this end, so the other end receives io.EOF.
 func (c *Conn) Close() error {
 	return crex.From(c.conn.Close()).
-		Description("cannot close the control connection of a server").
+		Description("cannot close a server's control connection").
 		Err()
 }

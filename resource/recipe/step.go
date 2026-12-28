@@ -36,7 +36,7 @@ func (b *Builder) executeStep(ctx context.Context, ctr agent.ContainerID, step *
 	if step.Platform != "" && !matchesBuildPlatform(step.Platform) {
 		return nil
 	}
-	slog.Info(fmt.Sprintf("%s %s", stepLabel(state.name, step), stepText(step)))
+	slog.InfoContext(ctx, fmt.Sprintf("%s %s", stepLabel(state.name, step), stepText(step)))
 
 	if step.Platform != "" && len(step.Steps) > 0 {
 		return b.executePlatformGroup(ctx, ctr, step, state, stageImages)
@@ -260,10 +260,10 @@ func (b *Builder) applyModifierStep(ctx context.Context, ctr agent.ContainerID, 
 	return nil
 }
 
-// Applies the modifier fields of step that the final image keeps (workdir,
+// Applies the step's modifier fields that the final image keeps (workdir,
 // user, and environment variables) to cfg.
 //
-// The variables of step are added sorted by name, so the same step always
+// The step's variables are added sorted by name, so the same step always
 // gives the same configuration.
 func applyConfigModifiers(cfg *agent.ImageConfig, step *manifest.Step) {
 	if step.Workdir != "" {

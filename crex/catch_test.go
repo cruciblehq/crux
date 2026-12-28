@@ -29,6 +29,6 @@ func TestCatchPanic(t *testing.T) {
 	}
 	stack, ok := DetailOf(err, "stack")
 	if !ok || !strings.Contains(stack.(string), "TestCatchPanic") {
-		t.Errorf("stack = %v, want the stack of the panic", stack)
+		t.Errorf("stack = %v, want the panic's stack", stack)
 	}
 }

@@ -16,8 +16,8 @@ import (
 
 // Storage of blueprint records.
 const (
-	blueprintRecordExt = ".json"    // Extension of a blueprint record.
-	blueprintFormat    = codec.JSON // Encoding of a blueprint record.
+	blueprintRecordExt = ".json"    // A blueprint record's extension.
+	blueprintFormat    = codec.JSON // A blueprint record's encoding.
 )
 
 // What the agent keeps of a blueprint across restarts.

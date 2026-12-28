@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 
@@ -15,7 +16,7 @@ import (
 )
 
 // Description of a failure to read what the registry answered.
-const descReadAnswer = "cannot read the answer of the registry"
+const descReadAnswer = "cannot read the registry's answer"
 
 // HTTP client for interacting with the registry.
 //
@@ -377,6 +378,11 @@ func (c *Client) newRequest(ctx context.Context, method, path string, query url.
 // wraps ([remoteError]). When that error cannot be decoded, the returned error
 // wraps [ErrInvalidError]. The caller closes the returned response's body.
 func (c *Client) send(req *http.Request) (*http.Response, error) {
+	slog.DebugContext(req.Context(), "sending a request to the registry",
+		"registry", c.registry.String(),
+		"method", req.Method,
+		"path", req.URL.Path,
+	)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
@@ -384,6 +390,11 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 			Detail("registry", c.registry.String()).
 			Err()
 	}
+	slog.DebugContext(req.Context(), "the registry answered",
+		"method", req.Method,
+		"path", req.URL.Path,
+		"status", resp.StatusCode,
+	)
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return resp, nil
 	}
@@ -457,9 +468,9 @@ func decodeRegistryError(resp *http.Response) error {
 // Wraps e, the error the registry answered with.
 //
 // e's message becomes the reason, and the returned error is public, since the
-// registry wrote the message for its client. An internal error of the registry
-// blames the system. The returned error keeps the identifier of the request,
-// which finds the failure in the registry's logs, and keeps e in the chain, so
+// registry wrote the message for its client. The registry's internal error
+// blames the system. The returned error keeps the request's identifier, which
+// finds the failure in the registry's logs, and keeps e in the chain, so
 // callers can tell failures apart by its code.
 func remoteError(e *Error) error {
 	b := crex.From(e).Public()

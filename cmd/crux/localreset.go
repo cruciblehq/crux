@@ -19,7 +19,7 @@ type LocalResetCmd struct{}
 //
 // Creating the instance also starts it.
 func (c *LocalResetCmd) Run(ctx context.Context) error {
-	slog.Info("resetting local instance...")
+	slog.InfoContext(ctx, "resetting local instance...")
 
 	p, err := providerFor(compute.Local)
 	if err != nil {
@@ -46,6 +46,6 @@ func (c *LocalResetCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	slog.Info("local instance reset")
+	slog.InfoContext(ctx, "local instance reset")
 	return nil
 }

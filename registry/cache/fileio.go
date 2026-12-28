@@ -46,7 +46,7 @@ func readMeta(metaPath string) (*Entry, error) {
 		return nil, crex.From(err).
 			Is(ErrInvalidEntry).
 			Description(descReadEntry).
-			Reason("the metadata of the entry does not decode").
+			Reason("the entry's metadata does not decode").
 			Err()
 	}
 	return &entry, nil

@@ -1,4 +1,4 @@
-// Package bundle defines the output of a build.
+// Package bundle defines a build's output.
 //
 // Package manifest defines what developers write, and builds read. A build
 // resolves and freezes it into the types here, which hold everything a

@@ -13,7 +13,7 @@ type HandshakeRequest struct {
 	Revocations []byte `codec:"revocations"` // DER encoded CRL signed by the root.
 }
 
-// Carries the protocol version and build identity of the agent.
+// Carries the agent's protocol version and build identity.
 //
 // Returned from [PatternHandshake]. The client compares Version against its
 // own and refuses incompatible versions.

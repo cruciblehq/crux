@@ -15,8 +15,8 @@ import (
 
 // Saves a report of err.
 //
-// The report holds no data of the user ([crex.ReportOf]). Nothing is sent. A
-// report that cannot be saved is not a failure of the command, so it is logged
+// The report holds none of the user's data ([crex.ReportOf]). Nothing is sent.
+// A report that cannot be saved is not a failure of the command, so it is logged
 // at debug level.
 func keepReport(command string, err error) {
 	r := crex.ReportOf(err)

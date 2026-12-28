@@ -76,14 +76,14 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("deploying...",
+	slog.InfoContext(ctx, "deploying...",
 		"blueprint", id,
 		"provider", c.Provider,
 	)
 	if err := deployTo(ctx, a, id, info); err != nil {
 		return err
 	}
-	slog.Info("deployed", "blueprint", id)
+	slog.InfoContext(ctx, "deployed", "blueprint", id)
 	return nil
 }
 
@@ -294,16 +294,16 @@ func removeBlueprint(ctx context.Context, a agent.Agent, id bundle.BlueprintID) 
 		return err
 	}
 	if state.Running {
-		slog.Info("stopping blueprint...", "blueprint", id)
+		slog.InfoContext(ctx, "stopping blueprint...", "blueprint", id)
 		if err := a.StopBlueprint(ctx, id); err != nil {
 			return err
 		}
 	}
-	slog.Info("removing blueprint...", "blueprint", id)
+	slog.InfoContext(ctx, "removing blueprint...", "blueprint", id)
 	return a.RemoveBlueprint(ctx, id)
 }
 
-// Imports the bundle of every local resource among services into the agent.
+// Imports every local resource's bundle among services into the agent.
 func importLocalResources(ctx context.Context, a agent.Agent, services []bundle.Service) error {
 	for _, s := range services {
 		ref, err := reference.Parse(s.Ref, string(manifest.TypeService))

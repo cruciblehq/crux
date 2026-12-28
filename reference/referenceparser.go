@@ -50,7 +50,7 @@ func (p *referenceParser) parseIdentifier(contextType string) (*Reference, error
 	}, nil
 }
 
-// Parses the version of ref. A local resource takes none, so only a digest
+// Parses the reference's version. A local resource takes none, so only a digest
 // may follow its identifier.
 func (p *referenceParser) parseVersionFor(ref *Reference) error {
 	if !ref.IsLocal() {

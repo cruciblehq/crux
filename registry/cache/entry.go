@@ -3,7 +3,7 @@ package cache
 // One archive held in the cache.
 type Entry struct {
 	Digest    string `codec:"digest"`     // The archive's digest.
-	Size      int64  `codec:"size"`       // Size of the archive in bytes.
+	Size      int64  `codec:"size"`       // The archive's size in bytes.
 	Reference string `codec:"reference"`  // Reference the archive was stored for; empty when unknown.
 	CreatedAt int64  `codec:"created_at"` // When the archive was stored, in Unix seconds.
 	UsedAt    int64  `codec:"used_at"`    // When the archive was last stored or extracted, in Unix seconds.

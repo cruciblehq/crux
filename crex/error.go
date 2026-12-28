@@ -10,8 +10,7 @@ import (
 // Key that marks a logged value as a crex error, for the formatters.
 const crexErrorMarker = "!github.com/cruciblehq/crux/crex.Error"
 
-// Attribute keys of a logged crex error, shared by the error and the
-// formatters.
+// A logged crex error's attribute keys, shared by the error and the formatters.
 const (
 	attrBlame       = "blame"       // Who is at fault.
 	attrDescription = "description" // What failed.

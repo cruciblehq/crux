@@ -7,7 +7,7 @@ import (
 
 // Checks that the Content-Type value header names the media type expected.
 //
-// Parameters of header are ignored (see [xmime.Matches]). Returns
+// The header's parameters are ignored (see [xmime.Matches]). Returns
 // [ErrUnexpectedContentType] when the media types differ.
 func CheckContentType(header, expected string) error {
 	if !xmime.Matches(header, expected) {

@@ -22,7 +22,7 @@ const (
 const (
 	ParamNamespace = "namespace" // Namespace name.
 	ParamResource  = "resource"  // Resource name.
-	ParamVersion   = "version"   // Version of a release.
+	ParamVersion   = "version"   // A release's version.
 )
 
 // Names of the query parameters that select a page of a list (see [Page]).

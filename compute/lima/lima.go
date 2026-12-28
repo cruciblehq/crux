@@ -134,7 +134,7 @@ func (v *VM) ensureLima(ctx context.Context) error {
 		return nil
 	}
 
-	slog.Info("Lima not found, downloading...",
+	slog.InfoContext(ctx, "Lima not found, downloading...",
 		"version", limaVersion,
 		"arch", limaDownloadArch(),
 	)
@@ -144,7 +144,7 @@ func (v *VM) ensureLima(ctx context.Context) error {
 	}
 	defer body.Close()
 
-	slog.Debug("download complete, extracting Lima",
+	slog.DebugContext(ctx, "Lima downloaded",
 		"version", limaVersion,
 	)
 	return extractLima(body, v.dir)
@@ -281,6 +281,7 @@ func (v *VM) limaInstanceState(ctx context.Context) string {
 
 // Returns the limactl command for args with the Lima environment.
 func (v *VM) limactl(args []string, stdin io.Reader, stdout, stderr io.Writer) xexec.Command {
+	slog.Debug("executing limactl", "args", args)
 	return xexec.Command{
 		Path:   v.limactlBin(),
 		Args:   args,

@@ -18,7 +18,7 @@ type LocalStartCmd struct{}
 
 // Creates the local instance if needed and starts it.
 func (c *LocalStartCmd) Run(ctx context.Context) error {
-	slog.Info("starting local instance...")
+	slog.InfoContext(ctx, "starting local instance...")
 
 	p, err := providerFor(compute.Local)
 	if err != nil {
@@ -50,6 +50,6 @@ func (c *LocalStartCmd) Run(ctx context.Context) error {
 			Err()
 	}
 
-	slog.Info("local instance started")
+	slog.InfoContext(ctx, "local instance started")
 	return nil
 }

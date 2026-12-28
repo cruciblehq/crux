@@ -1,4 +1,4 @@
 package cgroup
 
-// Mount point of the cgroup v2 hierarchy.
+// The cgroup v2 hierarchy's mount point.
 const Root = "/sys/fs/cgroup"

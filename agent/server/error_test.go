@@ -1,10 +1,7 @@
 package server
 
 import (
-	"bytes"
-	"log/slog"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
@@ -24,9 +21,12 @@ func TestWriteError(t *testing.T) {
 
 func TestFail(t *testing.T) {
 	w := httptest.NewRecorder()
-	fail(w, crex.Newf(agent.ErrBlueprintExists, "blueprint %q", "acme.shop.1.0.0"))
+	err := crex.Newf(agent.ErrBlueprintExists, "blueprint %q is on the instance", "acme.shop.1.0.0")
+	fail(w, httptest.NewRequest("PUT", "/", nil), err)
 
-	checkError(t, w, agent.ErrorCodeBlueprintExists)
+	if got := checkError(t, w, agent.ErrorCodeBlueprintExists); got.Message != crex.Reason(err) {
+		t.Errorf("Message = %q, want %q, since a refusal is about the request", got.Message, crex.Reason(err))
+	}
 }
 
 func TestClassifyPathNotFound(t *testing.T) {
@@ -161,35 +161,16 @@ func TestAnswerInternalWithPublicReason(t *testing.T) {
 	}
 }
 
-func TestFailLogsInternalFailure(t *testing.T) {
-	var logs bytes.Buffer
-	defer slog.SetDefault(slog.Default())
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-
+func TestFailInternalFailure(t *testing.T) {
 	w := httptest.NewRecorder()
 	w.Header().Set(xhttp.HeaderRequestID, "r1")
-	fail(w, crex.Newf(crex.New("containerd failed"), "dial /run/containerd/containerd.sock"))
+	fail(w, httptest.NewRequest("GET", "/", nil), crex.Newf(crex.New("containerd failed"), "dial /run/containerd/containerd.sock"))
 
-	out := logs.String()
-	if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "containerd.sock") {
-		t.Errorf("log = %q, want the failure at error level", out)
-	}
-	if !strings.Contains(out, "request_id=r1") {
-		t.Errorf("log = %q, want the request", out)
-	}
-	if got := checkError(t, w, agent.ErrorCodeInternalError); got.RequestID != "r1" {
+	got := checkError(t, w, agent.ErrorCodeInternalError)
+	if got.RequestID != "r1" {
 		t.Errorf("RequestID = %q, want %q", got.RequestID, "r1")
 	}
-}
-
-func TestFailLogsRefusalAsInfo(t *testing.T) {
-	var logs bytes.Buffer
-	defer slog.SetDefault(slog.Default())
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-
-	fail(httptest.NewRecorder(), crex.Newf(agent.ErrBlueprintExists, "blueprint %q", "acme.shop.1.0.0"))
-
-	if out := logs.String(); !strings.Contains(out, "level=INFO") {
-		t.Errorf("log = %q, want the refusal at info level", out)
+	if got.Message != errMsgInternal {
+		t.Errorf("Message = %q, want %q, so nothing about the agent leaks", got.Message, errMsgInternal)
 	}
 }

@@ -19,14 +19,14 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Umask of the main process: files it creates are writable only by its user,
+// The main process's umask: files it creates are writable only by its user,
 // as the tools that write images expect.
 const relaxedUmask uint32 = 0o022
 
 // User the main process runs as when its image names none.
 const imageDefaultUser = "0"
 
-// Setting of a network namespace, given as a path below /proc/sys, that holds
+// A network namespace's setting, given as a path below /proc/sys, that holds
 // the lowest port that takes privilege to listen on, and the value of it that
 // lets processes listen on every port.
 const (
@@ -79,7 +79,7 @@ var procMount = specs.Mount{
 	Options:     []string{"nosuid", "noexec", "nodev"},
 }
 
-// Relaxes the baseline for every container, with the user of img.
+// Relaxes the baseline for every container, with the image's user.
 //
 // Each relaxation lifts something a container cannot run without, because
 // nothing expresses yet what each container needs. Each goes away when the
@@ -132,9 +132,9 @@ func withMaskedProc() oci.SpecOpts {
 	}
 }
 
-// Returns the paths below root, the instance's /proc, to mask in the
-// container: every entry but [procKept] and the directories that hold them,
-// the directories of processes, and links, which lead into those.
+// Returns the paths below root, the instance's /proc, to mask in the container:
+// every entry but [procKept] and the directories that hold them, the processes'
+// directories, and links, which lead into those.
 //
 // A system without root, such as one other than Linux, has nothing to mask.
 func procMasks(root string) ([]string, error) {
@@ -168,7 +168,7 @@ func maskBelow(root, rel string, masked *[]string) error {
 	return nil
 }
 
-// Whether name, an entry of /proc, is the directory of a process.
+// Whether name, an entry of /proc, is a process's directory.
 func isProcess(name string) bool {
 	_, err := strconv.ParseUint(name, 10, 32)
 	return err == nil
@@ -241,7 +241,7 @@ func bringLoopbackUp(path string) error {
 	return netns.EnableLoopback(path)
 }
 
-// Relaxes the baseline network of every worker container, in the network
+// Relaxes every worker container's baseline network, in the network
 // namespace at path.
 //
 // Each relaxation lifts something a container cannot run without, because
