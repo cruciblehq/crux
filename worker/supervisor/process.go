@@ -101,7 +101,7 @@ func (p *process) receiveReports(ctx context.Context, onReport func(control.Repo
 		}
 		slog.DebugContext(ctx, "report received from the worker",
 			"cgroup", r.Cgroup,
-			"ready", r.Readiness.Ready,
+			"readiness", r.Readiness.State,
 		)
 		onReport(r)
 	}

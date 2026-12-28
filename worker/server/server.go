@@ -198,7 +198,7 @@ func (s *server) updateReadiness(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.DebugContext(r.Context(), "readiness passed on to the agent",
 		"cgroup", p.path,
-		"ready", rd.Ready,
+		"readiness", rd.State,
 	)
 	w.WriteHeader(http.StatusNoContent)
 }

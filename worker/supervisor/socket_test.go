@@ -317,12 +317,12 @@ func TestSocketPassesOnReadiness(t *testing.T) {
 	}
 	defer sock.Close()
 	container := path.Join(cg, "container")
-	code, _ := callFrom(t, sock, container, worker.ReadinessPath(), `{"ready":true}`)
+	code, _ := callFrom(t, sock, container, worker.ReadinessPath(), `{"state":"ready"}`)
 	if code != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d; cruxw logged:\n%s", code, http.StatusNoContent, logged(entries))
 	}
 	r := <-reports
-	if r.Cgroup != container || !r.Readiness.Ready {
+	if r.Cgroup != container || r.Readiness.State != worker.ReadinessReady {
 		t.Errorf("report = %+v, want ready from %s", r, container)
 	}
 }

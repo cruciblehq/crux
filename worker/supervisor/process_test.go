@@ -83,7 +83,7 @@ func TestReceiveReportsPassesReport(t *testing.T) {
 	want := control.Report{
 		Cgroup: "/crux/worker/container",
 		Readiness: worker.Readiness{
-			Ready: true,
+			State: worker.ReadinessReady,
 		},
 	}
 	if err := theirs.SendReport(want); err != nil {

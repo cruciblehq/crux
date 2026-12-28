@@ -199,7 +199,7 @@ func TestServeUnknownEndpoint(t *testing.T) {
 
 func TestServeUpdateReadiness(t *testing.T) {
 	socket, agent := serveWithAgent(t, parentCgroup(t))
-	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeReadiness.With(worker.BodyFormat), `{"ready":true}`)
+	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeReadiness.With(worker.BodyFormat), `{"state":"ready"}`)
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusNoContent)
 	}
@@ -207,7 +207,7 @@ func TestServeUpdateReadiness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.Readiness.Ready {
+	if r.Readiness.State != worker.ReadinessReady {
 		t.Errorf("report = %+v, want ready", r)
 	}
 	if !strings.HasPrefix(r.Cgroup, parentCgroup(t)) {
@@ -217,7 +217,19 @@ func TestServeUpdateReadiness(t *testing.T) {
 
 func TestServeUpdateReadiness_WrongType(t *testing.T) {
 	socket := serveTest(t, parentCgroup(t))
-	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeIdentity.With(worker.BodyFormat), `{"ready":true}`)
+	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeIdentity.With(worker.BodyFormat), `{"state":"ready"}`)
+	checkError(t, resp, worker.ErrorCodeInvalidRequest)
+}
+
+func TestServeUpdateReadiness_UnknownState(t *testing.T) {
+	socket := serveTest(t, parentCgroup(t))
+	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeReadiness.With(worker.BodyFormat), `{"state":"busy"}`)
+	checkError(t, resp, worker.ErrorCodeInvalidRequest)
+}
+
+func TestServeUpdateReadiness_NoState(t *testing.T) {
+	socket := serveTest(t, parentCgroup(t))
+	resp := put(t, socket, worker.ReadinessPath(), worker.MediaTypeReadiness.With(worker.BodyFormat), `{}`)
 	checkError(t, resp, worker.ErrorCodeInvalidRequest)
 }
 

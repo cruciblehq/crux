@@ -14,6 +14,7 @@ import (
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/retry"
+	wp "github.com/cruciblehq/crux/worker"
 	"github.com/cruciblehq/crux/worker/control"
 	"github.com/cruciblehq/crux/worker/supervisor"
 )
@@ -46,11 +47,11 @@ type worker struct {
 	socket    *supervisor.Socket // Socket through which the worker talks to the agent; nil until the worker first starts.
 	ids       idBlock            // Block of IDs of the worker's containers and of its socket's server, held while socket is open.
 	started   time.Time          // When the current container started.
-	mu        sync.Mutex         // Protects running, restarts, network, container, and ready.
+	mu        sync.Mutex         // Protects running, restarts, network, container, and readiness.
 	running   bool               // Whether the worker's main process is running.
 	restarts  int                // Times the worker was restarted since the blueprint started.
 	container string             // Container's cgroup the worker runs in now; empty when it has none.
-	ready     bool               // Whether that container has reported that it can serve.
+	readiness wp.ReadinessState  // What that container last reported about serving.
 }
 
 // Starts each of the blueprint's workers, with no restarts counted, and stops
@@ -146,7 +147,7 @@ func (w *worker) setRunning(ctr *container, n network) {
 func (w *worker) currentNetwork() (network, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.network, w.ready
+	return w.network, w.readiness == wp.ReadinessReady
 }
 
 // Notes which cgroup the worker's container runs in, so reports from it can
@@ -158,24 +159,24 @@ func (w *worker) setContainerCgroup(cg string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.container = cg
-	w.ready = false
+	w.readiness = wp.ReadinessStarting
 }
 
 // Handles a report that came in through the worker's socket.
 //
-// A report from the container the worker runs in now says whether the worker
-// is ready. A report from an earlier container, sent just before it exited,
-// is ignored. Returns whether the worker is ready afterwards, and whether the
-// report changed that.
-func (w *worker) applyReport(r control.Report) (ready, changed bool) {
+// A report from the container the worker runs in now says what the worker says
+// about serving. A report from an earlier container, sent just before it exited,
+// is ignored. Returns the worker's readiness afterwards, and whether the report
+// changed it.
+func (w *worker) applyReport(r control.Report) (wp.ReadinessState, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.container == "" || r.Cgroup != w.container {
-		return w.ready, false
+		return w.readiness, false
 	}
-	changed = w.ready != r.Readiness.Ready
-	w.ready = r.Readiness.Ready
-	return w.ready, changed
+	changed := w.readiness != r.Readiness.State
+	w.readiness = r.Readiness.State
+	return w.readiness, changed
 }
 
 // Creates and starts a container for the worker, in the network namespace at
@@ -217,8 +218,8 @@ func (a *Agent) openSocket(b *blueprint, rp *replica, w *worker) error {
 	}
 	ctx := withWorkerLogAttrs(b.backgroundContext(), rp, w)
 	onReport := func(r control.Report) {
-		if ready, changed := w.applyReport(r); changed {
-			slog.InfoContext(ctx, "worker's readiness changed", "ready", ready)
+		if readiness, changed := w.applyReport(r); changed {
+			slog.InfoContext(ctx, "worker's readiness changed", "readiness", readiness)
 			a.updateFirewallAfterChange(ctx)
 		}
 	}
@@ -277,7 +278,7 @@ func (a *Agent) discardWorker(ctx context.Context, w *worker) error {
 	w.network = network{}
 	w.running = false
 	w.container = ""
-	w.ready = false
+	w.readiness = wp.ReadinessStarting
 	w.mu.Unlock()
 	if err := w.ctr.stop(ctx); err != nil {
 		return err

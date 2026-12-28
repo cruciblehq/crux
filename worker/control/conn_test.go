@@ -82,7 +82,7 @@ func validReport() Report {
 	return Report{
 		Cgroup: "/crux/worker/container",
 		Readiness: worker.Readiness{
-			Ready: true,
+			State: worker.ReadinessReady,
 		},
 	}
 }

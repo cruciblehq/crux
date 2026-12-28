@@ -13,15 +13,19 @@ import (
 // worker's containers the report came from.
 type Report struct {
 	Cgroup    string           `codec:"cgroup"`    // Cgroup of the process that sent the report.
-	Readiness worker.Readiness `codec:"readiness"` // Whether the worker says it is ready.
+	Readiness worker.Readiness `codec:"readiness"` // What the worker says about serving.
 }
 
 // Checks that the report's cgroup is a proper path in the cgroup hierarchy
-// ([cgroup.Validate]).
+// ([cgroup.Validate]), and that its readiness is one a worker can report
+// ([worker.Readiness.Validate]).
 //
 // Fails with [ErrInvalidReport].
 func (r Report) Validate() error {
 	if err := cgroup.Validate(r.Cgroup); err != nil {
+		return crex.Wrap(ErrInvalidReport, err)
+	}
+	if err := r.Readiness.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidReport, err)
 	}
 	return nil

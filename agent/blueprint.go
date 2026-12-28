@@ -5,6 +5,7 @@ import (
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/reference"
+	"github.com/cruciblehq/crux/worker"
 )
 
 // Describes a blueprint to create on the instance.
@@ -44,12 +45,16 @@ type ReplicaState struct {
 }
 
 // State of one worker of a replica on the instance.
+//
+// The process and the worker's intent are kept apart. Running says whether
+// the main process runs, as the agent observes it. Readiness is what the
+// worker reported about serving since its container last started.
 type WorkerState struct {
-	Name     string  `codec:"name"`     // The worker's name.
-	Image    ImageID `codec:"image"`    // Image the worker runs.
-	Running  bool    `codec:"running"`  // Whether the worker's main process is running.
-	Ready    bool    `codec:"ready"`    // Whether the worker reported that it's ready (since its container last started).
-	Restarts int     `codec:"restarts"` // Times the agent restarted the worker since the blueprint started.
+	Name      string                `codec:"name"`      // The worker's name.
+	Image     ImageID               `codec:"image"`     // Image the worker runs.
+	Running   bool                  `codec:"running"`   // Whether the worker's main process is running.
+	Readiness worker.ReadinessState `codec:"readiness"` // What the worker reported about serving; starting until it reports.
+	Restarts  int                   `codec:"restarts"`  // Times the agent restarted the worker since the blueprint started.
 }
 
 // Checks the blueprint's state.
@@ -105,14 +110,18 @@ func (r ReplicaState) Validate() error {
 
 // Checks the worker's state.
 //
-// Name and Image must not be empty, and Restarts must not be negative. Fails
-// with [ErrInvalidWorkerState].
+// Name and Image must not be empty, Readiness must be a state the worker
+// protocol defines ([worker.ReadinessState.Validate]), and Restarts must not
+// be negative. Fails with [ErrInvalidWorkerState].
 func (w WorkerState) Validate() error {
 	if w.Name == "" {
 		return crex.Newf(ErrInvalidWorkerState, "the worker has no name")
 	}
 	if w.Image == "" {
 		return crex.Newf(ErrInvalidWorkerState, "worker %q has no image", w.Name)
+	}
+	if err := w.Readiness.Validate(); err != nil {
+		return crex.Wrap(ErrInvalidWorkerState, err)
 	}
 	if w.Restarts < 0 {
 		return crex.Newf(ErrInvalidWorkerState, "worker %q has a negative number of restarts", w.Name)

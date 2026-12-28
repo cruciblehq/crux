@@ -8,6 +8,7 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/manifest/bundle"
+	workerprotocol "github.com/cruciblehq/crux/worker"
 )
 
 var testEndpointSubnet = netip.MustParsePrefix("fd12:3456:789a:ffff::/64")
@@ -56,7 +57,10 @@ func TestNewEndpointPerBoundPortSkipsServiceOnOtherCompute(t *testing.T) {
 }
 
 func testReplica(service string, n network, ready bool) *replica {
-	w := &worker{network: n, ready: ready}
+	w := &worker{network: n}
+	if ready {
+		w.readiness = workerprotocol.ReadinessReady
+	}
 	return &replica{
 		desc:    bundle.Replica{ID: service + "-1", Service: service},
 		workers: []*worker{w},

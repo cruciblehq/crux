@@ -533,11 +533,11 @@ func (b *blueprint) state(running bool) agent.Blueprint {
 		for _, w := range rp.workers {
 			w.mu.Lock()
 			rs.Workers = append(rs.Workers, agent.WorkerState{
-				Name:     w.desc.Name,
-				Image:    b.images[rp.desc.Service],
-				Running:  w.running,
-				Ready:    w.ready,
-				Restarts: w.restarts,
+				Name:      w.desc.Name,
+				Image:     b.images[rp.desc.Service],
+				Running:   w.running,
+				Readiness: w.readiness,
+				Restarts:  w.restarts,
 			})
 			w.mu.Unlock()
 		}
