@@ -12,20 +12,20 @@ import (
 	"github.com/cruciblehq/crux/registry"
 )
 
-// Description of errors from removing a release from a registry.
-const descRemoveRelease = "cannot remove release"
+// Description of errors from unpushing a release.
+const descUnpush = "failed to unpush release"
 
 // Represents the 'crux unpush' command.
 //
-// Removes a private release from a registry, and its entries from the local
+// Deletes a private release from a registry, and its entries from the local
 // cache, so the version can be pushed again. In a resource's folder, the
 // version alone names the release, since the folder's manifest names the
 // resource. Anywhere else, the release is named by its resource and version.
-// The version is always exact, so one command never removes more than one
+// The version is always exact, so one command never deletes more than one
 // release.
 type UnpushCmd struct {
-	Registry string   `help:"Registry to remove the release from (default: the one set with 'crux registry use')."`
-	Release  []string `arg:"" help:"Release to remove: the resource (e.g., crucible/postgres 0.1.0) or just the version (e.g., 0.1.0)."`
+	Registry string   `help:"Registry to delete the release from (default: the one set with 'crux registry use')."`
+	Release  []string `arg:"" help:"Release to delete: the resource (e.g., crucible/postgres 0.1.0) or just the version (e.g., 0.1.0)."`
 }
 
 // Executes the unpush command.
@@ -36,7 +36,7 @@ func (c *UnpushCmd) Run(ctx context.Context) error {
 	src, err := openRegistrySource(c.Registry)
 	if err != nil {
 		return crex.From(err).
-			Description(descRemoveRelease).
+			Description(descUnpush).
 			Err()
 	}
 
@@ -45,14 +45,14 @@ func (c *UnpushCmd) Run(ctx context.Context) error {
 		return err
 	}
 
-	slog.InfoContext(ctx, "removing release...",
+	slog.InfoContext(ctx, "unpushing release...",
 		"reference", ref,
 		"registry", src.Registry(),
 	)
-	if err := src.RemoveRelease(ctx, ref); err != nil {
+	if err := src.Unpush(ctx, ref); err != nil {
 		return unpushError(err)
 	}
-	slog.InfoContext(ctx, "release removed", "reference", ref)
+	slog.InfoContext(ctx, "release unpushed", "reference", ref)
 	return nil
 }
 
@@ -68,7 +68,7 @@ func (c *UnpushCmd) release(src registry.Source) (*reference.Reference, error) {
 	ref, err := src.Parse("", strings.Join(c.Release, " "))
 	if err != nil {
 		return nil, crex.From(err).
-			Description(descRemoveRelease).
+			Description(descUnpush).
 			Recovery("Write the release as 'namespace/resource version', or give only its version while in the resource's folder.").
 			Blame(crex.BlameUser).
 			Err()
@@ -85,7 +85,7 @@ func folderRelease(src registry.Source, version string) (*reference.Reference, e
 	man, err := readProjectManifest()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, crex.From(err).
-			Description(descRemoveRelease).
+			Description(descUnpush).
 			Recovery("Name the resource with the version, as in 'crucible/postgres 0.1.0', or run this command in the resource's folder.").
 			Err()
 	}
@@ -95,7 +95,7 @@ func folderRelease(src registry.Source, version string) (*reference.Reference, e
 	ref, err := src.ReleaseReference(man.Resource.Name, string(man.Resource.Type), version)
 	if err != nil {
 		return nil, crex.From(err).
-			Description(descRemoveRelease).
+			Description(descUnpush).
 			Recovery("Give the release's exact version, such as '0.1.0'.").
 			Blame(crex.BlameUser).
 			Err()
@@ -103,12 +103,12 @@ func folderRelease(src registry.Source, version string) (*reference.Reference, e
 	return ref, nil
 }
 
-// Wraps err, a failure to remove the release, with a description.
+// Wraps err, a failure to unpush the release, with a description.
 //
 // A release that is not valid, or whose resource does not exist, is the
 // user's fault, and gets a recovery that says how to name one.
 func unpushError(err error) error {
-	b := crex.From(blameUserForRefusal(err)).Description(descRemoveRelease)
+	b := crex.From(blameUserForRefusal(err)).Description(descUnpush)
 	switch {
 	case errors.Is(err, registry.ErrInvalidRelease):
 		b.Recovery("Name the release with its exact version, such as 'crucible/postgres 0.1.0'.").

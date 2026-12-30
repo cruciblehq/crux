@@ -10,7 +10,7 @@ import (
 
 // Classifies an error of 'start' ([localError]).
 func localStartError(err error) error {
-	return localError(err, "cannot start local instance", "Run 'crux local reset' to create the local instance again.")
+	return localError(err, "failed to start local instance", "Run 'crux local reset' to create the local instance again.")
 }
 
 // Represents the 'crux local start' command.
@@ -44,7 +44,7 @@ func (c *LocalStartCmd) Run(ctx context.Context) error {
 		return localStartError(compute.ErrInstanceRunning)
 	default:
 		return crex.Fail(nil).
-			Description("cannot start local instance").
+			Description("failed to start local instance").
 			Reason("the local instance is in state %s, which crux does not handle", crex.Safe(state)).
 			Blame(crex.BlameDeveloper).
 			Err()

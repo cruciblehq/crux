@@ -58,7 +58,7 @@ func (c *RegistryAddCmd) askCredential() (string, error) {
 	credential, err := readCredential(fmt.Sprintf("Credential for %s: ", c.Name))
 	if err != nil {
 		return "", crex.From(crex.Explain(err)).
-			Description("cannot read credential").
+			Description("failed to read credential").
 			Reason("the credential could not be read from standard input").
 			Err()
 	}

@@ -8,7 +8,6 @@ import (
 	"os"
 
 	"github.com/cruciblehq/crux/agent"
-	"github.com/cruciblehq/crux/compute"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/registry"
@@ -25,7 +24,7 @@ type BuildCmd struct {
 }
 
 // Description of errors from building a resource.
-const descBuildResource = "cannot build resource"
+const descBuildResource = "failed to build resource"
 
 // Recovery from a manifest that breaks a rule.
 const recoveryManifest = "Fix crucible.yaml, then try again."
@@ -73,7 +72,7 @@ func (c *BuildCmd) watchAndRebuild(ctx context.Context, src registry.Source) err
 	}
 	if _, err := watch.WatchRecursive(rootCmd.Context, rebuild); err != nil {
 		return crex.From(err).
-			Description("cannot watch for changes").
+			Description("failed to watch for changes").
 			Recovery("Run the command again without watch mode.").
 			Err()
 	}
@@ -112,13 +111,13 @@ func (c *BuildCmd) build(ctx context.Context, src registry.Source) (*resource.Bu
 	if err := os.MkdirAll(output, xos.DefaultDirMode); err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Is(resource.ErrFileSystemOperation).
-			Description("cannot prepare build output").
+			Description("failed to prepare build output").
 			Reason("build directory %s could not be created", output).
 			Err()
 	}
 
 	dial := func(ctx context.Context) (agent.Agent, error) {
-		return connectAgent(ctx, string(compute.Local), compute.DefaultLocalInstanceID(), descBuildResource)
+		return dialLocalAgent(ctx, descBuildResource)
 	}
 	result, err := resource.Build(ctx, *man, src, dial, rootCmd.Context, c.Env, output)
 	if err != nil {

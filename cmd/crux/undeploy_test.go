@@ -21,7 +21,7 @@ func TestUndeployFrom(t *testing.T) {
 	if err := undeployFrom(context.Background(), a, "acme/shop"); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"stop acme.shop.1.0.0", "remove acme.shop.1.0.0"}
+	want := []string{"stop acme.shop.1.0.0", "delete acme.shop.1.0.0"}
 	if !slices.Equal(a.calls, want) {
 		t.Errorf("calls = %v, want %v", a.calls, want)
 	}

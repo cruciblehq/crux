@@ -78,16 +78,16 @@ func (f *fakeAgent) StopBlueprint(_ context.Context, id bundle.BlueprintID) erro
 	return nil
 }
 
-func (f *fakeAgent) RemoveBlueprint(_ context.Context, id bundle.BlueprintID) error {
+func (f *fakeAgent) DeleteBlueprint(_ context.Context, id bundle.BlueprintID) error {
 	if f.running[id] {
 		return agent.ErrBlueprintRunning
 	}
-	f.calls = append(f.calls, "remove "+id.String())
+	f.calls = append(f.calls, "delete "+id.String())
 	delete(f.running, id)
 	return nil
 }
 
-func TestRemoveAllBlueprints(t *testing.T) {
+func TestDeleteAllBlueprints(t *testing.T) {
 	old := bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"}
 	current := bundle.BlueprintID{Name: "acme/shop", Version: "1.1.0"}
 	other := bundle.BlueprintID{Name: "acme/blog", Version: "1.0.0"}
@@ -98,30 +98,30 @@ func TestRemoveAllBlueprints(t *testing.T) {
 			other:   true,
 		},
 	}
-	removed, err := removeAllBlueprints(context.Background(), a, "acme/shop")
+	deleted, err := deleteAllBlueprints(context.Background(), a, "acme/shop")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed != 2 {
-		t.Errorf("removed = %d, want 2", removed)
+	if deleted != 2 {
+		t.Errorf("deleted = %d, want 2", deleted)
 	}
-	want := []string{"remove acme.shop.1.0.0", "stop acme.shop.1.1.0", "remove acme.shop.1.1.0"}
+	want := []string{"delete acme.shop.1.0.0", "stop acme.shop.1.1.0", "delete acme.shop.1.1.0"}
 	if !slices.Equal(a.calls, want) {
 		t.Errorf("calls = %v, want %v", a.calls, want)
 	}
 	if _, ok := a.running[other]; !ok {
-		t.Error("acme/blog was removed, want it kept")
+		t.Error("acme/blog was deleted, want it kept")
 	}
 }
 
-func TestRemoveAllBlueprints_NoneDeployed(t *testing.T) {
+func TestDeleteAllBlueprints_NoneDeployed(t *testing.T) {
 	a := &fakeAgent{running: map[bundle.BlueprintID]bool{}}
-	removed, err := removeAllBlueprints(context.Background(), a, "acme/shop")
+	deleted, err := deleteAllBlueprints(context.Background(), a, "acme/shop")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if removed != 0 {
-		t.Errorf("removed = %d, want 0", removed)
+	if deleted != 0 {
+		t.Errorf("deleted = %d, want 0", deleted)
 	}
 }
 
@@ -144,7 +144,7 @@ func TestDeployTo_ReplacesRunningVersion(t *testing.T) {
 	if err := deployTo(context.Background(), a, id, agent.BlueprintInfo{}); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"stop acme.shop.1.0.0", "remove acme.shop.1.0.0", "create acme.shop.1.1.0", "start acme.shop.1.1.0"}
+	want := []string{"stop acme.shop.1.0.0", "delete acme.shop.1.0.0", "create acme.shop.1.1.0", "start acme.shop.1.1.0"}
 	if !slices.Equal(a.calls, want) {
 		t.Errorf("calls = %v, want %v", a.calls, want)
 	}
@@ -197,12 +197,12 @@ func TestDeployTarget(t *testing.T) {
 	p := localPlan(map[string]bundle.Compute{
 		"default": {Type: bundle.ComputeTypeLocal},
 	})
-	computeID, instance, err := c.target(p)
+	computeID, err := c.target(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if computeID != "default" || instance == "" {
-		t.Errorf("target() = %q, %q, want default and the local instance", computeID, instance)
+	if computeID != "default" {
+		t.Errorf("target() = %q, want default", computeID)
 	}
 }
 
@@ -211,7 +211,7 @@ func TestDeployTarget_OtherProvider(t *testing.T) {
 	p := localPlan(map[string]bundle.Compute{
 		"default": {Type: bundle.ComputeTypeLocal},
 	})
-	if _, _, err := c.target(p); err == nil {
+	if _, err := c.target(p); err == nil {
 		t.Error("target() = nil, want error")
 	}
 }
@@ -221,7 +221,7 @@ func TestDeployTarget_NoLocalCompute(t *testing.T) {
 	p := localPlan(map[string]bundle.Compute{
 		"web": {Type: bundle.ComputeTypeAWS},
 	})
-	if _, _, err := c.target(p); err == nil {
+	if _, err := c.target(p); err == nil {
 		t.Error("target() = nil, want error")
 	}
 }

@@ -17,7 +17,7 @@ import (
 )
 
 // Description of errors from importing an image.
-const descImportImage = "cannot import image"
+const descImportImage = "failed to import image"
 
 // Represents the 'crux import' command.
 type ImportCmd struct {

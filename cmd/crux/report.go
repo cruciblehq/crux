@@ -38,7 +38,7 @@ func keepReport(command string, err error) {
 // The file is readable only by the user, like everything crux keeps about
 // them.
 func saveReport(r crex.Report) (string, error) {
-	const description = "cannot save report"
+	const description = "failed to save report"
 	data, err := codec.Encode(r, codec.JSON)
 	if err != nil {
 		return "", crex.From(err).

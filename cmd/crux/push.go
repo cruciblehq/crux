@@ -13,7 +13,7 @@ import (
 )
 
 // Description of errors from pushing a bundle.
-const descPushBundle = "cannot push bundle"
+const descPushBundle = "failed to push bundle"
 
 // Represents the 'crux push' command.
 type PushCmd struct {

@@ -29,7 +29,7 @@ func (c *RegistryRemoveCmd) Run(ctx context.Context) error {
 
 	if err := os.Remove(registryCredentialPath(c.Name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return crex.From(crex.Explain(err)).
-			Description("cannot remove credential").
+			Description("failed to remove credential").
 			Reason("the credential of registry %q could not be removed", c.Name).
 			Err()
 	}

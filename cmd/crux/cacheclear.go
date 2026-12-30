@@ -14,7 +14,7 @@ type CacheClearCmd struct {
 
 // Executes the cache clear command.
 func (c *CacheClearCmd) Run(ctx context.Context) error {
-	const description = "cannot clear cache"
+	const description = "failed to clear cache"
 
 	slog.InfoContext(ctx, "clearing cache...")
 

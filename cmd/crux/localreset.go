@@ -9,13 +9,13 @@ import (
 
 // Classifies an error of 'reset' ([localError]).
 func localResetError(err error) error {
-	return localError(err, "cannot reset local instance", "Run 'crux local start' to start the local instance first.")
+	return localError(err, "failed to reset local instance", "Run 'crux local start' to start the local instance first.")
 }
 
 // Represents the 'crux local reset' command.
 type LocalResetCmd struct{}
 
-// Removes the local instance if it exists and creates it again from scratch.
+// Deletes the local instance if it exists and creates it again from scratch.
 //
 // Creating the instance also starts it.
 func (c *LocalResetCmd) Run(ctx context.Context) error {
@@ -37,7 +37,7 @@ func (c *LocalResetCmd) Run(ctx context.Context) error {
 		}
 	}
 	if state != compute.StateNotCreated {
-		if err := p.RemoveInstance(ctx, name); err != nil {
+		if err := p.DeleteInstance(ctx, name); err != nil {
 			return localResetError(err)
 		}
 	}

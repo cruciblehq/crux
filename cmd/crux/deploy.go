@@ -24,7 +24,7 @@ import (
 const serviceEnv = "default"
 
 // Description of errors from the deploy command.
-const descDeploy = "cannot deploy"
+const descDeploy = "failed to deploy"
 
 // Represents the 'crux deploy' command.
 type DeployCmd struct {
@@ -37,7 +37,7 @@ type DeployCmd struct {
 // A blueprint is deployed from the plan compiled by 'crux build'. A service is
 // deployed on its own from the bundle, wrapped in a blueprint named after the
 // service, at the service version. Nothing is built here. Every version of the
-// blueprint already on the instance is stopped and removed, then the bundles of
+// blueprint already on the instance is stopped and deleted, then the bundles of
 // local resources are imported, and the blueprint is created and started.
 func (c *DeployCmd) Run(ctx context.Context) error {
 	return crex.From(blameUserForRefusal(c.deploy(ctx))).
@@ -62,11 +62,11 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 	if err := admitAllServices(src, p.Services); err != nil {
 		return err
 	}
-	computeID, instance, err := c.target(p)
+	computeID, err := c.target(p)
 	if err != nil {
 		return err
 	}
-	a, err := connectAgent(ctx, c.Provider, instance, descDeploy)
+	a, err := dialLocalAgent(ctx, descDeploy)
 	if err != nil {
 		return err
 	}
@@ -89,11 +89,11 @@ func (c *DeployCmd) deploy(ctx context.Context) error {
 
 // Deploys the blueprint id with info on a's instance.
 //
-// Every version of the blueprint already on the instance is stopped and removed
+// Every version of the blueprint already on the instance is stopped and deleted
 // first, then the bundles of local resources are imported, and the blueprint is
 // created and started.
 func deployTo(ctx context.Context, a agent.Agent, id bundle.BlueprintID, info agent.BlueprintInfo) error {
-	if _, err := removeAllBlueprints(ctx, a, id.Name); err != nil {
+	if _, err := deleteAllBlueprints(ctx, a, id.Name); err != nil {
 		return err
 	}
 	if err := importLocalResources(ctx, a, info.Services); err != nil {
@@ -214,14 +214,13 @@ func bundleReference() (*reference.Reference, error) {
 	return reference.New(id, nil, nil)
 }
 
-// Returns the compute of plan p that the provider runs, and the instance that
-// runs it.
+// Returns the compute of plan p that the provider runs.
 //
 // Only the local provider can be deployed to. Its one instance runs the one
 // local compute of the plan.
-func (c *DeployCmd) target(p *bundle.Plan) (string, string, error) {
+func (c *DeployCmd) target(p *bundle.Plan) (string, error) {
 	if err := checkProvider(c.Provider); err != nil {
-		return "", "", err
+		return "", err
 	}
 	var found []string
 	for id, cp := range p.Infrastructure.Compute {
@@ -230,13 +229,13 @@ func (c *DeployCmd) target(p *bundle.Plan) (string, string, error) {
 		}
 	}
 	if len(found) != 1 {
-		return "", "", crex.Fail(nil).
+		return "", crex.Fail(nil).
 			Reason("the plan has %d local compute where exactly one is expected", crex.Safe(len(found))).
 			Recovery("Build the blueprint for a single local compute.").
 			Blame(crex.BlameUser).
 			Err()
 	}
-	return found[0], compute.DefaultLocalInstanceID(), nil
+	return found[0], nil
 }
 
 // Returns an error unless blueprints can be deployed through the provider
@@ -252,43 +251,28 @@ func checkProvider(name string) error {
 	return nil
 }
 
-// Connects to the agent of instance through the provider named provider.
-//
-// description describes a failure to connect ([localError]).
-func connectAgent(ctx context.Context, provider, instance, description string) (agent.Agent, error) {
-	p, err := providerFor(compute.ProviderName(provider))
-	if err != nil {
-		return nil, err
-	}
-	a, err := dialAgent(ctx, p, instance, instance)
-	if err != nil {
-		return nil, localError(err, description, "Run 'crux local start' to start the local environment first.")
-	}
-	return a, nil
-}
-
-// Stops and removes every version of the blueprint named name on the instance,
-// and returns how many versions it removed.
-func removeAllBlueprints(ctx context.Context, a agent.Agent, name string) (int, error) {
+// Stops and deletes every version of the blueprint named name on the instance,
+// and returns how many versions it deleted.
+func deleteAllBlueprints(ctx context.Context, a agent.Agent, name string) (int, error) {
 	blueprints, err := a.ListBlueprints(ctx)
 	if err != nil {
 		return 0, err
 	}
-	removed := 0
+	deleted := 0
 	for _, b := range blueprints {
 		if b.Name != name {
 			continue
 		}
-		if err := removeBlueprint(ctx, a, b); err != nil {
-			return removed, err
+		if err := deleteBlueprint(ctx, a, b); err != nil {
+			return deleted, err
 		}
-		removed++
+		deleted++
 	}
-	return removed, nil
+	return deleted, nil
 }
 
-// Stops blueprint id on the instance when it is running, and removes it.
-func removeBlueprint(ctx context.Context, a agent.Agent, id bundle.BlueprintID) error {
+// Stops blueprint id on the instance when it is running, and deletes it.
+func deleteBlueprint(ctx context.Context, a agent.Agent, id bundle.BlueprintID) error {
 	state, err := a.ReadBlueprint(ctx, id)
 	if err != nil {
 		return err
@@ -299,8 +283,8 @@ func removeBlueprint(ctx context.Context, a agent.Agent, id bundle.BlueprintID) 
 			return err
 		}
 	}
-	slog.InfoContext(ctx, "removing blueprint...", "blueprint", id)
-	return a.RemoveBlueprint(ctx, id)
+	slog.InfoContext(ctx, "deleting blueprint...", "blueprint", id)
+	return a.DeleteBlueprint(ctx, id)
 }
 
 // Imports every local resource's bundle among services into the agent.

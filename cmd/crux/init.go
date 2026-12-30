@@ -16,7 +16,7 @@ type InitCmd struct {
 // around, since writing the manifest by hand gives the same result.
 func (c *InitCmd) Run(ctx context.Context) error {
 	return crex.Fail(nil).
-		Description("cannot scaffold resource").
+		Description("failed to scaffold resource").
 		Reason("crux init is not available yet").
 		Recovery("Write a crucible.yaml manifest by hand, then run 'crux build'.").
 		Blame(crex.BlameUser).

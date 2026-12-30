@@ -9,7 +9,7 @@ import (
 
 // Classifies an error of 'restart' ([localError]).
 func localRestartError(err error) error {
-	return localError(err, "cannot restart local instance", "Run 'crux local start' instead of 'crux local restart'.")
+	return localError(err, "failed to restart local instance", "Run 'crux local start' instead of 'crux local restart'.")
 }
 
 // Represents the 'crux local restart' command.

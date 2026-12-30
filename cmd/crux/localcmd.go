@@ -18,8 +18,8 @@ type LocalCmd struct {
 	Start   LocalStartCmd   `cmd:"" help:"Create the local instance if needed and start it."`
 	Stop    LocalStopCmd    `cmd:"" help:"Stop the local instance."`
 	Restart LocalRestartCmd `cmd:"" help:"Stop the local instance if it is running, then start it."`
-	Reset   LocalResetCmd   `cmd:"" help:"Remove and create the local instance from scratch."`
-	Remove  LocalRemoveCmd  `cmd:"" help:"Remove the local instance and all its data."`
+	Reset   LocalResetCmd   `cmd:"" help:"Delete the local instance and create it again from scratch."`
+	Delete  LocalDeleteCmd  `cmd:"" help:"Delete the local instance and all its data."`
 	State   LocalStateCmd   `cmd:"" help:"Show the local instance's state."`
 	Exec    LocalExecCmd    `cmd:"" help:"Run a command inside the local instance."`
 }
@@ -72,7 +72,7 @@ func createLocal(ctx context.Context, p compute.Provider, fail func(error) error
 	f, err := os.Open(imagePath)
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Description("cannot access machine image").
+			Description("failed to access machine image").
 			Reason("the machine image at %s could not be read", imagePath).
 			Recovery("Run the command again to download the machine image.").
 			Err()

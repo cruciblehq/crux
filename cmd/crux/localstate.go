@@ -29,5 +29,5 @@ func (c *LocalStateCmd) Run(ctx context.Context) error {
 
 // Classifies an error of 'state' ([localError]).
 func localStateError(err error) error {
-	return localError(err, "cannot read local instance state", "Run 'crux local start' to start the local instance first.")
+	return localError(err, "failed to read local instance state", "Run 'crux local start' to start the local instance first.")
 }

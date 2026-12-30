@@ -16,7 +16,7 @@ type CacheListCmd struct{}
 // Prints each cached bundle's digest, followed by the reference it was stored
 // for when known.
 func (c *CacheListCmd) Run(_ context.Context) error {
-	const description = "cannot list cache entries"
+	const description = "failed to list cache entries"
 
 	localCache, err := cache.Open(registryDir())
 	if err != nil {

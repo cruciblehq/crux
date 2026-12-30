@@ -41,5 +41,5 @@ func (c *LocalStopCmd) Run(ctx context.Context) error {
 
 // Classifies an error of 'stop' ([localError]).
 func localStopError(err error) error {
-	return localError(err, "cannot stop local instance", "Run 'crux local start' to start the local instance.")
+	return localError(err, "failed to stop local instance", "Run 'crux local start' to start the local instance.")
 }

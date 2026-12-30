@@ -12,7 +12,7 @@ import (
 )
 
 // Description of errors from pulling a resource.
-const descPullResource = "cannot pull resource"
+const descPullResource = "failed to pull resource"
 
 // Represents the 'crux pull' command.
 type PullCmd struct {

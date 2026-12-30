@@ -37,5 +37,5 @@ func (c *LocalExecCmd) Run(ctx context.Context) error {
 
 // Classifies an error of 'exec' ([localError]).
 func localExecError(err error) error {
-	return localError(err, "cannot run command in local instance", "Run 'crux local start' to start the local instance first.")
+	return localError(err, "failed to run command in local instance", "Run 'crux local start' to start the local instance first.")
 }

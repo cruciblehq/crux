@@ -11,45 +11,45 @@ import (
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
-// Description of errors from removing entries from the cache.
-const descRemoveCacheEntries = "cannot remove cache entries"
+// Description of errors from deleting entries from the cache.
+const descDeleteCacheEntries = "failed to delete cache entries"
 
-// Represents the 'crux cache remove' command.
+// Represents the 'crux cache delete' command.
 //
-// Removes the entries of the versions the reference describes.
-type CacheRemoveCmd struct {
-	Reference []string `arg:"" help:"Reference to remove, with a version or a range (e.g., crucible/postgres 0.1.0)."`
+// Deletes the entries of the versions the reference describes.
+type CacheDeleteCmd struct {
+	Reference []string `arg:"" help:"Reference to delete, with a version or a range (e.g., crucible/postgres 0.1.0)."`
 }
 
-// Executes the cache remove command.
-func (c *CacheRemoveCmd) Run(ctx context.Context) error {
+// Executes the cache delete command.
+func (c *CacheDeleteCmd) Run(ctx context.Context) error {
 	localCache, err := cache.Open(registryDir())
 	if err != nil {
 		return crex.From(err).
-			Description(descRemoveCacheEntries).
+			Description(descDeleteCacheEntries).
 			Err()
 	}
 	defer localCache.Close()
 
-	slog.InfoContext(ctx, "removing cache entries...")
+	slog.InfoContext(ctx, "deleting cache entries...")
 
-	if err := removeReference(localCache, strings.Join(c.Reference, " ")); err != nil {
+	if err := deleteReference(localCache, strings.Join(c.Reference, " ")); err != nil {
 		return crex.From(err).
-			Description(descRemoveCacheEntries).
+			Description(descDeleteCacheEntries).
 			Err()
 	}
 
-	slog.InfoContext(ctx, "cache entries removed")
+	slog.InfoContext(ctx, "cache entries deleted")
 
 	return nil
 }
 
-// Removes the cache entries of every version, from any registry, that the
+// Deletes the cache entries of every version, from any registry, that the
 // reference describes ([registry.Cached]).
 //
 // The reference needs no type, since the cache keeps entries by resource
 // whatever their type.
-func removeReference(c *cache.Cache, refStr string) error {
+func deleteReference(c *cache.Cache, refStr string) error {
 	ref, err := reference.Parse(refStr, "")
 	if err != nil {
 		return crex.From(err).

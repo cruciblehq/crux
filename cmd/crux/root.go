@@ -7,31 +7,24 @@ import (
 	"path/filepath"
 
 	"github.com/alecthomas/kong"
+	"github.com/cruciblehq/crux/cmd/logflags"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/xhttp"
 )
 
-// Flags that set how crux logs, as [crex.LogOptions] holds them.
-type logFlags struct {
-	Quiet   bool `short:"q" help:"Suppress informational output."` // Whether to write only warnings and errors.
-	Verbose bool `short:"v" help:"Enable verbose output."`         // Whether to write every fact of each record.
-	Debug   bool `short:"d" help:"Enable debug output."`           // Whether to write debug records.
-	JSON    bool `name:"json" help:"Write the log as JSON lines."` // Whether to write JSON lines rather than text.
-}
-
 // Represents the root command for the Crux CLI.
 var rootCmd struct {
 	Context          string           `short:"C" help:"Run as if crux was started in the given directory." default:"."`
-	Log              logFlags         `embed:""`
+	Log              logflags.Flags   `embed:""`
 	NoLocalResources bool             `help:"Refuse local resources, whose bundles are read from files on this machine."`
 	VersionFlag      kong.VersionFlag `name:"version" help:"Show version information."`
 
 	Init     InitCmd     `cmd:"" help:"Scaffold a new resource in the working directory."`
 	Build    BuildCmd    `cmd:"" help:"Build a Crucible resource and pack it into its bundle."`
 	Deploy   DeployCmd   `cmd:"" help:"Deploy a built blueprint or service through a provider."`
-	Undeploy UndeployCmd `cmd:"" help:"Stop and remove a deployed blueprint or service."`
+	Undeploy UndeployCmd `cmd:"" help:"Stop and delete a deployed blueprint or service."`
 	Push     PushCmd     `cmd:"" help:"Push a resource bundle to a registry."`
-	Unpush   UnpushCmd   `cmd:"" help:"Remove a private release from a registry."`
+	Unpush   UnpushCmd   `cmd:"" help:"Delete a private release from a registry."`
 	Pull     PullCmd     `cmd:"" help:"Pull a resource from a registry into the local cache."`
 	Import   ImportCmd   `cmd:"" help:"Pull a remote OCI image and save it as a local archive."`
 	Cache    CacheCmd    `cmd:"" help:"Manage the local resource cache."`

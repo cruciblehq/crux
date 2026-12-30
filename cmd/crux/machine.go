@@ -60,7 +60,7 @@ func ensureMachineImage(ctx context.Context, reg reference.Registry) (string, er
 // is built and pushed by the Crucible team. It is an Ubuntu cloud image with
 // cruxd, cruxw, and containerd installed, which instances boot from.
 func fetchMachineImage(ctx context.Context, reg reference.Registry) error {
-	const description = "cannot download machine image"
+	const description = "failed to download machine image"
 	if reg.IsZero() {
 		return crex.Fail(nil).
 			Description(description).
