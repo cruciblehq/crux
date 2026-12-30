@@ -14,7 +14,7 @@ func TestNewRecordID(t *testing.T) {
 	if !strings.HasSuffix(id, "-"+containerIDSuffix) {
 		t.Errorf("newRecordID() = %q, want the suffix %q", id, containerIDSuffix)
 	}
-	if other := newRecordID(); other == id {
+	if newRecordID() == id {
 		t.Errorf("newRecordID() = %q twice, want a new ID each time", id)
 	}
 }
