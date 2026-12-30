@@ -3,18 +3,16 @@ package main
 import (
 	"fmt"
 	"net"
-	"os"
-	"strconv"
 
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xnet"
 )
 
-// File descriptor of the first socket systemd passes to a service it starts
-// for its sockets.
-const listenFDsStart = 3
-
 // Description of errors from [listen].
-const descListen = "cannot listen for the agent protocol"
+const descListen = "failed to listen for the agent protocol"
+
+// Go's name for TCP over IPv4 and IPv6 ([net.Listen]).
+const networkTCP = "tcp"
 
 // Returns the listener cruxd serves the agent protocol on.
 //
@@ -27,7 +25,7 @@ func listen(port int) (net.Listener, error) {
 	if err != nil || ln != nil {
 		return ln, err
 	}
-	ln, err = net.Listen("tcp", fmt.Sprintf(":%d", port))
+	ln, err = net.Listen(networkTCP, fmt.Sprintf(":%d", port))
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Description(descListen).
@@ -39,41 +37,29 @@ func listen(port int) (net.Listener, error) {
 
 // Returns the socket systemd passed to cruxd, or nil when it passed none.
 //
-// Follows sd_listen_fds: the sockets are for this process only when
-// LISTEN_PID names it, and LISTEN_FDS counts them from [listenFDsStart]. The
-// variables are removed, so the programs cruxd starts do not take the socket
-// for theirs. Fails with [errInvalidSocket] when systemd passes other than one
-// socket, or one that is not a listening socket.
+// Fails with [errInvalidSocket] when systemd passes more than one socket, or
+// one that is not a listening socket.
 func inheritListener() (net.Listener, error) {
-	pid, fds := os.Getenv("LISTEN_PID"), os.Getenv("LISTEN_FDS")
-	for _, name := range []string{"LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"} {
-		if err := os.Unsetenv(name); err != nil {
-			return nil, crex.From(err).
-				Description(descListen).
-				Err()
-		}
-	}
-	if pid != strconv.Itoa(os.Getpid()) {
-		return nil, nil
-	}
-	if fds != "1" {
-		return nil, crex.Fail(errInvalidSocket).
-			Description(descListen).
-			Reason("systemd passes %q sockets where one is expected", fds).
-			Recovery("Set one ListenStream in the socket unit of cruxd.").
-			Blame(crex.BlameSystem).
-			Err()
-	}
-	f := os.NewFile(listenFDsStart, "systemd socket")
-	defer f.Close()
-	ln, err := net.FileListener(f)
+	listeners, err := xnet.SystemdListeners()
 	if err != nil {
-		return nil, crex.From(crex.Explain(err)).
-			Is(errInvalidSocket).
+		return nil, crex.From(crex.Wrap(errInvalidSocket, err)).
 			Description(descListen).
-			Reason("the socket systemd passes is not a listening socket").
 			Blame(crex.BlameSystem).
 			Err()
 	}
-	return ln, nil
+	switch len(listeners) {
+	case 0:
+		return nil, nil
+	case 1:
+		return listeners[0], nil
+	}
+	for _, ln := range listeners {
+		_ = ln.Close()
+	}
+	return nil, crex.Fail(errInvalidSocket).
+		Description(descListen).
+		Reason("systemd passes %d sockets where one is expected", crex.Safe(len(listeners))).
+		Recovery("Set one ListenStream in the socket unit of cruxd.").
+		Blame(crex.BlameSystem).
+		Err()
 }

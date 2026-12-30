@@ -44,14 +44,14 @@ var landlockRights = []struct {
 }
 
 // Description of errors from [restrictAccess].
-const descRestrict = "cannot restrict what cruxw can reach"
+const descRestrict = "failed to restrict what cruxw can reach"
 
 // Denies every thread of cruxw, with Landlock, every right the kernel knows
 // except reading [procDir].
 //
 // cruxw then can create no file anywhere, so it leaves nothing behind for the
-// next server that gets its user ID. Fails with [errUnsupportedLandlock] when
-// the kernel has no Landlock. no_new_privs must be set first.
+// next companion that gets its user ID. Fails with [errUnsupportedLandlock]
+// when the kernel has no Landlock. no_new_privs must be set first.
 func restrictAccess() error {
 	abi, err := landlockABI()
 	if err != nil {

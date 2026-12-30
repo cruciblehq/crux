@@ -11,7 +11,7 @@ import (
 )
 
 // Description of errors from [confine].
-const descConfine = "cannot confine cruxw"
+const descConfine = "failed to confine cruxw"
 
 // Keeps cruxw from gaining privileges, checks that it holds none, and
 // restricts what it can reach.

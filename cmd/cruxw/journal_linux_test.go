@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/cruciblehq/crux/xnet"
 )
 
 func journalPair(t *testing.T) (*journalWriter, *net.UnixConn) {
@@ -55,20 +57,11 @@ func TestJournalWriterMemfd(t *testing.T) {
 	if n, err := w.Write(entry); err != nil || n != len(entry) {
 		t.Fatalf("Write() = %d, %v, want %d, nil", n, err, len(entry))
 	}
-	oob := make([]byte, unix.CmsgSpace(4))
-	_, oobn, _, _, err := server.ReadMsgUnix(nil, oob)
-	if err != nil {
-		t.Fatal(err)
+	_, files, err := xnet.ReceiveFiles(server, 1)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("ReceiveFiles() = %d files, %v, want 1, nil", len(files), err)
 	}
-	msgs, err := unix.ParseSocketControlMessage(oob[:oobn])
-	if err != nil || len(msgs) != 1 {
-		t.Fatalf("control messages = %d, %v, want 1, nil", len(msgs), err)
-	}
-	fds, err := unix.ParseUnixRights(&msgs[0])
-	if err != nil || len(fds) != 1 {
-		t.Fatalf("descriptors = %d, %v, want 1, nil", len(fds), err)
-	}
-	f := os.NewFile(uintptr(fds[0]), "journal")
+	f := files[0]
 	defer f.Close()
 	seals, err := unix.FcntlInt(f.Fd(), unix.F_GET_SEALS, 0)
 	if err != nil {

@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/alecthomas/kong"
+	"github.com/cruciblehq/crux/companion/control"
+	"github.com/cruciblehq/crux/companion/server"
 	"github.com/cruciblehq/crux/crex"
-	"github.com/cruciblehq/crux/worker/control"
-	"github.com/cruciblehq/crux/worker/server"
 )
 
 // Grace period for requests in progress to finish once a signal stops cruxw.
@@ -22,7 +22,7 @@ const programName = "cruxw"
 
 // Messages of errors from [run].
 const (
-	descServe     = "cannot serve a worker's socket"
+	descServe     = "failed to serve a worker's socket"
 	recoveryAgent = "Leave cruxw to the agent, which starts it for each worker."
 )
 

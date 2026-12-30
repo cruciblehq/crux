@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/alecthomas/kong"
+	"github.com/cruciblehq/crux/cmd/logflags"
 )
 
 func parseOptions(args []string) (options, error) {
@@ -21,7 +22,7 @@ func TestParseOptionsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseOptions() = %v, want nil", err)
 	}
-	if opts.Log != (logFlags{}) {
+	if opts.Log != (logflags.Flags{}) {
 		t.Errorf("Log = %+v, want no flags set", opts.Log)
 	}
 }

@@ -2,7 +2,7 @@
 //
 // cruxd loads the agent's saved identity, or, when the agent is not enrolled
 // yet, prepares enrollment from the enrollment data. It then starts the agent
-// on containerd, removes the containers an earlier run left, restores the
+// on containerd, prunes the containers an earlier run left, restores the
 // instance's blueprints, and serves the agent protocol over HTTPS until SIGINT
 // or SIGTERM. An agent that is not enrolled serves enrollment only.
 //

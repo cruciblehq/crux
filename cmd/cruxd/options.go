@@ -5,35 +5,9 @@ import (
 
 	"github.com/alecthomas/kong"
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/cmd/logflags"
 	"github.com/cruciblehq/crux/crex"
 )
-
-// Flags that set how cruxd logs, as [crex.LogOptions] holds them.
-type logFlags struct {
-	Quiet   bool `short:"q" help:"Suppress informational output."` // Whether to write only warnings and errors.
-	Verbose bool `short:"v" help:"Enable verbose output."`         // Whether to write every fact of each record.
-	Debug   bool `short:"d" help:"Enable debug output."`           // Whether to write debug records.
-	JSON    bool `name:"json" help:"Write the log as JSON lines."` // Whether to write JSON lines rather than text.
-}
-
-// Returns the flags that are set as command line arguments, for cruxw, which
-// takes the same flags.
-func (f logFlags) args() []string {
-	var args []string
-	if f.Quiet {
-		args = append(args, "--quiet")
-	}
-	if f.Verbose {
-		args = append(args, "--verbose")
-	}
-	if f.Debug {
-		args = append(args, "--debug")
-	}
-	if f.JSON {
-		args = append(args, "--json")
-	}
-	return args
-}
 
 // Settings of cruxd, read from its command line.
 type options struct {
@@ -56,7 +30,7 @@ type options struct {
 	NoLocalResources bool `help:"Refuse local resources, whose bundles are read from files on the instance."`
 
 	// Flags that set how cruxd logs.
-	Log logFlags `embed:""`
+	Log logflags.Flags `embed:""`
 
 	// Prints the version and exits.
 	Version kong.VersionFlag `help:"Show version information."`

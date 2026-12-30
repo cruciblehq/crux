@@ -2,19 +2,12 @@ package main
 
 import (
 	"github.com/alecthomas/kong"
+	"github.com/cruciblehq/crux/cmd/logflags"
 )
-
-// Flags that set how cruxw logs, as [crex.LogOptions] holds them.
-type logFlags struct {
-	Quiet   bool `short:"q" help:"Suppress informational output."` // Whether to write only warnings and errors.
-	Verbose bool `short:"v" help:"Enable verbose output."`         // Whether to write every fact of each record.
-	Debug   bool `short:"d" help:"Enable debug output."`           // Whether to write debug records.
-	JSON    bool `name:"json" help:"Write the log as JSON lines."` // Whether to write JSON lines rather than text.
-}
 
 // Settings of cruxw, read from its command line.
 type options struct {
-	Log     logFlags         `embed:""`                         // Flags that set how cruxw logs.
+	Log     logflags.Flags   `embed:""`                         // Flags that set how cruxw logs.
 	Version kong.VersionFlag `help:"Show version information."` // Prints the version and exits.
 }
 

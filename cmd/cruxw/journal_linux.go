@@ -5,15 +5,16 @@ package main
 import (
 	"errors"
 	"net"
-	"os"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xnet"
+	"github.com/cruciblehq/crux/xos"
 )
 
 // Description of errors from writing to journald.
-const descJournal = "cannot write to journald"
+const descJournal = "failed to write to journald"
 
 // Writes journal entries to journald, one entry for each call.
 //
@@ -45,63 +46,10 @@ func (j *journalWriter) Write(p []byte) (int, error) {
 // Sends the journal entry p in a sealed memory file, whose descriptor goes
 // over the socket.
 func (j *journalWriter) writeMemfd(p []byte) error {
-	f, err := sealedFile(p)
+	f, err := xos.SealedMemoryFile("journal", p)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	return j.sendFile(f)
-}
-
-// Returns a memory file that holds p and can no longer change.
-func sealedFile(p []byte) (*os.File, error) {
-	fd, err := unix.MemfdCreate("journal", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
-	if err != nil {
-		return nil, crex.From(crex.Explain(err)).
-			Reason("a memory file for the journal entry could not be created").
-			Err()
-	}
-	f := os.NewFile(uintptr(fd), "journal")
-	if _, err := f.Write(p); err != nil {
-		f.Close()
-		return nil, crex.From(crex.Explain(err)).
-			Reason("the journal entry could not be written to a memory file").
-			Err()
-	}
-	seals := unix.F_SEAL_SHRINK | unix.F_SEAL_GROW | unix.F_SEAL_WRITE | unix.F_SEAL_SEAL
-	if _, err := unix.FcntlInt(f.Fd(), unix.F_ADD_SEALS, seals); err != nil {
-		f.Close()
-		return nil, crex.From(crex.Explain(err)).
-			Reason("the journal entry's memory file could not be sealed").
-			Err()
-	}
-	return f, nil
-}
-
-// Sends the file's descriptor over the socket, as a message with no data.
-//
-// The net package refuses messages with descriptors on a connected datagram
-// socket, so the message goes through the socket's descriptor itself.
-func (j *journalWriter) sendFile(f *os.File) error {
-	raw, err := j.conn.SyscallConn()
-	if err != nil {
-		return crex.From(crex.Explain(err)).
-			Reason("the journald socket's descriptor could not be obtained").
-			Err()
-	}
-	rights := unix.UnixRights(int(f.Fd()))
-	var sendErr error
-	err = raw.Write(func(fd uintptr) bool {
-		sendErr = unix.Sendmsg(int(fd), nil, rights, nil, 0)
-		return !errors.Is(sendErr, unix.EAGAIN)
-	})
-	if err == nil {
-		err = sendErr
-	}
-	if err != nil {
-		return crex.From(crex.Explain(err)).
-			Reason("the journal entry's memory file could not be sent to journald").
-			Err()
-	}
-	return nil
+	return xnet.SendFiles(j.conn, nil, f)
 }

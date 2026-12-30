@@ -25,9 +25,9 @@ const cloneNamespaceFlags = unix.CLONE_NEWNS | unix.CLONE_NEWCGROUP | unix.CLONE
 //
 // They are those of the Go runtime, and those that serve the socket, read its
 // peers' cgroups, talk to cruxd over the control connection, and write to
-// journald. clone is not listed, since [serverFilter] allows it only without
-// namespace flags.
-var serverSyscalls = append([]uint32{
+// journald. clone is not listed, since [companionFilter] allows it only to
+// create a thread without namespace flags.
+var companionSyscalls = append([]uint32{
 	unix.SYS_ACCEPT4, unix.SYS_CLOCK_GETTIME, unix.SYS_CLOCK_NANOSLEEP,
 	unix.SYS_CLOSE, unix.SYS_EPOLL_CREATE1, unix.SYS_EPOLL_CTL, unix.SYS_EPOLL_PWAIT,
 	unix.SYS_EVENTFD2, unix.SYS_EXIT, unix.SYS_EXIT_GROUP, unix.SYS_FCNTL, unix.SYS_FSTAT,
@@ -43,13 +43,13 @@ var serverSyscalls = append([]uint32{
 	unix.SYS_WRITE,
 }, architectureSyscalls...)
 
-// Restricts cruxw to [serverSyscalls], on every one of its threads.
+// Restricts cruxw to [companionSyscalls], on every one of its threads.
 //
 // Every other call is answered "not implemented", and a call of another
 // architecture kills cruxw. The filter can never be removed, and every
 // program cruxw would run keeps it. Needs no_new_privs.
 func restrictOtherSyscalls() error {
-	filter := serverFilter()
+	filter := companionFilter()
 	prog := unix.SockFprog{
 		Len:    uint16(len(filter)),
 		Filter: &filter[0],
@@ -70,8 +70,9 @@ func restrictOtherSyscalls() error {
 // runs on each syscall. Its instructions load a field of seccomp_data,
 // compare it and jump ahead, and end by returning the call's fate. The
 // helpers below ([load], [jumpIfEqual], [jumpIfAnySet], [ret]) each build
-// one instruction.
-func serverFilter() []unix.SockFilter {
+// one instruction. clone is allowed only with CLONE_THREAD, which the Go
+// runtime always sets, so cruxw can make threads but never a process.
+func companionFilter() []unix.SockFilter {
 	notImplemented := uint32(unix.SECCOMP_RET_ERRNO) | uint32(unix.ENOSYS)
 	filter := []unix.SockFilter{
 		load(seccompArchOffset),
@@ -79,15 +80,15 @@ func serverFilter() []unix.SockFilter {
 		ret(unix.SECCOMP_RET_KILL_PROCESS),
 		load(seccompNrOffset),
 	}
-	for _, nr := range serverSyscalls {
+	for _, nr := range companionSyscalls {
 		filter = append(filter, jumpIfEqual(nr, 0, 1), ret(unix.SECCOMP_RET_ALLOW))
 	}
 	return append(filter,
 		jumpIfEqual(unix.SYS_CLONE, 0, 4),
 		load(seccompArg0Offset),
-		jumpIfAnySet(cloneNamespaceFlags, 1, 0),
+		jumpIfAnySet(cloneNamespaceFlags, 2, 0),
+		jumpIfAnySet(unix.CLONE_THREAD, 0, 1),
 		ret(unix.SECCOMP_RET_ALLOW),
-		ret(notImplemented),
 		ret(notImplemented),
 	)
 }
