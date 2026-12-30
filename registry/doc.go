@@ -4,7 +4,7 @@
 // The registry organizes artifacts into a three-level hierarchy: namespaces
 // contain resources, resources contain releases. A release is the record of a
 // resource at one version, and holds one build's compressed archive. Releases
-// are private until made public. A private release can be removed or made
+// are private until made public. A private release can be deleted or made
 // public. A public release is final.
 //
 // Each entity in the hierarchy is represented by several types. Info types
@@ -31,7 +31,7 @@
 //	PUT    /namespaces/{namespace}        create, with a NamespaceInfo body
 //	GET    /namespaces/{namespace}        read
 //	PATCH  /namespaces/{namespace}        change, with a NamespaceUpdate body
-//	DELETE /namespaces/{namespace}        remove
+//	DELETE /namespaces/{namespace}        delete
 //
 // Resources follow the same pattern under {namespace}/resources/{resource},
 // with ResourceInfo and ResourceUpdate bodies. Releases live under

@@ -72,7 +72,7 @@ func TestClient_SendsCredential(t *testing.T) {
 			reg: "secret",
 		},
 	})
-	if err := c.RemoveNamespace(context.Background(), "acme"); err != nil {
+	if err := c.DeleteNamespace(context.Background(), "acme"); err != nil {
 		t.Fatal(err)
 	}
 	if *auth != "Bearer secret" {
@@ -88,7 +88,7 @@ func TestClient_NoCredential(t *testing.T) {
 		fakeCredentials{byRegistry: map[reference.Registry]string{other: "secret"}},
 	} {
 		c := testClient(t, reg, creds)
-		if err := c.RemoveNamespace(context.Background(), "acme"); err != nil {
+		if err := c.DeleteNamespace(context.Background(), "acme"); err != nil {
 			t.Fatal(err)
 		}
 		if *auth != "" {
@@ -100,8 +100,8 @@ func TestClient_NoCredential(t *testing.T) {
 func TestClient_CredentialError(t *testing.T) {
 	reg, _ := authServer(t)
 	c := testClient(t, reg, fakeCredentials{err: errUnreadable})
-	if err := c.RemoveNamespace(context.Background(), "acme"); !errors.Is(err, errUnreadable) {
-		t.Errorf("RemoveNamespace() = %v, want %v", err, errUnreadable)
+	if err := c.DeleteNamespace(context.Background(), "acme"); !errors.Is(err, errUnreadable) {
+		t.Errorf("DeleteNamespace() = %v, want %v", err, errUnreadable)
 	}
 }
 

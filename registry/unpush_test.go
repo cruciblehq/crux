@@ -34,7 +34,7 @@ func removalServer(t *testing.T, resourceType string) (reference.Registry, *stri
 	return reference.MustParseRegistry(srv.URL), &removed
 }
 
-func TestRemoveRelease(t *testing.T) {
+func TestUnpush(t *testing.T) {
 	reg, removed := removalServer(t, "service")
 	cacheDir := t.TempDir()
 	src := testSource(t, reg, cacheDir)
@@ -51,8 +51,8 @@ func TestRemoveRelease(t *testing.T) {
 	}
 	c.Close()
 
-	if err := src.RemoveRelease(context.Background(), ref); err != nil {
-		t.Fatalf("RemoveRelease() = %v, want nil", err)
+	if err := src.Unpush(context.Background(), ref); err != nil {
+		t.Fatalf("Unpush() = %v, want nil", err)
 	}
 
 	if *removed != ReleasePath("acme", "api", "1.2.0") {
@@ -64,11 +64,11 @@ func TestRemoveRelease(t *testing.T) {
 	}
 	defer c.Close()
 	if entries, _ := Cached(c, ref); len(entries) != 0 {
-		t.Errorf("cache entries = %d after RemoveRelease, want 0", len(entries))
+		t.Errorf("cache entries = %d after Unpush, want 0", len(entries))
 	}
 }
 
-func TestRemoveReleaseOtherType(t *testing.T) {
+func TestUnpushOtherType(t *testing.T) {
 	reg, removed := removalServer(t, "machine")
 	src := testSource(t, reg, t.TempDir())
 	ref, err := src.Parse("", "service acme/api 1.2.0")
@@ -76,22 +76,22 @@ func TestRemoveReleaseOtherType(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := src.RemoveRelease(context.Background(), ref); !errors.Is(err, ErrReleaseNotFound) {
-		t.Errorf("RemoveRelease() = %v, want %v", err, ErrReleaseNotFound)
+	if err := src.Unpush(context.Background(), ref); !errors.Is(err, ErrReleaseNotFound) {
+		t.Errorf("Unpush() = %v, want %v", err, ErrReleaseNotFound)
 	}
 	if *removed != "" {
 		t.Errorf("removed path = %q, want nothing removed", *removed)
 	}
 }
 
-func TestRemoveReleaseRange(t *testing.T) {
+func TestUnpushRange(t *testing.T) {
 	src := testSource(t, reference.MustParseRegistry("http://127.0.0.1:1"), t.TempDir())
 	ref, err := src.Parse("service", "acme/api ^1.2.0")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := src.RemoveRelease(context.Background(), ref); !errors.Is(err, ErrInvalidRelease) {
-		t.Errorf("RemoveRelease() = %v, want %v", err, ErrInvalidRelease)
+	if err := src.Unpush(context.Background(), ref); !errors.Is(err, ErrInvalidRelease) {
+		t.Errorf("Unpush() = %v, want %v", err, ErrInvalidRelease)
 	}
 }

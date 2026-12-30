@@ -20,10 +20,10 @@ import (
 
 // Descriptions of the cache's failures.
 const (
-	descOpenCache   = "cannot open cache"
-	descReadEntry   = "cannot read cache entry"
-	descWriteEntry  = "cannot write cache entry"
-	descDeleteEntry = "cannot delete cache entry"
+	descOpenCache   = "failed to open cache"
+	descReadEntry   = "failed to read cache entry"
+	descWriteEntry  = "failed to write cache entry"
+	descDeleteEntry = "failed to delete cache entry"
 )
 
 const (
@@ -99,7 +99,7 @@ func (c *Cache) Close() error {
 		)
 		c.lock = nil
 		return crex.From(err).
-			Description("cannot close cache").
+			Description("failed to close cache").
 			Err()
 	}
 	return nil
@@ -190,7 +190,7 @@ func (c *Cache) Extract(digest string) (string, error) {
 	if !exists {
 		if err := extractArchive(filepath.Join(dir, archiveFilename), dest); err != nil {
 			return "", crex.From(err).
-				Description("cannot extract cache entry").
+				Description("failed to extract cache entry").
 				Err()
 		}
 	}
@@ -343,7 +343,7 @@ func (c *Cache) List() ([]*Entry, error) {
 	metas, err := fs.Glob(os.DirFS(root), path.Join("*", "*", "*", metaFilename))
 	if err != nil {
 		return nil, crex.From(err).
-			Description("cannot list cache entries").
+			Description("failed to list cache entries").
 			Err()
 	}
 
@@ -372,7 +372,7 @@ func (c *Cache) Clear() error {
 		os.RemoveAll(c.extractedRoot()),
 	)
 	return crex.From(crex.Explain(err)).
-		Description("cannot clear cache").
+		Description("failed to clear cache").
 		Err()
 }
 

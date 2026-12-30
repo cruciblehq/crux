@@ -15,7 +15,7 @@ import (
 //
 // Digest and Size always reflect the bundle's content, whether it was newly
 // stored or already in the cache. Extracted remains valid until the cache
-// entry is removed.
+// entry is deleted.
 type PullResult struct {
 	Reference string // Reference frozen to the pulled bundle: version and digest for a registry, digest for a local file.
 	Version   string // Version pulled; empty for a local file.

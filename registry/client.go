@@ -16,7 +16,7 @@ import (
 )
 
 // Description of a failure to read what the registry answered.
-const descReadAnswer = "cannot read the registry's answer"
+const descReadAnswer = "failed to read the registry's answer"
 
 // HTTP client for interacting with the registry.
 //
@@ -116,8 +116,8 @@ func (c *Client) UpdateNamespace(ctx context.Context, namespace string, update N
 	return &ns, nil
 }
 
-// Permanently removes a namespace.
-func (c *Client) RemoveNamespace(ctx context.Context, namespace string) error {
+// Permanently deletes a namespace.
+func (c *Client) DeleteNamespace(ctx context.Context, namespace string) error {
 	req, err := c.newRequest(ctx, http.MethodDelete, NamespacePath(namespace), nil, nil)
 	if err != nil {
 		return err
@@ -200,8 +200,8 @@ func (c *Client) UpdateResource(ctx context.Context, namespace, resource string,
 	return &res, nil
 }
 
-// Permanently removes a resource.
-func (c *Client) RemoveResource(ctx context.Context, namespace, resource string) error {
+// Permanently deletes a resource.
+func (c *Client) DeleteResource(ctx context.Context, namespace, resource string) error {
 	req, err := c.newRequest(ctx, http.MethodDelete, ResourcePath(namespace, resource), nil, nil)
 	if err != nil {
 		return err
@@ -257,8 +257,8 @@ func (c *Client) MakeReleasePublic(ctx context.Context, namespace, resource, ver
 	return &rel, nil
 }
 
-// Permanently removes a release.
-func (c *Client) RemoveRelease(ctx context.Context, namespace, resource, version string) error {
+// Permanently deletes a release.
+func (c *Client) DeleteRelease(ctx context.Context, namespace, resource, version string) error {
 	req, err := c.newRequest(ctx, http.MethodDelete, ReleasePath(namespace, resource, version), nil, nil)
 	if err != nil {
 		return err
@@ -340,7 +340,7 @@ func encodeBody(v codec.Validatable) (io.Reader, error) {
 	data, err := codec.Encode(v, BodyFormat)
 	if err != nil {
 		return nil, crex.From(err).
-			Description("cannot encode the request").
+			Description("failed to encode the request").
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
@@ -386,7 +386,7 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
-			Description("cannot reach the registry").
+			Description("failed to reach the registry").
 			Detail("registry", c.registry.String()).
 			Err()
 	}

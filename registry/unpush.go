@@ -8,17 +8,17 @@ import (
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
-// Removes the release ref names from the registry, and its entries from the
-// local cache.
+// Deletes the release ref names from the registry, and its entries from the
+// local cache, undoing [Source.Push].
 //
 // ref comes from [Source.Parse] or [Source.ReleaseReference] and must name one
 // exact version. The resource must exist, and have the reference's type when
-// the reference expects one, before anything is removed. The cache entries go
-// too, so the version can be pushed again and pulled anew. The registry
-// refuses to remove a public release. Fails with [ErrInvalidRelease] when ref
-// does not name one version of a resource in a registry, and [ErrReleaseNotFound]
-// when the resource does not exist or has another type.
-func (s Source) RemoveRelease(ctx context.Context, ref *reference.Reference) error {
+// the reference expects one, before anything is deleted. The cache entries go
+// too, so the version can be pushed again and pulled anew. The registry refuses
+// to delete a public release. Fails with [ErrInvalidRelease] when ref does not
+// name one version of a resource in a registry, and [ErrReleaseNotFound] when
+// the resource does not exist or has another type.
+func (s Source) Unpush(ctx context.Context, ref *reference.Reference) error {
 	version, ok := ref.Version().ExactVersion()
 	if ref.IsLocal() || !ok {
 		return crex.Newf(ErrInvalidRelease, "%q does not name one version of a resource in a registry", ref)
@@ -31,7 +31,7 @@ func (s Source) RemoveRelease(ctx context.Context, ref *reference.Reference) err
 	if err := checkResourceType(ctx, client, ref); err != nil {
 		return err
 	}
-	if err := client.RemoveRelease(ctx, ref.Namespace(), ref.Name(), version.String()); err != nil {
+	if err := client.DeleteRelease(ctx, ref.Namespace(), ref.Name(), version.String()); err != nil {
 		return err
 	}
 	return s.deleteCached(ref)
