@@ -39,7 +39,7 @@ type localProvider struct {
 // those it can create again in cacheDir.
 //
 // Lima is installed in dataDir and keeps the VM there. Machine images that do
-// not come from a file are written below cacheDir until they are removed. The
+// not come from a file are written below cacheDir until they are deleted. The
 // subdirectories are created when needed. Fails with [ErrInvalidDirectory]
 // when dataDir or cacheDir is not an absolute path.
 func NewLocalProvider(dataDir, cacheDir string) (Provider, error) {
@@ -65,7 +65,7 @@ func (p *localProvider) tempDir() string {
 //
 // When r is an open file, its path is passed to the Lima driver directly.
 // Otherwise r is written to a temporary file and that path is passed. The
-// file stays until [localProvider.RemoveMachineImage], because CreateInstance
+// file stays until [localProvider.DeleteMachineImage], because CreateInstance
 // reads it.
 func (p *localProvider) ImportMachineImage(ctx context.Context, r io.Reader) (string, error) {
 	// The Lima driver reads the image path during a later call to
@@ -83,7 +83,7 @@ func (p *localProvider) ImportMachineImage(ctx context.Context, r io.Reader) (st
 // Writes the machine disk image r to a new temporary file and returns its
 // path. The file is removed when it cannot be written in full.
 func (p *localProvider) writeTempImage(r io.Reader) (string, error) {
-	const description = "cannot import machine image"
+	const description = "failed to import machine image"
 	f, err := p.createTemp("import-*.img")
 	if err != nil {
 		return "", crex.From(crex.Explain(err)).
@@ -105,13 +105,13 @@ func (p *localProvider) writeTempImage(r io.Reader) (string, error) {
 	return f.Name(), nil
 }
 
-// Removes a previously imported machine image.
+// Deletes a previously imported machine image.
 //
 // Removes the image file if it resides in the local provider's temporary
-// directory. Images outside that directory are not removed because they are
+// directory. Images outside that directory are left in place because they are
 // owned by the caller.
-func (p *localProvider) RemoveMachineImage(ctx context.Context, id string) error {
-	return lima.RemoveMachineImage(ctx, id, p.tempDir())
+func (p *localProvider) DeleteMachineImage(ctx context.Context, id string) error {
+	return lima.DeleteMachineImage(ctx, id, p.tempDir())
 }
 
 // Creates and starts a new instance from a previously imported machine image.
@@ -126,11 +126,11 @@ func (p *localProvider) CreateInstance(ctx context.Context, img string, info Ins
 	return localInstanceName, nil
 }
 
-// Removes the instance and all its persistent state.
+// Deletes the instance and all its persistent state.
 //
 // Returns [ErrInstanceNotFound] if the instance does not exist.
-func (p *localProvider) RemoveInstance(ctx context.Context, id string) error {
-	return limaError(p.vm.RemoveInstance(ctx))
+func (p *localProvider) DeleteInstance(ctx context.Context, id string) error {
+	return limaError(p.vm.DeleteInstance(ctx))
 }
 
 // Starts the instance and blocks until it runs.

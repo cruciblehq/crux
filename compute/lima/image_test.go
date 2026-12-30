@@ -31,7 +31,7 @@ func TestImportMachineImageMissingFile(t *testing.T) {
 	}
 }
 
-func TestRemoveMachineImage(t *testing.T) {
+func TestDeleteMachineImage(t *testing.T) {
 	root := t.TempDir()
 	stagingDir := filepath.Join(root, "staging")
 	if err := os.MkdirAll(stagingDir, 0o700); err != nil {
@@ -46,14 +46,14 @@ func TestRemoveMachineImage(t *testing.T) {
 		t.Fatalf("WriteFile(unrelated): %v", err)
 	}
 
-	if err := RemoveMachineImage(context.Background(), staged, stagingDir); err != nil {
-		t.Fatalf("RemoveMachineImage(staged): %v", err)
+	if err := DeleteMachineImage(context.Background(), staged, stagingDir); err != nil {
+		t.Fatalf("DeleteMachineImage(staged): %v", err)
 	}
 	if _, err := os.Stat(staged); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("staged image still exists after removal: %v", err)
+		t.Fatalf("staged image still exists after deletion: %v", err)
 	}
-	if err := RemoveMachineImage(context.Background(), unrelated, stagingDir); err != nil {
-		t.Fatalf("RemoveMachineImage(unrelated): %v", err)
+	if err := DeleteMachineImage(context.Background(), unrelated, stagingDir); err != nil {
+		t.Fatalf("DeleteMachineImage(unrelated): %v", err)
 	}
 	if _, err := os.Stat(unrelated); err != nil {
 		t.Fatalf("unrelated image should remain: %v", err)

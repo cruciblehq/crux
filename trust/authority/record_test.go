@@ -107,7 +107,7 @@ func TestRemoveRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := removeRecord(dir, "crux"); err != nil {
+	if err := deleteRecord(dir, "crux"); err != nil {
 		t.Fatalf("removeRecord() = %v, want nil", err)
 	}
 	if _, err := readRecord(dir, "crux"); !errors.Is(err, ErrRecordNotFound) {
@@ -116,7 +116,7 @@ func TestRemoveRecord(t *testing.T) {
 }
 
 func TestRemoveRecordNotFound(t *testing.T) {
-	if err := removeRecord(t.TempDir(), "crux"); !errors.Is(err, ErrRecordNotFound) {
+	if err := deleteRecord(t.TempDir(), "crux"); !errors.Is(err, ErrRecordNotFound) {
 		t.Errorf("removeRecord() = %v, want %v", err, ErrRecordNotFound)
 	}
 }

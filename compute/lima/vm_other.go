@@ -13,7 +13,7 @@ func (v *VM) CreateInstance(_ context.Context, _ string, _ []byte, _ []int) erro
 }
 
 // Fails because the local provider does not support this platform.
-func (v *VM) RemoveInstance(_ context.Context) error {
+func (v *VM) DeleteInstance(_ context.Context) error {
 	return ErrUnsupportedPlatform
 }
 

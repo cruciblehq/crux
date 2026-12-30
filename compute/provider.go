@@ -48,11 +48,11 @@ type Provider interface {
 	// the checks fail.
 	ImportMachineImage(ctx context.Context, r io.Reader) (string, error)
 
-	// Removes a machine image imported with [Provider.ImportMachineImage].
+	// Deletes a machine image imported with [Provider.ImportMachineImage].
 	//
-	// After removal, the image cannot be used to create new instances.
+	// After deletion, the image cannot be used to create new instances.
 	// Instances already created from it are not affected.
-	RemoveMachineImage(ctx context.Context, id string) error
+	DeleteMachineImage(ctx context.Context, id string) error
 
 	// Creates and starts a new instance from an imported machine image.
 	//
@@ -66,13 +66,13 @@ type Provider interface {
 	// instance and it exists. On failure, no partial state is left behind.
 	CreateInstance(ctx context.Context, img string, info InstanceInfo) (string, error)
 
-	// Removes the instance and all its persistent state.
+	// Deletes the instance and all its persistent state.
 	//
 	// A running instance is stopped first. Disks, snapshots, and provider
-	// resources are removed, and the instance cannot be recovered. Returns
+	// resources are deleted, and the instance cannot be recovered. Returns
 	// [ErrInstanceNotFound] if the instance does not exist, and an error if
-	// removal does not finish before ctx ends.
-	RemoveInstance(ctx context.Context, id string) error
+	// deletion does not finish before ctx ends.
+	DeleteInstance(ctx context.Context, id string) error
 
 	// Starts the instance and blocks until it runs.
 	//
@@ -94,7 +94,7 @@ type Provider interface {
 	// Returns the instance's current state.
 	//
 	// Returns [StateNotCreated] if the instance was never created or has been
-	// removed, [StateStopped] if it exists but is not running, and [StateRunning]
+	// deleted, [StateStopped] if it exists but is not running, and [StateRunning]
 	// if it runs. Returns an error only if the provider cannot be queried.
 	ReadInstanceState(ctx context.Context, id string) (InstanceState, error)
 

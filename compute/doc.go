@@ -15,7 +15,7 @@
 //	id, err := p.CreateInstance(ctx, imageID, info)
 //	err = p.StopInstance(ctx, id)
 //	err = p.StartInstance(ctx, id)
-//	err = p.RemoveInstance(ctx, id)
+//	err = p.DeleteInstance(ctx, id)
 //
 // An instance boots with the user data in its [InstanceInfo], which the
 // provider passes on without reading it, and the ports in it are reachable

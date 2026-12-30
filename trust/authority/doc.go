@@ -16,5 +16,5 @@
 //
 //	enrollment, err := auth.CreateInstance(name)
 //	err = auth.AwaitInstance(ctx, name, addr)
-//	a, err := auth.ConnectInstance(ctx, name, addr)
+//	a, err := auth.DialAgent(ctx, name, addr)
 package authority

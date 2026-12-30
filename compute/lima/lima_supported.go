@@ -153,7 +153,7 @@ func (v *VM) ensureLima(ctx context.Context) error {
 // Requests the Lima release for the host OS and architecture, and returns the
 // answer's body, which the caller must close.
 func downloadLima(ctx context.Context) (io.ReadCloser, error) {
-	const description = "cannot download Lima"
+	const description = "failed to download Lima"
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, limaURL(), nil)
 	if err != nil {
@@ -189,7 +189,7 @@ func downloadLima(ctx context.Context) (io.ReadCloser, error) {
 // at dest is replaced, and the new install appears only once extraction has
 // fully succeeded, so an interrupted download never leaves a partial install.
 func extractLima(r io.Reader, dest string) error {
-	const description = "cannot install Lima"
+	const description = "failed to install Lima"
 	if err := os.RemoveAll(dest); err != nil {
 		return crex.From(crex.Explain(err)).
 			Description(description).
@@ -221,7 +221,7 @@ func (v *VM) limaGuestExec(ctx context.Context, stdout, stderr io.Writer, comman
 	code, err := xexec.Run(ctx, v.limactl(append([]string{"shell", "--workdir", guestWorkdir, limaInstanceName, command}, args...), nil, stdout, stderr))
 	if err != nil {
 		return code, crex.From(err).
-			Description("cannot execute command in local environment").
+			Description("failed to execute command in local environment").
 			Reason("the command could not be started in the virtual machine").
 			Recovery(recoveryRestartLocalEnvironment).
 			Err()
@@ -238,7 +238,7 @@ func (v *VM) limaList(ctx context.Context) ([]string, error) {
 	out, err := xexec.Output(ctx, v.limactl([]string{"list", "--format={{.Name}}"}, nil, nil, nil))
 	if err != nil {
 		return nil, crex.From(err).
-			Description("cannot list local machines").
+			Description("failed to list local machines").
 			Reason("limactl could not list its virtual machines").
 			Recovery(recoveryRestartLocalEnvironment).
 			Err()

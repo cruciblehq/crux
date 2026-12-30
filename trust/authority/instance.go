@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
-	"syscall"
 	"time"
 
 	"github.com/cruciblehq/crux/agent"
@@ -13,6 +12,7 @@ import (
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/retry"
 	"github.com/cruciblehq/crux/trust"
+	"github.com/cruciblehq/crux/xnet"
 )
 
 // Instance readiness timing.
@@ -41,11 +41,11 @@ func (a *Authority) CreateInstance(name string) ([]byte, error) {
 	}, codec.JSON)
 }
 
-// Removes the record of the instance name.
+// Deletes the record of the instance name.
 //
 // Fails with [ErrRecordNotFound] when the instance has no record.
-func (a *Authority) RemoveInstance(name string) error {
-	return removeRecord(a.instancesDir, name)
+func (a *Authority) DeleteInstance(name string) error {
+	return deleteRecord(a.instancesDir, name)
 }
 
 // Enrolls the instance name, whose agent listens at addr.
@@ -63,7 +63,7 @@ func (a *Authority) EnrollInstance(ctx context.Context, name, addr string) error
 		return err
 	}
 	// TLS cannot verify an agent that has not enrolled, so the token proof does.
-	c := client.DialEnrollment(addr, trust.EnrollConfig(cert))
+	c := client.NewEnrollmentClient(addr, trust.EnrollConfig(cert))
 	defer c.Close()
 
 	csr, err := requestEnrollment(ctx, c, rec.Token)
@@ -82,12 +82,12 @@ func (a *Authority) EnrollInstance(ctx context.Context, name, addr string) error
 	return updateRecord(a.instancesDir, name, rec)
 }
 
-// Connects to the agent of the enrolled instance name at addr over mutual TLS.
+// Dials the agent of the enrolled instance name at addr over mutual TLS.
 //
 // Only the agent certificate the root signed for this instance is accepted, and
 // the revocation list is sent in the handshake. Fails with [ErrInstanceNotEnrolled]
 // when the instance has not enrolled.
-func (a *Authority) ConnectInstance(ctx context.Context, name, addr string) (agent.Agent, error) {
+func (a *Authority) DialAgent(ctx context.Context, name, addr string) (agent.Agent, error) {
 	rec, err := readRecord(a.instancesDir, name)
 	if err != nil {
 		return nil, err
@@ -127,7 +127,7 @@ func (a *Authority) AwaitInstance(ctx context.Context, name, addr string) error 
 			return nil
 		case ctx.Err() != nil:
 			return awaitError(ctx, err)
-		case !unreachable(err):
+		case !xnet.Unreachable(err):
 			return err
 		}
 		if !retry.Sleep(ctx, delays.Delay(attempt)) {
@@ -144,19 +144,10 @@ func awaitError(ctx context.Context, err error) error {
 	}
 	return crex.From(err).
 		Is(retry.ErrTimeout).
-		Description("cannot reach the instance").
+		Description("failed to reach the instance").
 		Reason("the agent did not become healthy within %s", crex.Safe(instanceReadyTimeout)).
 		Recovery("Recreate the instance, then try again.").
 		Err()
-}
-
-// Whether err says no connection could be made, as while an instance boots:
-// nothing listens yet, or its network is not up.
-func unreachable(err error) bool {
-	return errors.Is(err, syscall.ECONNREFUSED) ||
-		errors.Is(err, syscall.ETIMEDOUT) ||
-		errors.Is(err, syscall.EHOSTUNREACH) ||
-		errors.Is(err, syscall.ENETUNREACH)
 }
 
 // Enrolls the instance if it has not enrolled yet, then checks its health.
@@ -175,7 +166,7 @@ func (a *Authority) instanceReady(ctx context.Context, name, addr string) error 
 
 // Connects to the enrolled instance's agent and checks its health.
 func (a *Authority) instanceHealthy(ctx context.Context, name, addr string) error {
-	ag, err := a.ConnectInstance(ctx, name, addr)
+	ag, err := a.DialAgent(ctx, name, addr)
 	if err != nil {
 		return err
 	}

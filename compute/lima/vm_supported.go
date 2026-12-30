@@ -16,7 +16,7 @@ const forwardHost = "127.0.0.1"
 
 // Messages shared by the VM's failures.
 const (
-	descStartLocalEnvironment = "cannot start local environment"
+	descStartLocalEnvironment = "failed to start local environment"
 	recoveryRecreateVM        = "Recreate the local virtual machine, then try again."
 )
 
@@ -78,7 +78,7 @@ func (v *VM) StopInstance(ctx context.Context) error {
 
 	if err := v.limactlExec(ctx, "stop", limaInstanceName); err != nil {
 		return crex.From(err).
-			Description("cannot stop local environment").
+			Description("failed to stop local environment").
 			Reason("the local virtual machine did not stop").
 			Recovery(recoveryRecreateVM).
 			Err()
@@ -86,20 +86,20 @@ func (v *VM) StopInstance(ctx context.Context) error {
 	return nil
 }
 
-// Removes the VM and its disk images.
+// Deletes the VM and its disk images.
 //
 // A running VM is stopped first. After this, the VM no longer appears in
 // limactl list and all resources it consumed are freed. Blocks until cleanup
 // is complete. Returns [ErrInstanceNotFound] if the VM does not exist.
-func (v *VM) RemoveInstance(ctx context.Context) error {
+func (v *VM) DeleteInstance(ctx context.Context) error {
 	if v.readInstanceState(ctx) == StateNotCreated {
 		return ErrInstanceNotFound
 	}
 
 	if err := v.limactlExec(ctx, "delete", "--force", limaInstanceName); err != nil {
 		return crex.From(err).
-			Description("cannot remove local environment").
-			Reason("the local virtual machine could not be removed").
+			Description("failed to delete the local environment").
+			Reason("the local virtual machine could not be deleted").
 			Recovery("Stop the local virtual machine, then try again.").
 			Err()
 	}
@@ -142,7 +142,7 @@ func Address() string {
 // userData and ports go into the VM configuration. Returns once the VM is
 // running.
 func (v *VM) createAndStartInstance(ctx context.Context, imagePath string, userData []byte, ports []int) error {
-	const description = "cannot create local environment"
+	const description = "failed to create the local environment"
 
 	configPath, err := v.generateLimaConfig(imagePath, userData, ports)
 	if err != nil {

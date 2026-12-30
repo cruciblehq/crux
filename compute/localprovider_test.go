@@ -92,11 +92,11 @@ func TestImportMachineImageFromReader(t *testing.T) {
 		t.Errorf("imported image = %q, want %q", data, "disk")
 	}
 
-	if err := p.RemoveMachineImage(context.Background(), id); err != nil {
-		t.Fatalf("RemoveMachineImage() error = %v", err)
+	if err := p.DeleteMachineImage(context.Background(), id); err != nil {
+		t.Fatalf("DeleteMachineImage() error = %v", err)
 	}
 	if _, err := os.Stat(id); !os.IsNotExist(err) {
-		t.Errorf("imported image still exists after RemoveMachineImage(); stat error = %v", err)
+		t.Errorf("imported image still exists after DeleteMachineImage(); stat error = %v", err)
 	}
 }
 
@@ -120,8 +120,8 @@ func TestImportMachineImageFromFile(t *testing.T) {
 		t.Errorf("ImportMachineImage() id = %q, want %q", id, path)
 	}
 
-	if err := p.RemoveMachineImage(context.Background(), id); err != nil {
-		t.Fatalf("RemoveMachineImage() error = %v", err)
+	if err := p.DeleteMachineImage(context.Background(), id); err != nil {
+		t.Fatalf("DeleteMachineImage() error = %v", err)
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Errorf("image outside the temporary directory was removed; stat error = %v", err)

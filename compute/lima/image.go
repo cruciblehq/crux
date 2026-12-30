@@ -19,17 +19,17 @@ func ImportMachineImage(_ context.Context, path string) (string, error) {
 	if _, err := os.Stat(path); err != nil {
 		return "", crex.From(crex.Explain(err)).
 			Is(ErrMachineImageNotFound).
-			Description("cannot access machine image").
+			Description("failed to access machine image").
 			Reason("machine image file %s is missing or unreadable", path).
 			Err()
 	}
 	return path, nil
 }
 
-// Removes the imported machine image id if it lies inside tempDir.
+// Deletes the imported machine image id if it lies inside tempDir.
 //
 // Images outside tempDir belong to the caller and are left in place.
-func RemoveMachineImage(_ context.Context, id, tempDir string) error {
+func DeleteMachineImage(_ context.Context, id, tempDir string) error {
 	abs, err := filepath.Abs(id)
 	if err != nil {
 		return crex.From(crex.Explain(err)).

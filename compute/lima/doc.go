@@ -12,7 +12,7 @@
 //	code, err := vm.ExecInstance(ctx, os.Stdout, os.Stderr, "uname", "-a")
 //	err = vm.StopInstance(ctx)
 //	err = vm.StartInstance(ctx)
-//	err = vm.RemoveInstance(ctx)
+//	err = vm.DeleteInstance(ctx)
 //
 // imagePath is a qcow2 disk image on this computer. userData is written into
 // the VM at [UserDataPath] on every boot, and each port in ports is forwarded

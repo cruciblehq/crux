@@ -94,10 +94,10 @@ func updateRecord(dir, name string, r record) error {
 	return writeRecord(dir, name, r)
 }
 
-// Removes the record for the instance name from dir.
+// Deletes the record for the instance name from dir.
 //
 // Returns [ErrRecordNotFound] when there is no record.
-func removeRecord(dir, name string) error {
+func deleteRecord(dir, name string) error {
 	err := os.Remove(recordPath(dir, name))
 	if errors.Is(err, fs.ErrNotExist) {
 		return crex.Newf(ErrRecordNotFound, reasonRecordNotFound, name)

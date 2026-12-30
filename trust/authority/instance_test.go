@@ -19,6 +19,7 @@ import (
 	"github.com/cruciblehq/crux/trust"
 	"github.com/cruciblehq/crux/xhttp"
 	"github.com/cruciblehq/crux/xmime"
+	"github.com/cruciblehq/crux/xnet"
 )
 
 type fakeInstance struct {
@@ -168,21 +169,21 @@ func TestCreateInstanceExists(t *testing.T) {
 	}
 }
 
-func TestRemoveInstance(t *testing.T) {
+func TestDeleteInstance(t *testing.T) {
 	a, _ := openTest(t)
 	if _, err := a.CreateInstance("crux"); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := a.RemoveInstance("crux"); err != nil {
-		t.Fatalf("RemoveInstance() = %v, want nil", err)
+	if err := a.DeleteInstance("crux"); err != nil {
+		t.Fatalf("DeleteInstance() = %v, want nil", err)
 	}
-	if err := a.RemoveInstance("crux"); !errors.Is(err, ErrRecordNotFound) {
-		t.Errorf("RemoveInstance() again = %v, want %v", err, ErrRecordNotFound)
+	if err := a.DeleteInstance("crux"); !errors.Is(err, ErrRecordNotFound) {
+		t.Errorf("DeleteInstance() again = %v, want %v", err, ErrRecordNotFound)
 	}
 }
 
-func TestAwaitAndConnectInstance(t *testing.T) {
+func TestAwaitInstanceAndDialAgent(t *testing.T) {
 	a, _ := openTest(t)
 	data, err := a.CreateInstance("crux")
 	if err != nil {
@@ -205,9 +206,9 @@ func TestAwaitAndConnectInstance(t *testing.T) {
 		t.Error("record enrolled() = false, want true")
 	}
 
-	ag, err := a.ConnectInstance(context.Background(), "crux", addr)
+	ag, err := a.DialAgent(context.Background(), "crux", addr)
 	if err != nil {
-		t.Fatalf("ConnectInstance() = %v, want nil", err)
+		t.Fatalf("DialAgent() = %v, want nil", err)
 	}
 	defer ag.Close()
 	if err := ag.Health(context.Background()); err != nil {
@@ -228,14 +229,14 @@ func TestEnrollInstanceWrongToken(t *testing.T) {
 	}
 }
 
-func TestConnectInstanceNotEnrolled(t *testing.T) {
+func TestDialAgentNotEnrolled(t *testing.T) {
 	a, _ := openTest(t)
 	if _, err := a.CreateInstance("crux"); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := a.ConnectInstance(context.Background(), "crux", "127.0.0.1:1"); !errors.Is(err, ErrInstanceNotEnrolled) {
-		t.Errorf("ConnectInstance() = %v, want %v", err, ErrInstanceNotEnrolled)
+	if _, err := a.DialAgent(context.Background(), "crux", "127.0.0.1:1"); !errors.Is(err, ErrInstanceNotEnrolled) {
+		t.Errorf("DialAgent() = %v, want %v", err, ErrInstanceNotEnrolled)
 	}
 }
 
@@ -294,7 +295,7 @@ func TestUnreachableRefused(t *testing.T) {
 	ln.Close()
 
 	err = a.EnrollInstance(context.Background(), "crux", addr)
-	if !unreachable(err) {
-		t.Errorf("unreachable(%v) = false, want true", err)
+	if !xnet.Unreachable(err) {
+		t.Errorf("Unreachable(%v) = false, want true", err)
 	}
 }
