@@ -61,7 +61,7 @@ func (c *Codec) applyFieldDefault(field reflect.Value, sf reflect.StructField, s
 	}
 	if err := setDefault(field, def); err != nil {
 		return crex.From(err).
-			Description("cannot set default value").
+			Description("failed to set default value").
 			Reason("the default of field %s is not valid", crex.Safe(sf.Name)).
 			Blame(crex.BlameDeveloper).
 			Err()
@@ -157,7 +157,7 @@ func setDefault(field reflect.Value, val string) error {
 		field.SetFloat(n)
 	default:
 		return crex.Fail(nil).
-			Description("cannot set default value").
+			Description("failed to set default value").
 			Reason("field type %s cannot have a default", crex.Safe(field.Type().String())).
 			Blame(crex.BlameDeveloper).
 			Err()

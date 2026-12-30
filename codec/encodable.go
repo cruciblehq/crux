@@ -66,7 +66,7 @@ func (c *Codec) ToMap(v any) (map[string]any, error) {
 	}
 	if err := d.Decode(v); err != nil {
 		return nil, crex.From(err).
-			Description("cannot convert a value of %v to a map", crex.Safe(reflect.TypeOf(v))).
+			Description("failed to convert a value of %v to a map", crex.Safe(reflect.TypeOf(v))).
 			Err()
 	}
 	return m, nil

@@ -2,8 +2,30 @@ package codec
 
 import (
 	"errors"
+	"net/netip"
 	"testing"
 )
+
+func TestDecode_TextUnmarshaler(t *testing.T) {
+	var v struct {
+		Addresses map[string]netip.Addr `codec:"addresses"`
+	}
+	if err := Decode([]byte(`{"addresses":{"db":"fd00::1"}}`), &v, JSON); err != nil {
+		t.Fatal(err)
+	}
+	if want := netip.MustParseAddr("fd00::1"); v.Addresses["db"] != want {
+		t.Errorf("address = %v, want %v", v.Addresses["db"], want)
+	}
+}
+
+func TestDecode_TextUnmarshalerInvalid(t *testing.T) {
+	var v struct {
+		Address netip.Addr `codec:"address"`
+	}
+	if err := Decode([]byte(`{"address":"not an address"}`), &v, JSON); err == nil {
+		t.Error("Decode() = nil, want an error")
+	}
+}
 
 func TestDecode_JSON(t *testing.T) {
 	var s sample

@@ -1,6 +1,7 @@
 package codec
 
 import (
+	"encoding"
 	"encoding/base64"
 	"encoding/json"
 	"reflect"
@@ -16,7 +17,7 @@ import (
 // and the value at fault.
 const (
 	reasonCreateDecoder = "a decoder for %v could not be created"
-	descDecodeValue     = "cannot decode the value into %v"
+	descDecodeValue     = "failed to decode the value into %v"
 )
 
 // Implemented by types that need custom decoding logic.
@@ -127,7 +128,7 @@ func structField(v any, name string) (reflect.Value, reflect.StructField, error)
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.Elem().Kind() != reflect.Struct {
 		return reflect.Value{}, reflect.StructField{}, crex.Fail(nil).
-			Description("cannot decode field").
+			Description("failed to decode field").
 			Reason("the decode target is a %v where a pointer to a struct is expected", crex.Safe(reflect.TypeOf(v))).
 			Blame(crex.BlameDeveloper).
 			Err()
@@ -136,7 +137,7 @@ func structField(v any, name string) (reflect.Value, reflect.StructField, error)
 	sf, ok := rv.Type().FieldByName(name)
 	if !ok {
 		return reflect.Value{}, reflect.StructField{}, crex.Fail(nil).
-			Description("cannot decode field").
+			Description("failed to decode field").
 			Reason("%s has no field %q", crex.Safe(rv.Type().Name()), crex.Safe(name)).
 			Blame(crex.BlameDeveloper).
 			Err()
@@ -171,10 +172,13 @@ func (c *Codec) decodeAs(raw any, t reflect.Type) (reflect.Value, error) {
 // Returns a decode hook that delegates to [Decodable.Decode] for any target
 // type that implements [Decodable], and fills [Position] fields.
 //
-// When the codec decodes base64 bytes, a string bound for a []byte target is
-// base64 decoded first.
+// A string bound for a type that implements [encoding.TextUnmarshaler], such
+// as [netip.Addr], is decoded by it, since encoding writes such types as their
+// text. When the codec decodes base64 bytes, a string bound for a []byte
+// target is base64 decoded first.
 func (c *Codec) decoderHook() mapstructure.DecodeHookFuncValue {
 	iface := reflect.TypeFor[Decodable]()
+	textIface := reflect.TypeFor[encoding.TextUnmarshaler]()
 	bytesType := reflect.TypeFor[[]byte]()
 	return func(from, to reflect.Value) (any, error) {
 		data := from.Interface()
@@ -184,6 +188,9 @@ func (c *Codec) decoderHook() mapstructure.DecodeHookFuncValue {
 				return nil, crex.Wrap(ErrInvalidBase64, err)
 			}
 			return b, nil
+		}
+		if s, ok := data.(string); ok && reflect.PointerTo(to.Type()).Implements(textIface) {
+			return decodeText(s, to.Type())
 		}
 		if !reflect.PointerTo(to.Type()).Implements(iface) {
 			c.setPosition(to, from)
@@ -198,6 +205,18 @@ func (c *Codec) decoderHook() mapstructure.DecodeHookFuncValue {
 	}
 }
 
+// Decodes the text s into a new value of type t, whose pointer implements
+// [encoding.TextUnmarshaler].
+func decodeText(s string, t reflect.Type) (any, error) {
+	result := reflect.New(t)
+	if err := result.Interface().(encoding.TextUnmarshaler).UnmarshalText([]byte(s)); err != nil {
+		return nil, crex.From(err).
+			Description(descDecodeValue, crex.Safe(t)).
+			Err()
+	}
+	return result.Elem().Interface(), nil
+}
+
 // Deserializes bytes into a map from the given format, with each map's
 // position when the format keeps them.
 //
@@ -209,7 +228,7 @@ func decodeMap(data []byte, f Format) (map[string]any, map[uintptr]Position, err
 		var m map[string]any
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil, nil, crex.From(err).
-				Description("cannot parse the data as JSON").
+				Description("failed to parse the data as JSON").
 				Err()
 		}
 		return m, nil, nil
@@ -225,7 +244,7 @@ func decodeYAML(data []byte) (map[string]any, map[uintptr]Position, error) {
 	var n yaml.Node
 	if err := yaml.Unmarshal(data, &n); err != nil {
 		return nil, nil, crex.From(err).
-			Description("cannot parse the data as YAML").
+			Description("failed to parse the data as YAML").
 			Err()
 	}
 	if len(n.Content) == 0 {
@@ -234,7 +253,7 @@ func decodeYAML(data []byte) (map[string]any, map[uintptr]Position, error) {
 	var m map[string]any
 	if err := n.Decode(&m); err != nil {
 		return nil, nil, crex.From(err).
-			Description("cannot decode the YAML document into a map").
+			Description("failed to decode the YAML document into a map").
 			Err()
 	}
 	positions := make(map[uintptr]Position)
