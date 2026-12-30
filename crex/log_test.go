@@ -65,9 +65,9 @@ func TestLogErrorWithBlame(t *testing.T) {
 }
 
 func TestLogErrorWrapped(t *testing.T) {
-	err := Wrapf(New("read failed"), errors.New("disk gone"), "cannot read manifest")
+	err := Wrapf(New("read failed"), errors.New("disk gone"), "failed to read manifest")
 	got := logged(t, true, err)
-	if !strings.HasPrefix(got, "[error]: read failed: cannot read manifest\n") {
+	if !strings.HasPrefix(got, "[error]: read failed: failed to read manifest\n") {
 		t.Errorf("output = %q, want the description and the reason on the first line", got)
 	}
 	if cause, _ := fieldOf(got, attrCause); cause != "disk gone" {

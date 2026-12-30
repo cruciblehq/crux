@@ -13,18 +13,18 @@ func TestWrapNilReturnsNil(t *testing.T) {
 }
 
 func TestWrapAddsIdentity(t *testing.T) {
-	identity := New("cannot read")
+	identity := New("failed to read")
 	err := Wrap(identity, io.EOF)
 	if !errors.Is(err, identity) || !errors.Is(err, io.EOF) {
 		t.Errorf("error %v does not match its identity and its cause", err)
 	}
-	if got, want := err.Error(), "cannot read: EOF"; got != want {
+	if got, want := err.Error(), "failed to read: EOF"; got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
 }
 
 func TestWrapfAddsReason(t *testing.T) {
-	err := Wrapf(New("cannot read"), io.EOF, "file %q ends early", "x")
+	err := Wrapf(New("failed to read"), io.EOF, "file %q ends early", "x")
 	if got, want := Reason(err), `file "x" ends early`; got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}

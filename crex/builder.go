@@ -54,7 +54,7 @@ func (b *Builder) Is(identities ...error) *Builder {
 	return b
 }
 
-// Sets what failed, such as "cannot pull resource".
+// Sets what failed, such as "failed to pull resource".
 //
 // The reader sees the chain's outermost description ([Description]).
 func (b *Builder) Description(format string, args ...any) *Builder {

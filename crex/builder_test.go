@@ -19,7 +19,7 @@ func asError(t *testing.T, err error) *Error {
 
 func TestFromNilReturnsNil(t *testing.T) {
 	if err := From(nil).
-		Description("cannot read").
+		Description("failed to read").
 		Err(); err != nil {
 		t.Errorf("Err() = %v, want nil", err)
 	}
@@ -27,9 +27,9 @@ func TestFromNilReturnsNil(t *testing.T) {
 
 func TestFailWithoutIdentity(t *testing.T) {
 	err := Fail(nil).
-		Description("cannot start").
+		Description("failed to start").
 		Err()
-	if got, want := err.Error(), "cannot start"; got != want {
+	if got, want := err.Error(), "failed to start"; got != want {
 		t.Errorf("Error() = %q, want %q", got, want)
 	}
 }

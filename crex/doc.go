@@ -15,7 +15,7 @@
 //     errors.Is, to tell failures apart;
 //   - blame: who is at fault ([Blame]), set only by code that knows, and never
 //     changed above it;
-//   - description: what failed, such as "cannot pull resource";
+//   - description: what failed, such as "failed to pull resource";
 //   - reason: why it failed, as one plain clause;
 //   - recovery: what the reader can do, as a full sentence;
 //   - position: where in a structure the failure was found, such as "stage 2";
@@ -32,7 +32,7 @@
 // the chain set.
 //
 //	return crex.From(err).
-//		Description("cannot pull resource").
+//		Description("failed to pull resource").
 //		Recovery("Check the reference, then try again.").
 //		Err()
 //

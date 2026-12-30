@@ -3,6 +3,7 @@ package crex
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -41,17 +42,17 @@ func TestJournalFormatterNoIdentifier(t *testing.T) {
 
 func TestJournalFormatterCrexError(t *testing.T) {
 	err := From(io.ErrShortWrite).
-		Description("cannot save").
+		Description("failed to save").
 		Reason("the disk could not be written").
 		Recovery("Free some space.").
 		Blame(BlameSystem).
 		Err()
-	record := slog.NewRecord(time.Now(), slog.LevelError, "cannot save", 0)
+	record := slog.NewRecord(time.Now(), slog.LevelError, "failed to save", 0)
 	record.AddAttrs(slog.Any("error", err))
 
 	got := writeJournal(t, &JournalFormatter{}, record)
 
-	for _, want := range []string{"MESSAGE=cannot save: the disk could not be written. Free some space.\n", "PRIORITY=3\n", "ERROR_BLAME=system\n", "ERROR_CAUSE=short write\n"} {
+	for _, want := range []string{"MESSAGE=failed to save: the disk could not be written. Free some space.\n", "PRIORITY=3\n", "ERROR_BLAME=system\n", "ERROR_CAUSE=short write\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("entry = %q, want %q in it", got, want)
 		}
@@ -68,7 +69,7 @@ func TestJournalFormatterMultilineValue(t *testing.T) {
 
 	var size [8]byte
 	binary.LittleEndian.PutUint64(size[:], uint64(len("two\nlines")))
-	if want := "MESSAGE\n" + string(size[:]) + "two\nlines\n"; !strings.HasPrefix(got, want) {
+	if want := fmt.Sprintf("MESSAGE\n%s%s\n", size[:], "two\nlines"); !strings.HasPrefix(got, want) {
 		t.Errorf("entry = %q, want it to start with %q", got, want)
 	}
 }

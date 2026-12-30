@@ -8,9 +8,9 @@ import (
 func TestDescriptionIsOutermost(t *testing.T) {
 	inner := Newf(New("invalid version"), "version %q is not valid", "1.x")
 	outer := From(inner).
-		Description("cannot pull resource").
+		Description("failed to pull resource").
 		Err()
-	if got, want := Description(outer), "cannot pull resource"; got != want {
+	if got, want := Description(outer), "failed to pull resource"; got != want {
 		t.Errorf("Description() = %q, want %q", got, want)
 	}
 }
@@ -47,7 +47,7 @@ func TestReasonIncludesPositions(t *testing.T) {
 
 func TestReasonFallsBackToCause(t *testing.T) {
 	err := From(errors.New("boom")).
-		Description("cannot read").
+		Description("failed to read").
 		Err()
 	if got, want := Reason(err), "boom"; got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)

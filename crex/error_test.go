@@ -31,7 +31,7 @@ func TestErrorWithNothing(t *testing.T) {
 }
 
 func TestUnwrapMatchesIdentitiesAndCause(t *testing.T) {
-	identity := New("cannot read")
+	identity := New("failed to read")
 	err := Wrap(identity, io.EOF)
 	if !errors.Is(err, identity) || !errors.Is(err, io.EOF) {
 		t.Errorf("error %v does not match its identity and its cause", err)
@@ -48,7 +48,7 @@ func TestFormatQuoted(t *testing.T) {
 func TestFormatChain(t *testing.T) {
 	inner := Userf(New("invalid version"), "version %q is not valid", "1.x")
 	outer := From(inner).
-		Description("cannot pull resource").
+		Description("failed to pull resource").
 		Err()
 	lines := strings.Split(fmt.Sprintf("%+v", outer), "\n")
 	if len(lines) != 2 {
@@ -70,7 +70,7 @@ func logValueMap(t *testing.T, err error) map[string]slog.Value {
 
 func TestLogValueHoldsChain(t *testing.T) {
 	err := From(io.ErrShortWrite).
-		Description("cannot save").
+		Description("failed to save").
 		Reason("the disk is full").
 		Recovery("Free some space.").
 		Blame(BlameSystem).
@@ -80,7 +80,7 @@ func TestLogValueHoldsChain(t *testing.T) {
 	attrs := logValueMap(t, err)
 	for key, want := range map[string]string{
 		attrBlame:       "system",
-		attrDescription: "cannot save",
+		attrDescription: "failed to save",
 		attrReason:      "the disk is full",
 		attrRecovery:    "Free some space.",
 		attrCause:       "short write",
@@ -102,7 +102,7 @@ func TestLogValueHoldsChain(t *testing.T) {
 
 func TestLogValueLeavesOutCauseItStandsFor(t *testing.T) {
 	attrs := logValueMap(t, From(errors.New("boom")).
-		Description("cannot read").
+		Description("failed to read").
 		Err())
 	if _, ok := attrs[attrCause]; ok {
 		t.Error("attribute cause is set, want it left out since the reason is its text")

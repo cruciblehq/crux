@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"slices"
-	"sync"
 )
 
 // [slog.Handler] that buffers logs and can flush them to an output stream
@@ -50,16 +49,6 @@ type Handler interface {
 	// been written, those records are removed from the buffer, and the rest
 	// remain for a future flush attempt.
 	Flush() (bool, error)
-}
-
-// Holds the mutable state shared between a parent handler and its children
-// (created via WithAttrs/WithGroup).
-type sharedState struct {
-	mux       sync.RWMutex    // Guards buffer, formatter, and stream.
-	level     slog.Leveler    // Minimum level for records to be processed.
-	buffer    []RecordContext // Buffered records pending a formatter.
-	formatter Formatter       // Formatter used to write records; nil means buffer-only.
-	stream    io.Writer       // Destination stream; defaults to os.Stderr.
 }
 
 // Concrete implementation of [Handler].

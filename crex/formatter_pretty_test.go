@@ -210,7 +210,7 @@ func verbose() *PrettyFormatter {
 
 func TestPrettyFormatter_Write_SystemErrorShowsCause(t *testing.T) {
 	err := From(io.ErrShortWrite).
-		Description("cannot save").
+		Description("failed to save").
 		Reason("the disk could not be written").
 		Blame(BlameSystem).
 		Err()
@@ -224,7 +224,7 @@ func TestPrettyFormatter_Write_SystemErrorShowsCause(t *testing.T) {
 
 func TestPrettyFormatter_Write_UserErrorHidesCause(t *testing.T) {
 	err := From(io.ErrShortWrite).
-		Description("cannot save").
+		Description("failed to save").
 		Reason("the name is invalid").
 		Blame(BlameUser).
 		Err()
@@ -238,7 +238,7 @@ func TestPrettyFormatter_Write_UserErrorHidesCause(t *testing.T) {
 
 func TestPrettyFormatter_Write_UnknownBlameShowsCause(t *testing.T) {
 	err := From(io.ErrShortWrite).
-		Description("cannot save").
+		Description("failed to save").
 		Reason("the disk could not be written").
 		Err()
 
@@ -303,7 +303,7 @@ func TestPrettyFormatter_Write_VerboseFlattensGroups(t *testing.T) {
 
 func TestPrettyFormatter_Write_VerboseErrorFieldsInOrder(t *testing.T) {
 	err := From(io.ErrShortWrite).
-		Description("cannot save").
+		Description("failed to save").
 		Reason("the disk could not be written").
 		Blame(BlameSystem).
 		Transient().

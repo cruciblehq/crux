@@ -18,14 +18,14 @@ func TestReportOfNil(t *testing.T) {
 func TestReportLeavesOutPrivateValues(t *testing.T) {
 	inner := Newf(New("invalid version"), "version %q of %s is not valid", "1.x", Safe("crux"))
 	err := From(inner).
-		Description("cannot pull %s", "acme/api").
+		Description("failed to pull %s", "acme/api").
 		Detail("path", "/home/someone").
 		Detail("attempts", Safe(3)).
 		AtName("service", "api").
 		Err()
 	r := ReportOf(err)
 	outer, deepest := r.Errors[0], r.Errors[1]
-	if got, want := outer.Description, "cannot pull <redacted>"; got != want {
+	if got, want := outer.Description, "failed to pull <redacted>"; got != want {
 		t.Errorf("description = %q, want %q", got, want)
 	}
 	if got, want := deepest.Reason, "version <redacted> of crux is not valid"; got != want {
@@ -84,7 +84,7 @@ func TestReportCauseType(t *testing.T) {
 		Err:  syscall.ENOSPC,
 	}
 	r := ReportOf(From(cause).
-		Description("cannot write").
+		Description("failed to write").
 		Err())
 	if got, want := r.Cause, fmt.Sprintf("*fs.PathError (%s)", syscall.ENOSPC.Error()); got != want {
 		t.Errorf("cause = %q, want %q", got, want)
