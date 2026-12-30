@@ -13,3 +13,6 @@ jobs:
     with:
       coverage-threshold: 15
       goos: linux darwin
+
+  root-tests:
+    uses: ./.github/workflows/root-tests.yml

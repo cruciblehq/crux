@@ -22,10 +22,13 @@ jobs:
       coverage-threshold: 15
       goos: linux darwin
 
+  root-tests:
+    uses: ./.github/workflows/root-tests.yml
+
   # --- Release ---
   release:
     name: Release
-    needs: check
+    needs: [check, root-tests]
     runs-on: ubuntu-latest
     permissions:
       contents: write

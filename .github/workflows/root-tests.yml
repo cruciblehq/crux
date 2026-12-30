@@ -1,0 +1,46 @@
+name: Root Tests
+
+# Runs every test on Linux as root, with Ubuntu's containerd. Tests that need
+# the kernel, root, or containerd skip without them, so the regular check never
+# runs them.
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        name: Test on Linux as root
+        runs-on: ubuntu-24.04
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+              with:
+                  go-version-file: go.mod
+
+            # The runner comes with Docker's containerd, which apt replaces
+            # with Ubuntu's, the one the machine image installs.
+            - name: Install containerd
+              run: |
+                  sudo apt-get update -qq
+                  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq containerd
+                  sudo systemctl restart containerd
+
+            # The companion runs as an unprivileged user, which cannot reach
+            # the runner's home directory, so cruxw goes in /tmp.
+            - name: Build cruxw
+              run: go build -o /tmp/cruxw ./cmd/cruxw
+
+            # Test binaries are built as the runner's user and run as root.
+            # They are linked statically, since the agent's tests run the
+            # test binary inside containers whose images hold nothing else.
+            - name: Test
+              env:
+                  CGO_ENABLED: "0"
+              run: |
+                  go test -count=1 -exec sudo $(go list ./... | grep -v -e '/companion/supervisor$' -e '/agent/containerd$')
+                  go test -count=1 -exec sudo ./companion/supervisor ./agent/containerd -args -cruxw /tmp/cruxw
