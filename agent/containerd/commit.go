@@ -3,14 +3,17 @@ package containerd
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
 	containerd "github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/content"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
+	"github.com/containerd/errdefs"
 	"github.com/opencontainers/go-digest"
 	imgspecs "github.com/opencontainers/image-spec/specs-go"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -30,7 +33,7 @@ const (
 
 // Returns the configuration of the image [Agent.CommitContainer] will create.
 func (a *Agent) ReadContainerImageConfig(ctx context.Context, id agent.ContainerID) (_ agent.ImageConfig, err error) {
-	defer describe(&err, "cannot read the image configuration of container %s", id)
+	defer describe(&err, "failed to read the image configuration of container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return agent.ImageConfig{}, err
@@ -45,7 +48,7 @@ func (a *Agent) ReadContainerImageConfig(ctx context.Context, id agent.Container
 
 // Sets the configuration of the image [Agent.CommitContainer] will create.
 func (a *Agent) UpdateContainerImageConfig(_ context.Context, id agent.ContainerID, cfg agent.ImageConfig) (err error) {
-	defer describe(&err, "cannot update the image configuration of container %s", id)
+	defer describe(&err, "failed to update the image configuration of container %s", id)
 	if err := a.checkOpen(); err != nil {
 		return err
 	}
@@ -61,7 +64,7 @@ func (a *Agent) UpdateContainerImageConfig(_ context.Context, id agent.Container
 // Creates an image from the container's current state, held by the
 // container's lease.
 func (a *Agent) CommitContainer(ctx context.Context, id agent.ContainerID, createdBy string) (_ agent.ImageID, err error) {
-	defer describe(&err, "cannot commit container %s", id)
+	defer describe(&err, "failed to commit container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return "", err
@@ -127,22 +130,30 @@ func (c *container) commit(ctx context.Context, createdBy string) (agent.ImageID
 
 	ctx = namespaces.WithNamespace(ctx, c.namespace)
 
-	// Ask containerd whether the snapshot has any content of its own to commit.
-	// Usage reports the size of this snapshot's writable layer (the overlay
-	// upperdir, or the whole filesystem for a snapshot without a parent), so
-	// it detects changes regardless of how the snapshot is mounted and without
-	// mounting it.
-	usage, err := c.conn.SnapshotService(c.snapshotter).Usage(ctx, c.snapshotID)
+	changed, err := c.hasChanges(ctx)
 	if err != nil {
-		return "", crex.Wrapf(ErrContainer, err, "could not get snapshot usage")
+		return "", err
 	}
-	if usage.Size == 0 {
+	if !changed {
 		if c.config == nil {
 			return agent.ImageID(c.img.Name()), nil
 		}
-		return configureImage(ctx, c.conn, c.img, *c.config, createdBy)
+		return c.commitConfig(ctx, createdBy)
 	}
 	return c.commitDiff(ctx, createdBy)
+}
+
+// Writes an image that changes only the configuration set with [container.setImageConfig].
+//
+// A lease holds the new blobs until the image names them, since the garbage
+// collector deletes content that nothing refers to.
+func (c *container) commitConfig(ctx context.Context, createdBy string) (agent.ImageID, error) {
+	leaseCtx, doneLease, err := c.conn.WithLease(ctx)
+	if err != nil {
+		return "", crex.Wrapf(ErrContainer, err, "create lease")
+	}
+	defer doneLease(ctx)
+	return configureImage(leaseCtx, c.conn, c.img, *c.config, createdBy)
 }
 
 // Returns a new image identical to img but with cfg as its image configuration.
@@ -327,4 +338,36 @@ func writeManifestBlob(ctx context.Context, cs content.Store, mfst ocispec.Manif
 		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "update manifest gc labels")
 	}
 	return desc, nil
+}
+
+// Writes the layer write produces into the content store, and returns a
+// descriptor of it with mediaType.
+//
+// The digest and size are computed while the layer is written, so the caller
+// need not know them in advance. An existing blob with the same digest is
+// treated as success.
+func writeLayerBlob(ctx context.Context, cs content.Store, mediaType string, write func(io.Writer) error) (ocispec.Descriptor, error) {
+	ref := fmt.Sprintf("layer-%s", rand.Text())
+	w, err := content.OpenWriter(ctx, cs, content.WithRef(ref))
+	if err != nil {
+		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not open content writer")
+	}
+	defer w.Close()
+
+	if err := write(w); err != nil {
+		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not write layer blob")
+	}
+	st, err := w.Status()
+	if err != nil {
+		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not read the layer blob's size")
+	}
+	if err := w.Commit(ctx, st.Offset, ""); err != nil && !errdefs.IsAlreadyExists(err) {
+		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not commit layer blob")
+	}
+
+	return ocispec.Descriptor{
+		MediaType: mediaType,
+		Digest:    w.Digest(),
+		Size:      st.Offset,
+	}, nil
 }

@@ -27,7 +27,7 @@ import (
 // by its manifest's digest and unpacked so all layer snapshots exist. Fails
 // with [agent.ErrLeaseNotFound] when there is no such lease.
 func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reader) (_ agent.ImageID, err error) {
-	defer describe(&err, "cannot import an image")
+	defer describe(&err, "failed to import an image")
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return "", err
@@ -60,7 +60,7 @@ func (a *Agent) ImportImage(ctx context.Context, lease agent.LeaseID, r io.Reade
 // imported again with [Agent.ImportImage]. Fails with [agent.ErrImageNotFound]
 // when the store has no such image.
 func (a *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Writer) (err error) {
-	defer describe(&err, "cannot export image %s", image)
+	defer describe(&err, "failed to export image %s", image)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -90,7 +90,7 @@ func (a *Agent) ExportImage(ctx context.Context, image agent.ImageID, w io.Write
 // such image, and [agent.ErrPathNotFound] when no layer holds path. The caller
 // must close the returned [io.ReadCloser].
 func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path string) (_ io.ReadCloser, err error) {
-	defer describe(&err, "cannot export the files of image %s", image)
+	defer describe(&err, "failed to export the files of image %s", image)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return nil, err
@@ -128,7 +128,7 @@ func (a *Agent) ExportImageFiles(ctx context.Context, image agent.ImageID, path 
 // [agent.ExecOptions] can override. Fails with
 // [agent.ErrImageNotFound] when the store has no such image.
 func (a *Agent) ReadImageConfig(ctx context.Context, image agent.ImageID) (_ agent.ImageConfig, err error) {
-	defer describe(&err, "cannot read the configuration of image %s", image)
+	defer describe(&err, "failed to read the configuration of image %s", image)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return agent.ImageConfig{}, err
@@ -165,7 +165,7 @@ func (a *Agent) image(ctx context.Context, id agent.ImageID) (containerd.Image, 
 // image, named by its manifest's digest.
 //
 // When the archive names its image by an index, the manifest for the instance's
-// platform is used. The names the archive gives its images are removed, so the
+// platform is used. The names the archive gives its images are deleted, so the
 // digest is the only name. The image is not unpacked.
 func (a *Agent) importArchive(ctx context.Context, r io.Reader) (containerd.Image, error) {
 	imgs, err := a.conn.Import(ctx, r, containerd.WithDigestRef(digest.Digest.String))
@@ -183,21 +183,21 @@ func (a *Agent) importArchive(ctx context.Context, r io.Reader) (containerd.Imag
 	if err != nil {
 		return nil, err
 	}
-	if err := a.removeOtherImageNames(ctx, imgs, rec.Name); err != nil {
+	if err := a.deleteOtherImageNames(ctx, imgs, rec.Name); err != nil {
 		return nil, err
 	}
 	return containerd.NewImage(a.conn, rec), nil
 }
 
-// Removes the names of imgs from ctx's namespace, except kept.
-func (a *Agent) removeOtherImageNames(ctx context.Context, imgs []images.Image, kept string) error {
+// Deletes the names of imgs from ctx's namespace, except kept.
+func (a *Agent) deleteOtherImageNames(ctx context.Context, imgs []images.Image, kept string) error {
 	is := a.conn.ImageService()
 	for _, img := range imgs {
 		if img.Name == kept {
 			continue
 		}
 		if err := is.Delete(ctx, img.Name); err != nil && !errdefs.IsNotFound(err) {
-			return crex.Wrapf(ErrImport, err, "name %s the archive gave could not be removed", img.Name)
+			return crex.Wrapf(ErrImport, err, "name %s the archive gave could not be deleted", img.Name)
 		}
 	}
 	return nil

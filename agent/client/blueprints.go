@@ -62,8 +62,8 @@ func (c *Client) ListBlueprints(ctx context.Context) ([]bundle.BlueprintID, erro
 	return list.Blueprints, nil
 }
 
-// Removes the blueprint's slices, images, and record.
-func (c *Client) RemoveBlueprint(ctx context.Context, id bundle.BlueprintID) error {
+// Deletes the blueprint's slices, images, and record.
+func (c *Client) DeleteBlueprint(ctx context.Context, id bundle.BlueprintID) error {
 	if err := id.Validate(); err != nil {
 		return err
 	}

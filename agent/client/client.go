@@ -125,7 +125,7 @@ func (c *Client) Health(ctx context.Context) error {
 
 // Ends the client's leases and releases idle connections to the agent.
 //
-// The agent removes the leases once no request uses them. Blueprints on the
+// The agent deletes the leases once no request uses them. Blueprints on the
 // instance are not affected. Later requests fail with [agent.ErrClosed].
 // Always returns nil.
 func (c *Client) Close() error {
@@ -171,7 +171,7 @@ func (c *Client) send(ctx context.Context, method, path string, in message) (*ht
 	if err != nil {
 		return nil, crex.From(err).
 			Is(ErrAgent).
-			Description("cannot encode the request").
+			Description("failed to encode the request").
 			Blame(crex.BlameDeveloper).
 			Err()
 	}
@@ -202,7 +202,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if err != nil {
 		return nil, crex.From(crex.Explain(err)).
 			Is(ErrAgent).
-			Description("cannot reach the agent").
+			Description("failed to reach the agent").
 			Recovery("Check that the instance is running, then try again.").
 			Detail("address", c.base).
 			Err()
@@ -268,13 +268,12 @@ func checkResponse(resp *http.Response, s subject, status int, contentType strin
 // Wraps e, the error the agent answered a request about s with.
 //
 // The returned error matches [ErrAgent] and e's sentinel ([errorCodes]), and
-// keeps e in the chain. The reason is the code's meaning in crux's words,
-// since the agent's message is written for crux, not for people. A code about
-// a subject that s does not name does not fit the request, so it is the agent's
-// failure. The message goes into the details, for logs. A failure inside the
-// agent blames the system, since the instance is crux's environment, and a
-// service that is unavailable may come back. The returned error keeps the
-// request's identifier, which finds the failure in the agent's logs.
+// keeps e in the chain. A code about a subject that s does not name does not
+// fit the request, so it is the agent's failure. The message goes into the
+// details, for logs. A failure inside the agent blames the system, since the
+// instance is crux's environment, and a service that is unavailable may come
+// back. The returned error keeps the request's identifier, which finds the
+// failure in the agent's logs.
 func operationError(e *agent.Error, s subject) error {
 	code, known := errorCodes[e.Code]
 	b := crex.From(e).Is(ErrAgent)
@@ -316,7 +315,7 @@ func decodeBody(r io.Reader, out any) error {
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Is(ErrAgent).
-			Description("cannot read the agent's answer").
+			Description("failed to read the agent's answer").
 			Err()
 	}
 	if err := codec.Decode(data, out, agent.BodyFormat); err != nil {

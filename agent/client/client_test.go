@@ -141,7 +141,7 @@ func TestCloseLaterCallsFail(t *testing.T) {
 	if err := c.Health(context.Background()); !errors.Is(err, agent.ErrClosed) {
 		t.Errorf("Health() = %v, want %v", err, agent.ErrClosed)
 	}
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", bundle.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrClosed)
 	}
 }
@@ -196,9 +196,9 @@ func TestRefusedRequestHasNoBlame(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	err := c.RemoveContainer(context.Background(), "c1")
+	err := c.DeleteContainer(context.Background(), "c1")
 	if !errors.Is(err, agent.ErrContainerNotFound) {
-		t.Errorf("RemoveContainer() = %v, want it to match ErrContainerNotFound", err)
+		t.Errorf("DeleteContainer() = %v, want it to match ErrContainerNotFound", err)
 	}
 	if got := crex.BlameOf(err); got != crex.BlameUnknown {
 		t.Errorf("BlameOf() = %q, want %q, since only the caller knows where the request came from", got, crex.BlameUnknown)
@@ -215,7 +215,7 @@ func TestBlueprintErrorNamesBlueprint(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	err := c.RemoveBlueprint(context.Background(), bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"})
+	err := c.DeleteBlueprint(context.Background(), bundle.BlueprintID{Name: "acme/shop", Version: "1.0.0"})
 	if got, want := crex.Reason(err), "blueprint acme/shop 1.0.0 is already running"; got != want {
 		t.Errorf("Reason() = %q, want %q", got, want)
 	}
@@ -258,16 +258,16 @@ func TestErrorCodeSentinels(t *testing.T) {
 		t.Run(string(tt.code), func(t *testing.T) {
 			c := serveError(t, tt.code)
 
-			err := c.RemoveContainer(context.Background(), "c1")
+			err := c.DeleteContainer(context.Background(), "c1")
 			if !errors.Is(err, tt.sentinel) {
-				t.Errorf("RemoveContainer() = %v, want %v", err, tt.sentinel)
+				t.Errorf("DeleteContainer() = %v, want %v", err, tt.sentinel)
 			}
 			if !errors.Is(err, ErrAgent) {
-				t.Errorf("RemoveContainer() = %v, want %v", err, ErrAgent)
+				t.Errorf("DeleteContainer() = %v, want %v", err, ErrAgent)
 			}
 			var e *agent.Error
 			if !errors.As(err, &e) || e.Code != tt.code {
-				t.Errorf("RemoveContainer() = %v, want an agent error with code %q", err, tt.code)
+				t.Errorf("DeleteContainer() = %v, want an agent error with code %q", err, tt.code)
 			}
 		})
 	}
@@ -276,10 +276,10 @@ func TestErrorCodeSentinels(t *testing.T) {
 func TestErrorCodeWithoutSentinel(t *testing.T) {
 	c := serveError(t, agent.ErrorCodeInternalError)
 
-	err := c.RemoveContainer(context.Background(), "c1")
+	err := c.DeleteContainer(context.Background(), "c1")
 	var e *agent.Error
 	if !errors.Is(err, ErrAgent) || !errors.As(err, &e) || e.Code != agent.ErrorCodeInternalError {
-		t.Errorf("RemoveContainer() = %v, want an internal_error agent error", err)
+		t.Errorf("DeleteContainer() = %v, want an internal_error agent error", err)
 	}
 }
 
@@ -293,8 +293,8 @@ func TestErrorAtStatusOK(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	if err := c.RemoveContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerNotFound) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerNotFound)
+	if err := c.DeleteContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerNotFound) {
+		t.Errorf("DeleteContainer() = %v, want %v", err, agent.ErrContainerNotFound)
 	}
 }
 
@@ -305,10 +305,10 @@ func TestUnexpectedStatus(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	err := c.RemoveContainer(context.Background(), "c1")
+	err := c.DeleteContainer(context.Background(), "c1")
 	var e *agent.Error
 	if !errors.Is(err, ErrAgent) || errors.As(err, &e) {
-		t.Errorf("RemoveContainer() = %v, want a transport error", err)
+		t.Errorf("DeleteContainer() = %v, want a transport error", err)
 	}
 }
 
@@ -319,9 +319,9 @@ func TestEndpointNotFound(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	err := c.RemoveContainer(context.Background(), "c1")
+	err := c.DeleteContainer(context.Background(), "c1")
 	if !errors.Is(err, agent.ErrEndpointNotFound) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrEndpointNotFound)
+		t.Errorf("DeleteContainer() = %v, want %v", err, agent.ErrEndpointNotFound)
 	}
 	if got := crex.Reason(err); got != reasonVersionMismatch {
 		t.Errorf("Reason() = %q, want %q", got, reasonVersionMismatch)
@@ -334,9 +334,9 @@ func TestEndpointNotFound(t *testing.T) {
 func TestEndpointNotFoundWithoutError(t *testing.T) {
 	c := serveClient(t, http.NewServeMux())
 
-	err := c.RemoveContainer(context.Background(), "c1")
+	err := c.DeleteContainer(context.Background(), "c1")
 	if !errors.Is(err, agent.ErrEndpointNotFound) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrEndpointNotFound)
+		t.Errorf("DeleteContainer() = %v, want %v", err, agent.ErrEndpointNotFound)
 	}
 	if got := crex.Reason(err); got != reasonVersionMismatch {
 		t.Errorf("Reason() = %q, want %q", got, reasonVersionMismatch)
@@ -350,7 +350,7 @@ func TestUnexpectedContentType(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, ErrAgent) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", bundle.ProfileNone, agent.ExecOptions{}); !errors.Is(err, ErrAgent) {
 		t.Errorf("CreateContainer() = %v, want %v", err, ErrAgent)
 	}
 }

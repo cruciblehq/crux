@@ -7,9 +7,9 @@ import (
 	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
-// The interface for an agent on one instance.
+// The interface for an agent.
 //
-// This interface's methods take the identity of what they act uppon. IDs for
+// This interface's methods take the identity of what they act upon. IDs for
 // leases, images, and containers are assigned by the agent; IDs for blueprints
 // are assigned by the client. A method that acts on an entity that the instance
 // doesn't know fails with an error. Requests are not idempotent. After calling
@@ -17,18 +17,18 @@ import (
 // client makes belongs to a lease.
 type Agent interface {
 
-	// Creates a lease that lasts until [Agent.RemoveLease] removes it or ctx
+	// Creates a lease that lasts until [Agent.DeleteLease] deletes it or ctx
 	// ends.
 	//
 	// The lease holds images and containers. When ctx ends, the lease is
-	// removed as [Agent.RemoveLease] would, once no request uses it.
+	// deleted as [Agent.DeleteLease] would, once no request uses it.
 	CreateLease(ctx context.Context) (LeaseID, error)
 
-	// Removes the lease.
+	// Deletes the lease.
 	//
 	// Running containers are stopped first. An image that another lease also
-	// holds stays until that lease is removed too.
-	RemoveLease(ctx context.Context, id LeaseID) error
+	// holds stays until that lease is deleted too.
+	DeleteLease(ctx context.Context, id LeaseID) error
 
 	// Imports an image into the agent's image store, held by the given lease.
 	//
@@ -67,8 +67,9 @@ type Agent interface {
 	// executed in it. Nothing runs in it until [Agent.ExecContainer] executes a
 	// command. Fails with [ErrInvalidContainerInfo] when image, profile, or
 	// opts is not valid ([ContainerInfo.Validate]), such as a profile the agent
-	// does not define.
-	CreateContainer(ctx context.Context, lease LeaseID, image ImageID, profile Profile, opts ExecOptions) (ContainerID, error)
+	// does not define, and with [bundle.ErrInvalidProfile] for a profile that
+	// cannot relax a container that no worker runs in.
+	CreateContainer(ctx context.Context, lease LeaseID, image ImageID, profile bundle.Profile, opts ExecOptions) (ContainerID, error)
 
 	// Executes a command as the container's main process and returns its exit
 	// code once it exits.
@@ -79,7 +80,9 @@ type Agent interface {
 	// accumulate in the writable snapshot. Output is written to stdout and
 	// stderr. A nonzero exit code is a normal result. The error is for a
 	// command that could not be executed or waited on, which is tagged with
-	// [ErrInvalidExecRequest] when command or opts is not valid.
+	// [ErrInvalidExecRequest] when command or opts is not valid, and with
+	// [ErrInvalidExecOptions] when the command's options, or the container's,
+	// name a user the container's profile does not let a request choose.
 	ExecContainer(ctx context.Context, id ContainerID, stdout, stderr io.Writer, command string, opts ExecOptions) (int, error)
 
 	// Applies an uncompressed tar archive to the container's writable snapshot.
@@ -110,8 +113,8 @@ type Agent interface {
 	// changed file has something an image cannot store, such as an ACL.
 	CommitContainer(ctx context.Context, id ContainerID, createdBy string) (ImageID, error)
 
-	// Removes the container and its writable snapshot.
-	RemoveContainer(ctx context.Context, id ContainerID) error
+	// Deletes the container and its writable snapshot.
+	DeleteContainer(ctx context.Context, id ContainerID) error
 
 	// Creates the blueprint id on the instance from info, without starting it.
 	//
@@ -143,10 +146,10 @@ type Agent interface {
 	// Returns the blueprints on the instance, ordered by name and version.
 	ListBlueprints(ctx context.Context) ([]bundle.BlueprintID, error)
 
-	// Removes the blueprint's slices, images, and record.
+	// Deletes the blueprint's slices, images, and record.
 	//
 	// Fails with [ErrBlueprintRunning] when the blueprint is running.
-	RemoveBlueprint(ctx context.Context, id bundle.BlueprintID) error
+	DeleteBlueprint(ctx context.Context, id bundle.BlueprintID) error
 
 	// Imports a bundle.
 	//
@@ -162,6 +165,9 @@ type Agent interface {
 	// Returns nil when the agent and the services it depends on are reachable,
 	// and an error describing the failure otherwise.
 	Health(ctx context.Context) error
+	// TODO It should be noted that the agent is already exposing a Health
+	// endpoint here, which should be factored against the design for the
+	// supervisor protocol.
 
 	// Closes the agent and releases its connection.
 	//

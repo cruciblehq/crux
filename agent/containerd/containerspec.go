@@ -3,6 +3,7 @@ package containerd
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 
 	containerd "github.com/containerd/containerd/v2/client"
@@ -23,16 +24,15 @@ const (
 	defaultShell = "/bin/sh" // Shell used by default.
 	rootfsPath   = "rootfs"  // Path of the rootfs directory within a containerd snapshot mount.
 
-	// DNS resolver configuration shared from the instance into containers on
-	// the instance's network.
+	// Where a container's resolver reads which DNS servers to ask.
 	resolvConfPath = "/etc/resolv.conf"
 )
 
 // Sets the main process's command, environment, and working directory from
 // img's configuration.
 //
-// The image's user is not taken: the baseline's user stays unless a relaxation
-// or a grant replaces it.
+// The image's user is not taken: the baseline's user stays unless the
+// container's profile replaces it.
 func withImageCommand(img containerd.Image) oci.SpecOpts {
 	return func(ctx context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		spec, err := img.Spec(ctx)
@@ -50,16 +50,32 @@ func withImageCommand(img containerd.Image) oci.SpecOpts {
 	}
 }
 
-// Makes the container's only process a shell running command.
-//
-// The shell is opts.Shell, or the default one when opts names none. The
-// environment, working directory, and user in opts replace the container's
-// own. Fails when opts names a user that cannot be parsed.
-func withCommand(command string, opts agent.ExecOptions) oci.SpecOpts {
+// Makes the container's only process shell running command.
+func withCommand(command, shell string) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		s.Process.Terminal = false
-		s.Process.Args = []string{cmp.Or(opts.Shell, defaultShell), "-c", command}
-		return applyProcessOptions(s.Process, &opts)
+		s.Process.Args = []string{shell, "-c", command}
+		return nil
+	}
+}
+
+// Returns the options a command runs with: those of the command, over those
+// of its container.
+//
+// The command's environment is added to the container's, and the command's
+// shell, working directory, and user replace the container's when it names
+// them. The shell is the default one when neither names one.
+func commandOptions(container, command agent.ExecOptions) agent.ExecOptions {
+	env := maps.Clone(container.Env)
+	if env == nil && len(command.Env) > 0 {
+		env = make(map[string]string, len(command.Env))
+	}
+	maps.Copy(env, command.Env)
+	return agent.ExecOptions{
+		Shell:   cmp.Or(command.Shell, container.Shell, defaultShell),
+		Env:     env,
+		Workdir: cmp.Or(command.Workdir, container.Workdir),
+		User:    cmp.Or(command.User, container.User),
 	}
 }
 
@@ -80,58 +96,41 @@ func withCommandRequired(img string) oci.SpecOpts {
 	}
 }
 
-// Applies the environment, working directory, and user of opts to proc.
+// Applies the environment and working directory of opts to proc, and checks
+// that proc runs as the user opts names.
 //
 // Environment entries from opts win over those in proc. An empty working
-// directory or user leaves proc unchanged. Returns an error when the user
+// directory leaves proc unchanged. The user is the profile's to set
+// ([withRequestedUser]), so a user proc does not run as was not allowed.
+// Fails with [agent.ErrInvalidExecOptions] for such a user, or one that
 // does not parse.
 func applyProcessOptions(proc *specs.Process, opts *agent.ExecOptions) error {
 	if len(opts.Env) > 0 {
 		proc.Env = xexec.MergeEnv(proc.Env, xexec.EnvList(opts.Env))
 	}
-
 	if opts.Workdir != "" {
 		proc.Cwd = opts.Workdir
 	}
-
-	if opts.User != "" {
-		uid, gid, err := agent.ParseUser(opts.User)
-		if err != nil {
-			return err
-		}
-		proc.User.UID = uid
-		if gid != nil {
-			proc.User.GID = *gid
-		}
+	if opts.User == "" {
+		return nil
+	}
+	uid, gid, err := agent.ParseUser(opts.User)
+	if err != nil {
+		return err
+	}
+	if proc.User.UID != uid || (gid != nil && proc.User.GID != *gid) {
+		return crex.Fail(agent.ErrInvalidExecOptions).
+			Reason("user %s is not one the container's profile lets a request choose", opts.User).
+			Err()
 	}
 	return nil
 }
 
-// Applies the environment, working directory, and user of opts to the
-// specification's main process.
+// Applies the environment and working directory of opts to the specification's
+// main process, and checks its user ([applyProcessOptions]).
 func withProcessOptions(opts agent.ExecOptions) oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
 		return applyProcessOptions(s.Process, &opts)
-	}
-}
-
-// Bind-mounts the instance's resolv.conf into the container so commands in it
-// can resolve package mirrors and other hosts.
-//
-// Commands such as "apt-get update" need working DNS. A base image's
-// /etc/resolv.conf is typically empty or points at a resolver that is not
-// present in the container, so the instance's file is mounted over it. The
-// container shares the instance's network namespace ([oci.WithHostNamespace]),
-// so the instance's resolver is reachable.
-func withInstanceResolvConf() oci.SpecOpts {
-	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
-		s.Mounts = append(s.Mounts, specs.Mount{
-			Destination: resolvConfPath,
-			Type:        "bind",
-			Source:      resolvConfPath,
-			Options:     []string{"rbind", "ro"},
-		})
-		return nil
 	}
 }
 

@@ -1,6 +1,7 @@
 package containerd
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -11,10 +12,10 @@ import (
 
 func TestUnusedEntries(t *testing.T) {
 	c := testAgent(t)
-	named := "sha256:" + "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
+	named := "sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
 	c.blueprints[testBlueprintID] = &blueprint{info: agent.BlueprintInfo{
 		Services: []bundle.Service{
-			{ID: "api", Ref: "acme/api 1.0.0 " + named},
+			{ID: "api", Ref: fmt.Sprintf("acme/api 1.0.0 %s", named)},
 		},
 	}}
 	now := time.Now()

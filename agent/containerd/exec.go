@@ -21,7 +21,7 @@ import (
 // Fails with [agent.ErrInvalidExecRequest] when command or opts is not valid
 // ([agent.ExecRequest.Validate]).
 func (a *Agent) ExecContainer(ctx context.Context, id agent.ContainerID, stdout, stderr io.Writer, command string, opts agent.ExecOptions) (_ int, err error) {
-	defer describe(&err, "cannot execute a command in container %s", id)
+	defer describe(&err, "failed to execute a command in container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return 0, err
@@ -64,7 +64,8 @@ func (c *container) exec(ctx context.Context, stdout, stderr io.Writer, command 
 	defer c.mu.Unlock()
 
 	ctx = namespaces.WithNamespace(ctx, c.namespace)
-	ctn, err := c.newRecord(ctx, newRecordID(), withCommand(command, opts))
+	cmdOpts := commandOptions(c.opts, opts)
+	ctn, err := c.newRecord(ctx, newRecordID(), cmdOpts, withCommand(command, cmdOpts.Shell))
 	if err != nil {
 		return 0, err
 	}
@@ -100,7 +101,7 @@ func executeTask(ctx context.Context, ctn containerd.Container, stdout, stderr i
 
 	code, exited, execErr := awaitExit(ctx, task, exitCh)
 
-	// All output must reach the writers before the task is removed. A task
+	// All output must reach the writers before the task is deleted. A task
 	// that did not exit still holds its streams open.
 	if pio := task.IO(); pio != nil {
 		if exited {

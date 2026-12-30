@@ -128,27 +128,27 @@ func TestStopBlueprintNotRunning(t *testing.T) {
 	checkError(t, w, agent.ErrorCodeBlueprintNotRunning)
 }
 
-func TestRemoveBlueprint(t *testing.T) {
+func TestDeleteBlueprint(t *testing.T) {
 	a := &fakeAgent{}
 
 	w := serve(newServer(t, a), http.MethodDelete, agent.BlueprintPath(shop), "", nil)
 	if w.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want %d", w.Code, http.StatusNoContent)
 	}
-	if a.called != "RemoveBlueprint" {
-		t.Errorf("called = %q, want %q", a.called, "RemoveBlueprint")
+	if a.called != "DeleteBlueprint" {
+		t.Errorf("called = %q, want %q", a.called, "DeleteBlueprint")
 	}
 	if a.blueprint != shop {
 		t.Errorf("blueprint = %v, want %v", a.blueprint, shop)
 	}
 }
 
-func TestRemoveBlueprintRunning(t *testing.T) {
+func TestDeleteBlueprintRunning(t *testing.T) {
 	w := serve(newServer(t, &fakeAgent{err: agent.ErrBlueprintRunning}), http.MethodDelete, agent.BlueprintPath(shop), "", nil)
 	checkError(t, w, agent.ErrorCodeBlueprintRunning)
 }
 
-func TestRemoveBlueprintNotFound(t *testing.T) {
+func TestDeleteBlueprintNotFound(t *testing.T) {
 	w := serve(newServer(t, &fakeAgent{err: agent.ErrBlueprintNotFound}), http.MethodDelete, agent.BlueprintPath(shop), "", nil)
 	checkError(t, w, agent.ErrorCodeBlueprintNotFound)
 }

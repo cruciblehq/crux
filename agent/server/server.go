@@ -46,7 +46,7 @@ func New(a agent.Agent, identity *Identity, build Build) *Server {
 	s.handle(http.MethodPost, agent.PatternCertify, s.certify)
 
 	s.handle(http.MethodPost, agent.PatternLeaseList, s.createLease)
-	s.handle(http.MethodDelete, agent.PatternLease, s.removeLease)
+	s.handle(http.MethodDelete, agent.PatternLease, s.deleteLease)
 	s.handle(http.MethodPost, agent.PatternLeaseImageList, s.importImage)
 	s.handle(http.MethodPost, agent.PatternLeaseContainerList, s.createContainer)
 
@@ -59,14 +59,14 @@ func New(a agent.Agent, identity *Identity, build Build) *Server {
 	s.handle(http.MethodGet, agent.PatternContainerImageConfig, s.readContainerImageConfig)
 	s.handle(http.MethodPatch, agent.PatternContainerImageConfig, s.updateContainerImageConfig)
 	s.handle(http.MethodPost, agent.PatternContainerCommit, s.commitContainer)
-	s.handle(http.MethodDelete, agent.PatternContainer, s.removeContainer)
+	s.handle(http.MethodDelete, agent.PatternContainer, s.deleteContainer)
 
 	s.handle(http.MethodGet, agent.PatternBlueprintList, s.listBlueprints)
 	s.handle(http.MethodPut, agent.PatternBlueprint, s.createBlueprint)
 	s.handle(http.MethodGet, agent.PatternBlueprint, s.readBlueprint)
 	s.handle(http.MethodPost, agent.PatternBlueprintStart, s.startBlueprint)
 	s.handle(http.MethodPost, agent.PatternBlueprintStop, s.stopBlueprint)
-	s.handle(http.MethodDelete, agent.PatternBlueprint, s.removeBlueprint)
+	s.handle(http.MethodDelete, agent.PatternBlueprint, s.deleteBlueprint)
 
 	s.handle(http.MethodPost, agent.PatternBundleList, s.importBundle)
 

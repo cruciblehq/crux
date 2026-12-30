@@ -19,6 +19,27 @@ import (
 	"github.com/cruciblehq/crux/registry/cache"
 )
 
+// Puts every service's image in the blueprint's store, pulled with token.
+func (a *Agent) storeAllServiceImages(ctx context.Context, b *blueprint, token pullToken) error {
+	for _, s := range b.info.Services {
+		if err := a.serviceImage(ctx, b, s, token); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Puts every service's image back in the blueprint's store, logging the images
+// that cannot be put back at debug level, since a service's image is pulled
+// again when the service needs it.
+func (a *Agent) restoreAllImages(ctx context.Context, b *blueprint) {
+	for _, s := range b.info.Services {
+		if err := a.serviceImage(ctx, b, s, pullToken{}); err != nil {
+			logHandledFailure(ctx, "failed to restore a service's image", err, "service", s.ID)
+		}
+	}
+}
+
 // Puts service s's image in b's namespace, and keeps its ID in b.images.
 //
 // A local reference is refused with [agent.ErrUnsupportedLocalResource] when
@@ -119,8 +140,8 @@ func (a *Agent) pullImage(ctx context.Context, ref *reference.Reference, token p
 		return nil, err
 	}
 	if err := a.cache.DeleteArchive(result.Digest); err != nil {
-		// The cache removes the archive with its entry when it trims.
-		logHandledFailure(ctx, "cannot remove a bundle's archive from the cache", err, "digest", result.Digest)
+		// The cache deletes the archive with its entry when it trims.
+		logHandledFailure(ctx, "failed to delete a bundle's archive from the cache", err, "digest", result.Digest)
 	}
 	return img, nil
 }

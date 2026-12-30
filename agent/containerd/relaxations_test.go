@@ -9,6 +9,8 @@ import (
 
 	"github.com/containerd/containerd/v2/pkg/oci"
 	"github.com/opencontainers/runtime-spec/specs-go"
+
+	"github.com/cruciblehq/crux/agent"
 )
 
 func relaxedSpec(t *testing.T, opts ...oci.SpecOpts) *specs.Spec {
@@ -20,6 +22,82 @@ func relaxedSpec(t *testing.T, opts ...oci.SpecOpts) *specs.Spec {
 		}
 	}
 	return s
+}
+
+func TestBuildCapabilitiesActOnlyInContainer(t *testing.T) {
+	forbidden := []string{
+		"CAP_AUDIT_WRITE", "CAP_BPF", "CAP_MKNOD", "CAP_NET_ADMIN", "CAP_NET_BIND_SERVICE",
+		"CAP_NET_RAW", "CAP_SYS_ADMIN", "CAP_SYS_MODULE", "CAP_SYS_PTRACE",
+	}
+	for _, c := range buildCapabilities {
+		if slices.Contains(forbidden, c) {
+			t.Errorf("build has %s, which acts beyond the container", c)
+		}
+	}
+}
+
+func TestWithRequestedUser(t *testing.T) {
+	s := relaxedSpec(t, withRequestedUser(agent.ExecOptions{User: "1000:2000"}))
+	if s.Process.User.UID != 1000 || s.Process.User.GID != 2000 {
+		t.Errorf("user = %d:%d, want 1000:2000", s.Process.User.UID, s.Process.User.GID)
+	}
+}
+
+func TestWithRequestedUserNone(t *testing.T) {
+	want := baselineSpec(t).Process.User
+	if s := relaxedSpec(t, withRequestedUser(agent.ExecOptions{})); s.Process.User.UID != want.UID || s.Process.User.GID != want.GID {
+		t.Errorf("user = %+v, want the baseline's %+v", s.Process.User, want)
+	}
+}
+
+func TestWithInstanceNetwork(t *testing.T) {
+	s := relaxedSpec(t, withInstanceNetwork())
+	for _, ns := range s.Linux.Namespaces {
+		if ns.Type == specs.NetworkNamespace {
+			t.Errorf("namespaces = %v, want no network namespace of its own", s.Linux.Namespaces)
+		}
+	}
+	if len(s.Mounts) != 1 || s.Mounts[0].Destination != resolvConfPath || s.Mounts[0].Source != resolvConfPath {
+		t.Errorf("mounts = %+v, want the instance's %s", s.Mounts, resolvConfPath)
+	}
+}
+
+func TestWithCapabilities(t *testing.T) {
+	s := relaxedSpec(t, withCapabilities([]string{"CAP_CHOWN"}))
+	caps := s.Process.Capabilities
+	for name, set := range map[string][]string{"bounding": caps.Bounding, "effective": caps.Effective, "permitted": caps.Permitted} {
+		if !slices.Equal(set, []string{"CAP_CHOWN"}) {
+			t.Errorf("%s = %v, want [CAP_CHOWN]", name, set)
+		}
+	}
+	if len(caps.Inheritable)+len(caps.Ambient) != 0 {
+		t.Errorf("inheritable and ambient = %v %v, want none", caps.Inheritable, caps.Ambient)
+	}
+}
+
+func TestWithSystemMountsInOrder(t *testing.T) {
+	s := relaxedSpec(t, withSystemMounts([]specs.Mount{devMount, shmMount}))
+	var got []string
+	for _, m := range s.Mounts {
+		got = append(got, m.Destination)
+	}
+	if !slices.Equal(got, []string{"/dev", "/dev/shm"}) {
+		t.Errorf("mounts = %v, want [/dev /dev/shm]", got)
+	}
+}
+
+func TestWithSystemMountsKeepsTable(t *testing.T) {
+	s := relaxedSpec(t, withSystemMounts([]specs.Mount{devMount}))
+	s.Mounts[0].Options[0] = "changed"
+	if devMount.Options[0] == "changed" {
+		t.Error("changing the spec's mount changed the table's")
+	}
+}
+
+func TestWithWritableRoot(t *testing.T) {
+	if s := relaxedSpec(t, withWritableRoot()); s.Root.Readonly {
+		t.Error("Root.Readonly = true, want false")
+	}
 }
 
 func TestWithSeccompAllowingOrdinaryCalls(t *testing.T) {
@@ -104,5 +182,12 @@ func TestWithoutCgroupQuotas(t *testing.T) {
 	}
 	if unified["memory.swap.max"] != "0" {
 		t.Errorf("memory.swap.max = %q, want 0", unified["memory.swap.max"])
+	}
+}
+
+func TestResolvConfMount(t *testing.T) {
+	m := (&Agent{resolvConf: "/run/crux/resolv.conf"}).resolvConfMount()
+	if m.Destination != resolvConfPath || m.Source != "/run/crux/resolv.conf" || m.Type != "bind" {
+		t.Errorf("resolvConfMount() = %+v, want /run/crux/resolv.conf bound at %s", m, resolvConfPath)
 	}
 }

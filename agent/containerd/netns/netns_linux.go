@@ -5,6 +5,8 @@ package netns
 import (
 	"errors"
 	"io/fs"
+	"net"
+	"net/netip"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,14 +19,15 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Descriptions of errors from [ResetDir], [Create], [WriteSysctl], [Remove],
-// and [EnableForwarding].
+// Descriptions of errors for functions implemented in this package.
 const (
-	descReset            = "cannot reset the directory of network namespaces"
-	descCreate           = "cannot create a network namespace"
-	descWriteSysctl      = "cannot change a network namespace's setting"
-	descEnableForwarding = "cannot turn on IPv6 forwarding"
-	descRemove           = "cannot remove a network namespace"
+	descReset             = "failed to reset the directory of network namespaces"
+	descCreate            = "failed to create a network namespace"
+	descWriteSysctl       = "failed to change a network namespace's setting"
+	descEnableForwarding  = "failed to turn on IPv6 forwarding"
+	descDisableForwarding = "failed to turn off IPv6 forwarding"
+	descDelete            = "failed to delete a network namespace"
+	descListen            = "failed to listen in a network namespace"
 )
 
 // Directory below [sysctlDir] with a folder of IPv6 settings for each link.
@@ -40,12 +43,19 @@ const (
 	settingForwarding       = "forwarding" // Whether the link forwards packets.
 	settingAcceptRA         = "accept_ra"  // Whether the link takes router advertisements.
 	forwardingOn            = "1"          // Turns forwarding on.
+	forwardingOff           = "0"          // Turns forwarding off.
 	acceptRA                = "1"          // Takes router advertisements, but only while forwarding is off.
 	acceptRAWhileForwarding = "2"          // Takes router advertisements even while forwarding is on.
 )
 
 // The calling thread's network namespace, as a file.
 const threadNamespace = "/proc/thread-self/ns/net"
+
+// Go's names for TCP and UDP over IPv4 and IPv6 ([net.Listen]).
+const (
+	networkTCP = "tcp"
+	networkUDP = "udp"
+)
 
 // Directory of the kernel's settings. The settings below its net directory
 // are those of the calling thread's network namespace.
@@ -58,12 +68,12 @@ const loopback = "lo"
 const reasonOpenNamespace = "the namespace at %s could not be opened"
 
 // Makes dir an empty directory of network namespaces: creates it if it is
-// missing, makes it a shared mount point, and removes every namespace in it.
+// missing, makes it a shared mount point, and deletes every namespace in it.
 func ResetDir(dir string) error {
 	if err := shareDir(dir); err != nil {
 		return err
 	}
-	return RemoveAll(dir)
+	return DeleteAll(dir)
 }
 
 // Creates dir if it is missing, reachable only by the current user, and makes
@@ -71,7 +81,7 @@ func ResetDir(dir string) error {
 //
 // A mount namespace made from the instance's copies every mount in dir. With
 // shared propagation, unmounting a namespace in dir unmounts those copies too,
-// so a removed namespace is not kept alive by a container's copy. Sharing a
+// so a deleted namespace is not kept alive by a container's copy. Sharing a
 // directory again does nothing more.
 func shareDir(dir string) error {
 	if err := os.MkdirAll(dir, xos.OwnerDirMode); err != nil {
@@ -162,6 +172,52 @@ func WriteSysctl(path, name, value string) error {
 	})
 }
 
+// Opens a UDP socket bound to address in the network namespace mounted at path.
+//
+// A socket belongs to the namespace it was created in for as long as it lives,
+// wherever the process that holds it runs. So the socket is created on a thread
+// that joins the namespace for that moment ([onThread]), and serves that
+// namespace's traffic afterwards.
+func ListenUDP(path string, address netip.AddrPort) (*net.UDPConn, error) {
+	var conn *net.UDPConn
+	err := onThread(descListen, func() error {
+		if err := join(descListen, path); err != nil {
+			return err
+		}
+		c, err := net.ListenUDP(networkUDP, net.UDPAddrFromAddrPort(address))
+		if err != nil {
+			return crex.From(crex.Explain(err)).
+				Description(descListen).
+				Reason("UDP address %s could not be bound", address).
+				Err()
+		}
+		conn = c
+		return nil
+	})
+	return conn, err
+}
+
+// Opens a TCP socket listening at address in the network namespace mounted at
+// path, which serves that namespace as [ListenUDP] describes.
+func ListenTCP(path string, address netip.AddrPort) (*net.TCPListener, error) {
+	var listener *net.TCPListener
+	err := onThread(descListen, func() error {
+		if err := join(descListen, path); err != nil {
+			return err
+		}
+		l, err := net.ListenTCP(networkTCP, net.TCPAddrFromAddrPort(address))
+		if err != nil {
+			return crex.From(crex.Explain(err)).
+				Description(descListen).
+				Reason("TCP address %s could not be listened on", address).
+				Err()
+		}
+		listener = l
+		return nil
+	})
+	return listener, err
+}
+
 // Writes value to the setting name of the calling thread's network namespace.
 func writeSysctl(name, value string) error {
 	if err := os.WriteFile(filepath.Join(sysctlDir, name), []byte(value), 0); err != nil {
@@ -201,6 +257,19 @@ func EnableForwarding() error {
 	if err := writeSysctl(path.Join(ipv6ConfDir, allLinks, settingForwarding), forwardingOn); err != nil {
 		return crex.From(err).
 			Description(descEnableForwarding).
+			Err()
+	}
+	return nil
+}
+
+// Turns off IPv6 forwarding in the calling thread's network namespace.
+//
+// Links that [EnableForwarding] told to keep accepting router advertisements
+// keep doing so, which is what they did before forwarding was on.
+func DisableForwarding() error {
+	if err := writeSysctl(path.Join(ipv6ConfDir, allLinks, settingForwarding), forwardingOff); err != nil {
+		return crex.From(err).
+			Description(descDisableForwarding).
 			Err()
 	}
 	return nil
@@ -301,42 +370,42 @@ func enter(path string) error {
 	return nil
 }
 
-// Removes the network namespace mounted at path.
+// Deletes the network namespace mounted at path.
 //
 // The kernel frees the namespace once no process runs in it. A path with
 // nothing mounted, or with no file, is not an error.
-func Remove(path string) error {
+func Delete(path string) error {
 	err := unix.Unmount(path, unix.MNT_DETACH)
 	if err != nil && !errors.Is(err, unix.EINVAL) && !errors.Is(err, unix.ENOENT) {
 		return crex.From(crex.Explain(err)).
-			Description(descRemove).
+			Description(descDelete).
 			Reason("the namespace at %s could not be unmounted", path).
 			Err()
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return crex.From(crex.Explain(err)).
-			Description(descRemove).
+			Description(descDelete).
 			Reason("file %s could not be removed", path).
 			Err()
 	}
 	return nil
 }
 
-// Removes every network namespace in dir, as [Remove] does.
-func RemoveAll(dir string) error {
+// Deletes every network namespace in dir, as [Delete] does.
+func DeleteAll(dir string) error {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Description(descRemove).
+			Description(descDelete).
 			Reason("directory %s could not be read", dir).
 			Err()
 	}
 	var errs []error
 	for _, e := range entries {
-		errs = append(errs, Remove(filepath.Join(dir, e.Name())))
+		errs = append(errs, Delete(filepath.Join(dir, e.Name())))
 	}
 	return errors.Join(errs...)
 }

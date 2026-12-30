@@ -85,14 +85,14 @@ func (s *Server) stopBlueprint(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Removes the blueprint from the instance.
-func (s *Server) removeBlueprint(w http.ResponseWriter, r *http.Request) {
+// Deletes the blueprint from the instance.
+func (s *Server) deleteBlueprint(w http.ResponseWriter, r *http.Request) {
 	id, err := blueprintID(r)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	if err := s.agent.RemoveBlueprint(r.Context(), id); err != nil {
+	if err := s.agent.DeleteBlueprint(r.Context(), id); err != nil {
 		fail(w, r, err)
 		return
 	}

@@ -28,26 +28,26 @@ func TestCreateLeaseClosed(t *testing.T) {
 	}
 }
 
-func TestRemoveLeaseNotFound(t *testing.T) {
+func TestDeleteLeaseNotFound(t *testing.T) {
 	c := testAgent(t)
-	if err := c.RemoveLease(context.Background(), "missing"); !errors.Is(err, agent.ErrLeaseNotFound) {
-		t.Errorf("RemoveLease() = %v, want %v", err, agent.ErrLeaseNotFound)
+	if err := c.DeleteLease(context.Background(), "missing"); !errors.Is(err, agent.ErrLeaseNotFound) {
+		t.Errorf("DeleteLease() = %v, want %v", err, agent.ErrLeaseNotFound)
 	}
 }
 
 func TestDetachLeaseKeepsSharedImages(t *testing.T) {
 	c := testAgent(t)
 	id := addContainer(t, c, false)
-	removed := c.containers[id].lease
+	detached := c.containers[id].lease
 	other, err := c.CreateLease(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.holdImage(removed, "sha256:own")
-	c.holdImage(removed, "sha256:shared")
+	c.holdImage(detached, "sha256:own")
+	c.holdImage(detached, "sha256:shared")
 	c.holdImage(other, "sha256:shared")
 
-	ctrs, imgs, err := c.detachLease(removed)
+	ctrs, imgs, err := c.detachLease(detached)
 	if err != nil {
 		t.Fatalf("detachLease() = %v, want nil", err)
 	}
@@ -58,7 +58,7 @@ func TestDetachLeaseKeepsSharedImages(t *testing.T) {
 	if len(imgs) != 1 || imgs[0] != "sha256:own" {
 		t.Errorf("images = %v, want [sha256:own]", imgs)
 	}
-	if _, ok := c.leases[removed]; ok {
+	if _, ok := c.leases[detached]; ok {
 		t.Error("lease still known after detachLease")
 	}
 	if _, ok := c.containers[id]; ok {
@@ -128,7 +128,7 @@ func TestEndLeaseInUse(t *testing.T) {
 
 	c.endLease(id)
 	if _, ok := c.leases[id]; !ok {
-		t.Fatal("lease removed while a request uses it")
+		t.Fatal("lease deleted while a request uses it")
 	}
 	if _, err := c.useLease(id); !errors.Is(err, agent.ErrLeaseNotFound) {
 		t.Errorf("useLease() after endLease = %v, want %v", err, agent.ErrLeaseNotFound)
@@ -139,7 +139,7 @@ func TestEndLeaseInUse(t *testing.T) {
 	}
 }
 
-func TestEndLeaseRemoved(t *testing.T) {
+func TestEndLeaseDeleted(t *testing.T) {
 	c := testAgent(t)
 	c.endLease("missing")
 }

@@ -18,7 +18,7 @@ import (
 // resources. Returns the bundle's digest in the cache. The bundle cache is
 // trimmed afterwards ([Agent.trimCache]).
 func (a *Agent) ImportBundle(ctx context.Context, r io.Reader) (_ string, err error) {
-	defer describe(&err, "cannot import a bundle")
+	defer describe(&err, "failed to import a bundle")
 	if err := a.checkOpen(); err != nil {
 		return "", err
 	}

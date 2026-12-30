@@ -9,53 +9,20 @@ import (
 	"github.com/containerd/containerd/v2/core/snapshots"
 )
 
-func TestIDBlocksTake(t *testing.T) {
-	p := newIDBlocks()
-	a, errA := p.take()
-	b, errB := p.take()
-	if errA != nil || errB != nil {
-		t.Fatalf("take() = %v, %v", errA, errB)
-	}
-	if a != firstID || b != firstID+blockSize {
-		t.Errorf("take() = %d, %d, want %d, %d", a, b, firstID, firstID+blockSize)
+func TestCheckIDsReadsEtc(t *testing.T) {
+	if got, want := CheckIDs(), checkIDs(etcDir); (got == nil) != (want == nil) {
+		t.Errorf("CheckIDs() = %v, want %v, as for %s", got, want, etcDir)
 	}
 }
 
-func TestIDBlocksReusesReleased(t *testing.T) {
-	p := newIDBlocks()
-	a, _ := p.take()
-	_, _ = p.take()
-	p.release(a)
-	if got, _ := p.take(); got != a {
-		t.Errorf("take() after release = %d, want %d", got, a)
-	}
-	if got, _ := p.take(); got != firstID+2*blockSize {
-		t.Errorf("take() = %d, want %d", got, firstID+2*blockSize)
-	}
-}
-
-func TestIDBlocksExhausted(t *testing.T) {
-	p := &idBlocks{next: lastBlock}
-	last, err := p.take()
-	if err != nil {
-		t.Fatalf("take() = %v", err)
-	}
-	if uint64(last)+blockSize-1 >= 1<<32-1 {
-		t.Errorf("last block ends at %d, want below 4294967295", uint64(last)+blockSize-1)
-	}
-	if _, err := p.take(); !errors.Is(err, ErrContainer) {
-		t.Errorf("take() = %v, want %v", err, ErrContainer)
-	}
-}
-
-func TestIDBlockServerIDOutsideMapping(t *testing.T) {
+func TestIDBlockCompanionIDOutsideMapping(t *testing.T) {
 	b := idBlock(firstID)
 	m := b.mappings()[0]
 	if m.ContainerID != 0 || m.HostID != firstID || m.Size != blockSize-1 {
 		t.Errorf("mapping = %+v, want 0 to %d for %d IDs", m, firstID, blockSize-1)
 	}
-	if got := b.serverID(); got != m.HostID+m.Size {
-		t.Errorf("serverID() = %d, want %d, the first ID after the mapping", got, m.HostID+m.Size)
+	if got := b.companionID(); got != m.HostID+m.Size {
+		t.Errorf("companionID() = %d, want %d, the first ID after the mapping", got, m.HostID+m.Size)
 	}
 }
 

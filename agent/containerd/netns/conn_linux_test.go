@@ -24,8 +24,8 @@ func newNamespace(t *testing.T) string {
 		t.Fatalf("Create() = %v", err)
 	}
 	t.Cleanup(func() {
-		if err := Remove(path); err != nil {
-			t.Errorf("Remove() = %v", err)
+		if err := Delete(path); err != nil {
+			t.Errorf("Delete() = %v", err)
 		}
 		if err := unix.Unmount(dir, unix.MNT_DETACH); err != nil {
 			t.Errorf("Unmount() = %v", err)
@@ -198,5 +198,23 @@ func TestDeleteLink(t *testing.T) {
 func TestDialMissing(t *testing.T) {
 	if _, err := Dial(filepath.Join(t.TempDir(), "missing")); err == nil {
 		t.Error("Dial() = nil, want an error")
+	}
+}
+
+func TestDialCurrent(t *testing.T) {
+	requireRoot(t)
+	var prefixes []netip.Prefix
+	inNamespace(t, newNamespace(t), func() error {
+		c, err := DialCurrent()
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		prefixes, err = c.ListPrefixes()
+		return err
+	})
+	// A new namespace's only link is loopback, which is down and has no routes.
+	if len(prefixes) != 0 {
+		t.Errorf("ListPrefixes() = %v, want none in a new namespace", prefixes)
 	}
 }

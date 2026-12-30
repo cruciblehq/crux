@@ -27,7 +27,7 @@ type fakeAgent struct {
 	path      string
 	body      string
 	command   string
-	profile   agent.Profile
+	profile   bundle.Profile
 	opts      agent.ExecOptions
 	createdBy string
 	config    agent.ImageConfig
@@ -45,7 +45,7 @@ func (f *fakeAgent) CreateLease(ctx context.Context) (agent.LeaseID, error) {
 	return "l1", nil
 }
 
-func (f *fakeAgent) RemoveLease(_ context.Context, id agent.LeaseID) error {
+func (f *fakeAgent) DeleteLease(_ context.Context, id agent.LeaseID) error {
 	f.lease = id
 	return f.err
 }
@@ -89,7 +89,7 @@ func (f *fakeAgent) ReadImageConfig(_ context.Context, image agent.ImageID) (age
 	return agent.ImageConfig{User: "image"}, nil
 }
 
-func (f *fakeAgent) CreateContainer(_ context.Context, lease agent.LeaseID, image agent.ImageID, profile agent.Profile, opts agent.ExecOptions) (agent.ContainerID, error) {
+func (f *fakeAgent) CreateContainer(_ context.Context, lease agent.LeaseID, image agent.ImageID, profile bundle.Profile, opts agent.ExecOptions) (agent.ContainerID, error) {
 	f.lease = lease
 	f.image = image
 	f.profile = profile
@@ -149,8 +149,8 @@ func (f *fakeAgent) CommitContainer(_ context.Context, id agent.ContainerID, cre
 	return "sha256:bbb", nil
 }
 
-func (f *fakeAgent) RemoveContainer(_ context.Context, id agent.ContainerID) error {
-	f.called = "RemoveContainer"
+func (f *fakeAgent) DeleteContainer(_ context.Context, id agent.ContainerID) error {
+	f.called = "DeleteContainer"
 	f.container = id
 	return f.err
 }
@@ -194,8 +194,8 @@ func (f *fakeAgent) ListBlueprints(context.Context) ([]bundle.BlueprintID, error
 	}, nil
 }
 
-func (f *fakeAgent) RemoveBlueprint(_ context.Context, id bundle.BlueprintID) error {
-	f.called = "RemoveBlueprint"
+func (f *fakeAgent) DeleteBlueprint(_ context.Context, id bundle.BlueprintID) error {
+	f.called = "DeleteBlueprint"
 	f.blueprint = id
 	return f.err
 }

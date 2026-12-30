@@ -14,7 +14,7 @@ func serveEnrollment(t *testing.T, mux *http.ServeMux) *Client {
 	t.Helper()
 	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
-	c := DialEnrollment(srv.Listener.Addr().String(), tlsConfig(srv))
+	c := NewEnrollmentClient(srv.Listener.Addr().String(), tlsConfig(srv))
 	t.Cleanup(func() { c.Close() })
 	return c
 }

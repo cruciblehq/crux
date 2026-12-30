@@ -16,16 +16,16 @@ import (
 
 // Descriptions of errors for some methods of [Conn].
 const (
-	descDial         = "cannot connect to the routing netlink"
-	descAddVeth      = "cannot add a veth pair"
-	descSetUp        = "cannot bring a link up"
-	descAddAddress   = "cannot add an address"
-	descAddRoute     = "cannot add a route"
-	descAddNeighbor  = "cannot add a neighbor"
-	descHardwareAddr = "cannot read a link's link layer address"
-	descDeleteLink   = "cannot delete a link"
-	descListPrefixes = "cannot list addresses and routes"
-	descCloseNetlink = "cannot close the routing netlink connection"
+	descDial         = "failed to connect to the routing netlink"
+	descAddVeth      = "failed to add a veth pair"
+	descSetUp        = "failed to bring a link up"
+	descAddAddress   = "failed to add an address"
+	descAddRoute     = "failed to add a route"
+	descAddNeighbor  = "failed to add a neighbor"
+	descHardwareAddr = "failed to read a link's link layer address"
+	descDeleteLink   = "failed to delete a link"
+	descListPrefixes = "failed to list addresses and routes"
+	descCloseNetlink = "failed to close the routing netlink connection"
 )
 
 // Connection to one network namespace's routing netlink.
@@ -95,7 +95,7 @@ func (c *Conn) Close() error {
 //
 // Link name is in c's namespace, and link peer in the network namespace
 // mounted at peerNamespace. What one end sends, the other receives. Deleting
-// either end deletes both, and so does removing the namespace that holds one.
+// either end deletes both, and so does deleting the namespace that holds one.
 func (c *Conn) AddVeth(name, peer, peerNamespace string) error {
 	fd, err := openNamespace(descAddVeth, peerNamespace)
 	if err != nil {
@@ -172,8 +172,8 @@ func (c *Conn) DeleteLink(name string) error {
 // Adds addr to link name.
 //
 // addr holds the address and the length of its prefix on the link. The
-// address is usable at once, since the kernel skips the check that no other
-// host on the link has it. The caller must know that none has.
+// address is usable at once, since the kernel skips the check that no
+// other host on the link has it. The caller must know that none has.
 func (c *Conn) AddAddress(name string, addr netip.Prefix) error {
 	index, err := c.index(descAddAddress, name)
 	if err != nil {

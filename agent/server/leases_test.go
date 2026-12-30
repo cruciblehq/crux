@@ -74,7 +74,7 @@ func TestEndAllLeases(t *testing.T) {
 	}
 }
 
-func TestRemoveLease(t *testing.T) {
+func TestDeleteLease(t *testing.T) {
 	a := &fakeAgent{}
 
 	w := serve(newServer(t, a), http.MethodDelete, agent.LeasePath("l1"), "", nil)
@@ -86,7 +86,7 @@ func TestRemoveLease(t *testing.T) {
 	}
 }
 
-func TestRemoveLeaseNotFound(t *testing.T) {
+func TestDeleteLeaseNotFound(t *testing.T) {
 	w := serve(newServer(t, &fakeAgent{err: agent.ErrLeaseNotFound}), http.MethodDelete, agent.LeasePath("l1"), "", nil)
 	checkError(t, w, agent.ErrorCodeLeaseNotFound)
 }

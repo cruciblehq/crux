@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"strings"
 
 	"github.com/containerd/containerd/v2/core/mount"
 	ctrarchive "github.com/containerd/containerd/v2/pkg/archive"
@@ -20,6 +22,10 @@ import (
 // Suffix appended to random IDs when naming the views a diff reads a snapshot's
 // parent through.
 const parentViewSuffix = "parent"
+
+// Prefix of the overlay mount option that names the directory holding a
+// snapshot's own files.
+const upperDirOption = "upperdir="
 
 // Writes the files the container changed to the content store as a gzip layer,
 // and returns it with its uncompressed content's digest.
@@ -51,6 +57,54 @@ func (c *container) upperDir(ctx context.Context) (string, error) {
 		return "", crex.Wrapf(ErrContainer, err, "could not get snapshot mounts")
 	}
 	return upperDir(mounts)
+}
+
+// Whether the container changed any file, which leaves an entry in its upper
+// directory.
+//
+// The snapshot's usage cannot tell, since it counts the upper directory
+// itself, which every snapshot has.
+func (c *container) hasChanges(ctx context.Context) (bool, error) {
+	upper, err := c.upperDir(ctx)
+	if err != nil {
+		return false, err
+	}
+	f, err := os.Open(upper)
+	if err != nil {
+		return false, crex.Wrapf(ErrContainer, crex.Explain(err), "directory %s could not be opened", upper)
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	if errors.Is(err, io.EOF) {
+		return false, nil
+	}
+	if err != nil {
+		return false, crex.Wrapf(ErrContainer, crex.Explain(err), "directory %s could not be read", upper)
+	}
+	return true, nil
+}
+
+// Returns the upper directory of the overlay whose mounts are mounts, which
+// holds the snapshot's files and nothing below it. Every container's snapshot
+// has a parent, so it is an overlay ([Agent.prepareSnapshot]). Fails with
+// [ErrContainer] for other mounts.
+func upperDir(mounts []mount.Mount) (string, error) {
+	if len(mounts) != 1 {
+		return "", crex.Fail(ErrContainer).
+			Reason("the snapshot has %d mounts, not one", crex.Safe(len(mounts))).
+			Blame(crex.BlameDeveloper).
+			Err()
+	}
+	m := mounts[0]
+	for _, opt := range m.Options {
+		if dir, ok := strings.CutPrefix(opt, upperDirOption); ok {
+			return dir, nil
+		}
+	}
+	return "", crex.Fail(ErrContainer).
+		Reason("the snapshot's %s mount names no upper directory", m.Type).
+		Blame(crex.BlameDeveloper).
+		Err()
 }
 
 // Mounts the parent of the container's snapshot read only, with the image's

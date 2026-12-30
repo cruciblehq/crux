@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/containerd/containerd/v2/core/snapshots"
 	"github.com/opencontainers/runtime-spec/specs-go"
@@ -35,7 +34,7 @@ const firstBlock = firstID / blockSize
 const lastBlock = 65534
 
 // IDs a container maps from its ID 0. These are every ID of its block but the
-// last, which its worker's server runs as.
+// last, which its worker's companion runs as.
 const mappedIDs = blockSize - 1
 
 // containerd's form of an ID mapping in a snapshot label, with the first
@@ -43,7 +42,7 @@ const mappedIDs = blockSize - 1
 const snapshotMappingFormat = "%d:%d:%d"
 
 // Description of errors from [CheckIDs].
-const descCheckIDs = "cannot take the agent's user and group IDs"
+const descCheckIDs = "failed to take the agent's user and group IDs"
 
 // Directory of the files that give the instance's users and groups.
 const etcDir = "/etc"
@@ -51,13 +50,13 @@ const etcDir = "/etc"
 // Block of [blockSize] user and group IDs, identified by its first ID.
 //
 // A container maps its IDs 0 to [mappedIDs] - 1 onto the block, in order. A
-// worker's server runs as the block's last ID, which no process in the worker's
-// containers can become.
+// worker's companion runs as the block's last ID, which no process in the
+// worker's containers can become.
 type idBlock uint32
 
-// Returns the user and group ID that the worker's server runs as, for the
+// Returns the user and group ID that the worker's companion runs as, for the
 // worker that holds the block.
-func (b idBlock) serverID() uint32 {
+func (b idBlock) companionID() uint32 {
 	return uint32(b) + mappedIDs
 }
 
@@ -78,57 +77,12 @@ func (b idBlock) snapshotLabels() map[string]string {
 	}
 }
 
-// Blocks of user and group IDs the agent assigns, from [firstBlock] to
-// [lastBlock], each to one worker or to one container of a lease.
-//
-// Released blocks are assigned again before new ones.
-type idBlocks struct {
-	mu   sync.Mutex // Protects next and free.
-	next uint32     // Index of the lowest block never assigned.
-	free []idBlock  // Blocks released, assigned again last released first.
-}
-
-// Returns a new pool with every block free.
-func newIDBlocks() *idBlocks {
-	return &idBlocks{next: firstBlock}
-}
-
-// Assigns a free block and returns it.
-//
-// Fails with [ErrContainer] when every block is assigned.
-func (p *idBlocks) take() (idBlock, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if n := len(p.free); n > 0 {
-		b := p.free[n-1]
-		p.free = p.free[:n-1]
-		return b, nil
-	}
-	if p.next > lastBlock {
-		return 0, crex.Fail(ErrContainer).
-			Reason("each of the %d blocks of user and group IDs is held by a worker or a container", crex.Safe(lastBlock)).
-			Transient().
-			Err()
-	}
-	b := idBlock(p.next * blockSize)
-	p.next++
-	return b, nil
-}
-
-// Frees b, which [idBlocks.take] returned, so it can be assigned again. No
-// process may run as any of its IDs.
-func (p *idBlocks) release(b idBlock) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.free = append(p.free, b)
-}
-
 // Checks that none of the instance's user, group, or subordinate ID ranges
 // reaches the IDs the agent assigns, from 65536 up.
 //
 // Reads passwd, group, subuid, and subgid in /etc. A missing file holds no
 // IDs. Fails with [ErrIDExists] naming the first entry that reaches them,
-// since a process with that ID could act as another worker's server.
+// since a process with that ID could act as another worker's companion.
 func CheckIDs() error {
 	return checkIDs(etcDir)
 }

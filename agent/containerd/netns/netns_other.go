@@ -3,6 +3,8 @@
 package netns
 
 import (
+	"net"
+	"net/netip"
 	"runtime"
 
 	"github.com/cruciblehq/crux/crex"
@@ -23,9 +25,9 @@ func Create(_ string) error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
 }
 
-// Removes a network namespace. Only Linux has network namespaces, so this fails
+// Deletes a network namespace. Only Linux has network namespaces, so this fails
 // with [ErrUnsupportedPlatform].
-func Remove(_ string) error {
+func Delete(_ string) error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
 }
 
@@ -47,8 +49,26 @@ func EnableForwarding() error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
 }
 
-// Removes every network namespace in a directory. Only Linux has network
-// namespaces, so this fails with [ErrUnsupportedPlatform].
-func RemoveAll(_ string) error {
+// Turns off IPv6 forwarding. Only Linux has network namespaces, so this fails
+// with [ErrUnsupportedPlatform].
+func DisableForwarding() error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
+}
+
+// Deletes every network namespace in a directory. Only Linux has network
+// namespaces, so this fails with [ErrUnsupportedPlatform].
+func DeleteAll(_ string) error {
+	return crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
+}
+
+// Opens a UDP socket in a network namespace. Only Linux has network
+// namespaces, so this fails with [ErrUnsupportedPlatform].
+func ListenUDP(_ string, _ netip.AddrPort) (*net.UDPConn, error) {
+	return nil, crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
+}
+
+// Opens a listening TCP socket in a network namespace. Only Linux has network
+// namespaces, so this fails with [ErrUnsupportedPlatform].
+func ListenTCP(_ string, _ netip.AddrPort) (*net.TCPListener, error) {
+	return nil, crex.Newf(ErrUnsupportedPlatform, reasonNoNamespaces, crex.Safe(runtime.GOOS))
 }

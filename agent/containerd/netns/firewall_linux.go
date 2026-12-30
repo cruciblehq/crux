@@ -1,6 +1,6 @@
 //go:build linux
 
-package containerd
+package netns
 
 import (
 	"net/netip"
@@ -13,6 +13,9 @@ import (
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
 )
+
+// Description of errors from changing the firewall.
+const descWriteFirewall = "failed to update the instance's firewall"
 
 // Name of the agent's nftables table on the instance.
 const firewallTable = "cruxd"
@@ -50,36 +53,49 @@ var protocolNumbers = map[manifest.Protocol]byte{
 	manifest.ProtocolUDP: unix.IPPROTO_UDP,
 }
 
-// Puts the instance's firewall back to the baseline, which lets no traffic
-// reach or leave any container.
-//
-// Fails with [ErrBlueprint].
-func resetFirewall() error {
+// Puts the firewall of the calling thread's network namespace back to the
+// baseline, which lets no traffic reach or leave any container.
+func ResetFirewall() error {
 	return writeFirewall(nil)
 }
 
-// Rewrites the instance's firewall so that clients can reach the endpoints
-// that rules describe, and nothing else can reach or leave any container.
+// Rewrites the firewall of the calling thread's network namespace so that the
+// clients of endpoints can reach them, and nothing else can reach or leave any
+// container.
 //
-// Fails with [ErrBlueprint].
-func writeFirewall(rules []endpointRule) error {
+// Fails with [ErrInvalidEndpoint] when an endpoint is not valid.
+func WriteFirewall(endpoints []Endpoint) error {
+	for _, e := range endpoints {
+		if err := e.Validate(); err != nil {
+			return crex.From(err).
+				Description(descWriteFirewall).
+				Err()
+		}
+	}
+	return writeFirewall(endpoints)
+}
+
+// Rewrites the firewall of the calling thread's network namespace with
+// endpoints, which are valid.
+func writeFirewall(endpoints []Endpoint) error {
 	c, err := nftables.New()
 	if err != nil {
 		return firewallError(err)
 	}
-	return applyFirewall(c, rules)
+	return applyFirewall(c, endpoints)
 }
 
-// Replaces the agent's nftables with one built from rules.
+// Replaces the agent's nftables table with one built from endpoints.
 //
 // The table has four chains. The input and output chains keep containers away
 // from the instance itself. The forward chain decides which connections between
 // containers are allowed. The prerouting chain sends each connection to an
-// endpoint on to one of the replicas behind it. The whole table is replaced
-// in one transaction, so no packet ever meets a table that is partially built.
-// The table also stays in place when the agent stops, so containers remain
-// closed off while it restarts. Fails with [ErrBlueprint].
-func applyFirewall(c *nftables.Conn, rules []endpointRule) error {
+// endpoint on to one of the members behind it. Without endpoints, the table is
+// the baseline, which drops every packet to or from a container. The whole
+// table is replaced in one transaction, so no packet ever meets a table that
+// is partially built. The table also stays in place when the agent stops, so
+// containers remain closed off while it restarts.
+func applyFirewall(c *nftables.Conn, endpoints []Endpoint) error {
 	table := &nftables.Table{
 		Family: nftables.TableFamilyINet,
 		Name:   firewallTable,
@@ -89,9 +105,9 @@ func applyFirewall(c *nftables.Conn, rules []endpointRule) error {
 	c.DelTable(table)
 	c.AddTable(table)
 	addInputChain(c, table)
-	addOutputChain(c, table)
-	addForwardChain(c, table, rules)
-	if err := addDestinationNATChain(c, table, rules); err != nil {
+	addOutputChain(c, table, endpoints)
+	addForwardChain(c, table, endpoints)
+	if err := addDestinationNATChain(c, table, endpoints); err != nil {
 		return firewallError(err)
 	}
 	if err := c.Flush(); err != nil {
@@ -108,40 +124,46 @@ func addInputChain(c *nftables.Conn, table *nftables.Table) {
 
 // Adds the chain that stops the instance from sending anything to containers.
 //
-// There is one exception. When the forward chain refuses a packet of a
-// connection it had allowed, such as one whose replica has gone, the instance
-// answers with a reset. That reply belongs to the connection, so it is let
-// through, and the container learns at once that the connection is gone.
-func addOutputChain(c *nftables.Conn, table *nftables.Table) {
+// When endpoints allow connections, there is one exception. When the forward
+// chain refuses a packet of a connection it had allowed, such as one whose
+// member has gone, the instance answers with a reset. That reply belongs to
+// the connection, so it is let through, and the container learns at once that
+// the connection is gone.
+func addOutputChain(c *nftables.Conn, table *nftables.Table, endpoints []Endpoint) {
 	chain := addFilterChain(c, table, "output", nftables.ChainHookOutput, nftables.ChainPolicyAccept)
-	addRule(c, chain, linkMatch(expr.MetaKeyOIFNAME), ctStateMatch(expr.CtStateBitESTABLISHED|expr.CtStateBitRELATED), verdict(expr.VerdictAccept))
+	if len(endpoints) > 0 {
+		addRule(c, chain, linkMatch(expr.MetaKeyOIFNAME), ctStateMatch(expr.CtStateBitESTABLISHED|expr.CtStateBitRELATED), verdict(expr.VerdictAccept))
+	}
 	addRule(c, chain, linkMatch(expr.MetaKeyOIFNAME), verdict(expr.VerdictDrop))
 }
 
 // Adds the chain that decides which connections between containers are allowed.
 //
-// Anything the chain does not accept is dropped, so the instance forwards
-// nothing except connections between containers. A new connection is allowed
-// when it comes from a client's own link and address, goes to an endpoint's
-// address and port, and has been sent on to a container, which only happens
-// when the endpoint has a replica ready. Once allowed, the rest of the
-// connection passes in both directions. If the replica behind a connection
-// goes away, the connection's packets no longer lead to a container. Those
-// packets are refused with a reset, so the client finds out straight away
-// instead of waiting for a timeout.
-func addForwardChain(c *nftables.Conn, table *nftables.Table, rules []endpointRule) {
+// Anything the chain does not accept is dropped, so without endpoints the
+// instance forwards nothing. A new connection is allowed when it comes from a
+// client's own link and address, goes to an endpoint's address and port, and
+// has been sent on to a container, which only happens when the endpoint has a
+// member. Once allowed, the rest of the connection passes in both directions.
+// If the member behind a connection goes away, the connection's packets no
+// longer lead to a container. When endpoints allow connections, those packets
+// are refused with a reset, so the client finds out straight away instead of
+// waiting for a timeout.
+func addForwardChain(c *nftables.Conn, table *nftables.Table, endpoints []Endpoint) {
 	chain := addFilterChain(c, table, "forward", nftables.ChainHookForward, nftables.ChainPolicyDrop)
+	if len(endpoints) == 0 {
+		return
+	}
 	addRule(c, chain, linkMatch(expr.MetaKeyIIFNAME), linkMatch(expr.MetaKeyOIFNAME), ctStateMatch(expr.CtStateBitESTABLISHED|expr.CtStateBitRELATED), verdict(expr.VerdictAccept))
-	for _, r := range rules {
-		for _, n := range r.clients {
-			for _, addr := range n.addrs {
+	for _, e := range endpoints {
+		for _, client := range e.Clients {
+			for _, addr := range client.Addrs {
 				addRule(c, chain,
-					linkIs(expr.MetaKeyIIFNAME, n.link),
+					linkIs(expr.MetaKeyIIFNAME, client.Link),
 					ipv6Match(),
 					addrMatch(ipv6SourceOffset, addr),
 					ctStateMatch(expr.CtStateBitNEW),
-					ctOriginalDestinationMatch(r.addr),
-					portMatch(r.port),
+					ctOriginalDestinationMatch(e.Addr),
+					portMatch(e.Port),
 					linkMatch(expr.MetaKeyOIFNAME),
 					verdict(expr.VerdictAccept),
 				)
@@ -153,12 +175,12 @@ func addForwardChain(c *nftables.Conn, table *nftables.Table, rules []endpointRu
 }
 
 // Adds the chain that sends each new connection to an endpoint on to one of
-// the replicas behind it, picked at random.
+// its members, picked at random.
 //
-// Only the destination address changes; the port stays the same, since every
-// replica listens on the port the endpoint stands for. An endpoint with no
-// replica ready gets no rule, so connections to it go nowhere.
-func addDestinationNATChain(c *nftables.Conn, table *nftables.Table, rules []endpointRule) error {
+// Only the destination address changes. The port stays the same, since every
+// member listens on the port the endpoint stands for. An endpoint with no
+// member gets no rule, so connections to it go nowhere.
+func addDestinationNATChain(c *nftables.Conn, table *nftables.Table, endpoints []Endpoint) error {
 	accept := nftables.ChainPolicyAccept
 	chain := c.AddChain(&nftables.Chain{
 		Name:     "prerouting",
@@ -168,21 +190,21 @@ func addDestinationNATChain(c *nftables.Conn, table *nftables.Table, rules []end
 		Priority: nftables.ChainPriorityNATDest,
 		Policy:   &accept,
 	})
-	for _, r := range rules {
-		if len(r.members) == 0 {
+	for _, e := range endpoints {
+		if len(e.Members) == 0 {
 			continue
 		}
-		members, err := addMemberMap(c, table, r.members)
+		members, err := addMemberMap(c, table, e.Members)
 		if err != nil {
 			return err
 		}
 		addRule(c, chain,
 			linkMatch(expr.MetaKeyIIFNAME),
 			ipv6Match(),
-			addrMatch(ipv6DestinationOffset, r.addr),
-			portMatch(r.port),
+			addrMatch(ipv6DestinationOffset, e.Addr),
+			portMatch(e.Port),
 			[]expr.Any{
-				&expr.Numgen{Register: firewallRegister, Modulus: uint32(len(r.members)), Type: unix.NFT_NG_RANDOM},
+				&expr.Numgen{Register: firewallRegister, Modulus: uint32(len(e.Members)), Type: unix.NFT_NG_RANDOM},
 				&expr.Lookup{SourceRegister: firewallRegister, DestRegister: firewallRegister, IsDestRegSet: true, SetName: members.Name, SetID: members.ID},
 				&expr.NAT{Type: expr.NATTypeDestNAT, Family: unix.NFPROTO_IPV6, RegAddrMin: firewallRegister},
 			},
@@ -191,8 +213,8 @@ func addDestinationNATChain(c *nftables.Conn, table *nftables.Table, rules []end
 	return nil
 }
 
-// Adds a map from the numbers 0, 1, 2, and so on to the replicas' addresses,
-// so a random number picks a replica.
+// Adds a map from the numbers 0, 1, 2, and so on to the members' addresses,
+// so a random number picks a member.
 func addMemberMap(c *nftables.Conn, table *nftables.Table, members []netip.Addr) (*nftables.Set, error) {
 	set := &nftables.Set{
 		Table:     table,
@@ -244,11 +266,11 @@ func addRule(c *nftables.Conn, chain *nftables.Chain, parts ...[]expr.Any) {
 // Matches a packet that arrives on, or leaves through, a container's link.
 //
 // key says which of the two to look at. Every container link's name starts
-// with [linkNamePrefix], so comparing that start is enough.
+// with [LinkNamePrefix], so comparing that start is enough.
 func linkMatch(key expr.MetaKey) []expr.Any {
 	return []expr.Any{
 		&expr.Meta{Key: key, Register: firewallRegister},
-		&expr.Cmp{Op: expr.CmpOpEq, Register: firewallRegister, Data: []byte(linkNamePrefix)},
+		&expr.Cmp{Op: expr.CmpOpEq, Register: firewallRegister, Data: []byte(LinkNamePrefix)},
 	}
 }
 
@@ -322,11 +344,10 @@ func verdict(v expr.VerdictKind) []expr.Any {
 	return []expr.Any{&expr.Verdict{Kind: v}}
 }
 
-// Describes a failure to change the instance's firewall.
+// Describes a failure to replace the firewall's table.
 func firewallError(err error) error {
 	return crex.From(crex.Explain(err)).
-		Is(ErrBlueprint).
-		Description("cannot update the instance's firewall").
+		Description(descWriteFirewall).
 		Reason("the table %s could not be replaced", firewallTable).
 		Err()
 }

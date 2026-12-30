@@ -70,10 +70,10 @@ func TestNewBlueprintLayout(t *testing.T) {
 	if b.replicas[0].cgroup != "/crux.acme.shop.1.2.3/s1" {
 		t.Errorf("cgroup = %q, want %q", b.replicas[0].cgroup, "/crux.acme.shop.1.2.3/s1")
 	}
-	if got, want := b.replicas[0].workers[0].cgroup, "/crux.acme.shop.1.2.3/s1/api-7f3k/main"; got != want {
+	if got, want := b.replicas[0].stations[0].cgroup, "/crux.acme.shop.1.2.3/s1/api-7f3k/main"; got != want {
 		t.Errorf("worker cgroup = %q, want %q", got, want)
 	}
-	w := b.replicas[0].workers[0]
+	w := b.replicas[0].stations[0]
 	if w.opts.Env["KEY"] != "value" {
 		t.Errorf("worker environment variable KEY = %q, want %q", w.opts.Env["KEY"], "value")
 	}
@@ -106,8 +106,8 @@ func TestCreateBlueprintRejectsInvalidID(t *testing.T) {
 func TestBlueprintState(t *testing.T) {
 	c := testAgent(t)
 	b := addBlueprint(t, c, true)
-	b.replicas[0].workers[0].running = true
-	b.replicas[0].workers[0].restarts = 2
+	b.replicas[0].stations[0].running = true
+	b.replicas[0].stations[0].restarts = 2
 
 	st := b.state(true)
 	if st.ID != testBlueprintID {
@@ -259,20 +259,20 @@ func TestListBlueprintsOrdered(t *testing.T) {
 	}
 }
 
-func TestRemoveBlueprintRunning(t *testing.T) {
+func TestDeleteBlueprintRunning(t *testing.T) {
 	c := testAgent(t)
 	addBlueprint(t, c, true)
-	if err := c.RemoveBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintRunning) {
-		t.Errorf("RemoveBlueprint() = %v, want %v", err, agent.ErrBlueprintRunning)
+	if err := c.DeleteBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintRunning) {
+		t.Errorf("DeleteBlueprint() = %v, want %v", err, agent.ErrBlueprintRunning)
 	}
 	if _, err := c.blueprint(testBlueprintID); err != nil {
-		t.Errorf("blueprint() after a refused removal = %v, want nil", err)
+		t.Errorf("blueprint() after a refused deletion = %v, want nil", err)
 	}
 }
 
-func TestRemoveBlueprintNotFound(t *testing.T) {
+func TestDeleteBlueprintNotFound(t *testing.T) {
 	c := testAgent(t)
-	if err := c.RemoveBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintNotFound) {
-		t.Errorf("RemoveBlueprint() = %v, want %v", err, agent.ErrBlueprintNotFound)
+	if err := c.DeleteBlueprint(context.Background(), testBlueprintID); !errors.Is(err, agent.ErrBlueprintNotFound) {
+		t.Errorf("DeleteBlueprint() = %v, want %v", err, agent.ErrBlueprintNotFound)
 	}
 }

@@ -57,7 +57,7 @@ func describedFailure(err error) error {
 		return err
 	}
 	return crex.From(err).
-		Description("cannot handle the request").
+		Description("failed to handle the request").
 		Err()
 }
 
@@ -134,8 +134,9 @@ func classify(err error) agent.ErrorCode {
 	case errors.Is(err, agent.ErrInvalidBlueprintInfo),
 		errors.Is(err, agent.ErrInvalidContainerInfo),
 		errors.Is(err, agent.ErrInvalidExecRequest),
+		errors.Is(err, agent.ErrInvalidExecOptions),
 		errors.Is(err, agent.ErrInvalidExecMessage),
-		errors.Is(err, agent.ErrInvalidProfile),
+		errors.Is(err, bundle.ErrInvalidProfile),
 		errors.Is(err, bundle.ErrInvalidBlueprintID),
 		errors.Is(err, xhttp.ErrUnexpectedContentType),
 		errors.Is(err, xhttp.ErrInvalidBody),

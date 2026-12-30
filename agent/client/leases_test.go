@@ -55,7 +55,7 @@ func TestCreateLeaseEndsWithContext(t *testing.T) {
 	<-ended
 }
 
-func TestRemoveLeaseEndsRequest(t *testing.T) {
+func TestDeleteLeaseEndsRequest(t *testing.T) {
 	mux := http.NewServeMux()
 	ended := serveLease(t, mux)
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternLease), func(w http.ResponseWriter, r *http.Request) {
@@ -67,13 +67,13 @@ func TestRemoveLeaseEndsRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := c.RemoveLease(context.Background(), id); err != nil {
-		t.Errorf("RemoveLease() = %v, want nil", err)
+	if err := c.DeleteLease(context.Background(), id); err != nil {
+		t.Errorf("DeleteLease() = %v, want nil", err)
 	}
 	<-ended
 }
 
-func TestRemoveLease(t *testing.T) {
+func TestDeleteLease(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternLease), func(w http.ResponseWriter, r *http.Request) {
 		if id := r.PathValue(agent.ParamLease); id != "l1" {
@@ -83,19 +83,19 @@ func TestRemoveLease(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	if err := c.RemoveLease(context.Background(), "l1"); err != nil {
-		t.Errorf("RemoveLease() = %v, want nil", err)
+	if err := c.DeleteLease(context.Background(), "l1"); err != nil {
+		t.Errorf("DeleteLease() = %v, want nil", err)
 	}
 }
 
-func TestRemoveLeaseNotFound(t *testing.T) {
+func TestDeleteLeaseNotFound(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternLease), func(w http.ResponseWriter, r *http.Request) {
 		writeError(t, w, agent.ErrorCodeLeaseNotFound, "lease not found")
 	})
 	c := serveClient(t, mux)
 
-	if err := c.RemoveLease(context.Background(), "l1"); !errors.Is(err, agent.ErrLeaseNotFound) {
-		t.Errorf("RemoveLease() = %v, want %v", err, agent.ErrLeaseNotFound)
+	if err := c.DeleteLease(context.Background(), "l1"); !errors.Is(err, agent.ErrLeaseNotFound) {
+		t.Errorf("DeleteLease() = %v, want %v", err, agent.ErrLeaseNotFound)
 	}
 }

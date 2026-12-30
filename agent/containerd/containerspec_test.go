@@ -16,6 +16,10 @@ func TestApplyProcessOptions(t *testing.T) {
 	proc := &specs.Process{
 		Env: []string{"A=base", "B=base"},
 		Cwd: "/",
+		User: specs.User{
+			UID: 1000,
+			GID: 2000,
+		},
 	}
 	opts := &agent.ExecOptions{
 		Env: map[string]string{
@@ -35,8 +39,16 @@ func TestApplyProcessOptions(t *testing.T) {
 	if proc.Cwd != "/app" {
 		t.Errorf("Cwd = %q, want %q", proc.Cwd, "/app")
 	}
-	if proc.User.UID != 1000 || proc.User.GID != 2000 {
-		t.Errorf("User = %d:%d, want 1000:2000", proc.User.UID, proc.User.GID)
+}
+
+func TestApplyProcessOptionsRefusesUserNotApplied(t *testing.T) {
+	proc := &specs.Process{}
+	if err := applyProcessOptions(proc, &agent.ExecOptions{User: "0"}); err != nil {
+		t.Fatalf("applyProcessOptions() = %v, want nil for the user the process runs as", err)
+	}
+	err := applyProcessOptions(proc, &agent.ExecOptions{User: "1000"})
+	if !errors.Is(err, agent.ErrInvalidExecOptions) {
+		t.Errorf("applyProcessOptions() = %v, want %v", err, agent.ErrInvalidExecOptions)
 	}
 }
 
@@ -69,10 +81,9 @@ func TestWithCommand(t *testing.T) {
 		Process: &specs.Process{
 			Terminal: true,
 			Args:     []string{"serve"},
-			Cwd:      "/",
 		},
 	}
-	if err := withCommand("echo hi", agent.ExecOptions{Shell: "/bin/bash", Workdir: "/src"})(context.Background(), nil, nil, s); err != nil {
+	if err := withCommand("echo hi", "/bin/bash")(context.Background(), nil, nil, s); err != nil {
 		t.Fatalf("withCommand() = %v", err)
 	}
 	want := []string{"/bin/bash", "-c", "echo hi"}
@@ -82,18 +93,39 @@ func TestWithCommand(t *testing.T) {
 	if s.Process.Terminal {
 		t.Error("Terminal = true, want false")
 	}
-	if s.Process.Cwd != "/src" {
-		t.Errorf("Cwd = %q, want %q", s.Process.Cwd, "/src")
+}
+
+func TestCommandOptions(t *testing.T) {
+	container := agent.ExecOptions{
+		Env: map[string]string{
+			"A": "container",
+			"B": "container",
+		},
+		Workdir: "/srv",
+		User:    "1000",
+	}
+	command := agent.ExecOptions{
+		Env: map[string]string{
+			"B": "command",
+		},
+		Workdir: "/src",
+	}
+	got := commandOptions(container, command)
+	if got.Env["A"] != "container" || got.Env["B"] != "command" {
+		t.Errorf("Env = %v, want A from the container and B from the command", got.Env)
+	}
+	if got.Workdir != "/src" || got.User != "1000" || got.Shell != defaultShell {
+		t.Errorf("options = %+v, want the command's workdir, the container's user, and the default shell", got)
+	}
+	if container.Env["B"] != "container" {
+		t.Error("combining changed the container's environment")
 	}
 }
 
-func TestWithCommandDefaultShell(t *testing.T) {
-	s := &specs.Spec{Process: &specs.Process{}}
-	if err := withCommand("true", agent.ExecOptions{})(context.Background(), nil, nil, s); err != nil {
-		t.Fatalf("withCommand() = %v", err)
-	}
-	if s.Process.Args[0] != defaultShell {
-		t.Errorf("Args[0] = %q, want %q", s.Process.Args[0], defaultShell)
+func TestCommandOptionsEmpty(t *testing.T) {
+	got := commandOptions(agent.ExecOptions{}, agent.ExecOptions{})
+	if got.Env != nil || got.Shell != defaultShell {
+		t.Errorf("options = %+v, want no environment and the default shell", got)
 	}
 }
 

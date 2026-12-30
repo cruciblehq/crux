@@ -3,6 +3,8 @@ package agent
 import (
 	"errors"
 	"testing"
+
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 func TestContainerValidate(t *testing.T) {
@@ -20,7 +22,7 @@ func TestContainerValidateNoID(t *testing.T) {
 func TestContainerInfoValidate(t *testing.T) {
 	c := ContainerInfo{
 		Image:   "sha256:aaa",
-		Profile: ProfileBuild,
+		Profile: bundle.ProfileBuild,
 		Options: ExecOptions{
 			Workdir: "/app",
 		},
@@ -45,8 +47,8 @@ func TestContainerInfoValidateBadProfile(t *testing.T) {
 	if !errors.Is(err, ErrInvalidContainerInfo) {
 		t.Errorf("Validate() = %v, want %v", err, ErrInvalidContainerInfo)
 	}
-	if !errors.Is(err, ErrInvalidProfile) {
-		t.Errorf("Validate() = %v, want %v", err, ErrInvalidProfile)
+	if !errors.Is(err, bundle.ErrInvalidProfile) {
+		t.Errorf("Validate() = %v, want %v", err, bundle.ErrInvalidProfile)
 	}
 }
 

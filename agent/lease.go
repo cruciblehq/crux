@@ -10,7 +10,7 @@ type LeaseID string
 
 // A lease on the instance.
 //
-// Groups the images and containers of one piece of work, so they are removed
+// Groups the images and containers of one piece of work, so they are deleted
 // together when the work is done. Returned when the agent creates a lease.
 type Lease struct {
 	ID LeaseID `codec:"id"` // The lease's identity.

@@ -8,10 +8,11 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 // Creates a container from the image, held by the lease.
-func (c *Client) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, profile agent.Profile, opts agent.ExecOptions) (agent.ContainerID, error) {
+func (c *Client) CreateContainer(ctx context.Context, lease agent.LeaseID, image agent.ImageID, profile bundle.Profile, opts agent.ExecOptions) (agent.ContainerID, error) {
 	var ctr agent.Container
 	info := agent.ContainerInfo{
 		Image:   image,
@@ -146,8 +147,8 @@ func (c *Client) CommitContainer(ctx context.Context, id agent.ContainerID, crea
 	return img.ID, nil
 }
 
-// Removes the container and its writable snapshot.
-func (c *Client) RemoveContainer(ctx context.Context, id agent.ContainerID) error {
+// Deletes the container and its writable snapshot.
+func (c *Client) DeleteContainer(ctx context.Context, id agent.ContainerID) error {
 	return c.call(ctx, http.MethodDelete, agent.ContainerPath(id), subject{container: id}, message{}, http.StatusNoContent, message{})
 }
 

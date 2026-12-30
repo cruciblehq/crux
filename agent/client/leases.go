@@ -10,10 +10,10 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Creates a lease that lasts until [Client.RemoveLease] removes it or ctx ends.
+// Creates a lease that lasts until [Client.DeleteLease] deletes it or ctx ends.
 //
 // The request that creates the lease stays open while the lease lasts, and
-// the agent removes the lease when that request ends. So the lease also ends
+// the agent deletes the lease when that request ends. So the lease also ends
 // when the client is closed, or when the connection to the agent is lost.
 func (c *Client) CreateLease(ctx context.Context) (agent.LeaseID, error) {
 	resp, err := c.send(ctx, http.MethodPost, agent.LeaseListPath(), message{})
@@ -37,16 +37,16 @@ func (c *Client) CreateLease(ctx context.Context) (agent.LeaseID, error) {
 	return l.ID, nil
 }
 
-// Removes the lease with its containers and images, and ends the request that
+// Deletes the lease with its containers and images, and ends the request that
 // holds it.
-func (c *Client) RemoveLease(ctx context.Context, id agent.LeaseID) error {
+func (c *Client) DeleteLease(ctx context.Context, id agent.LeaseID) error {
 	err := c.call(ctx, http.MethodDelete, agent.LeasePath(id), subject{lease: id}, message{}, http.StatusNoContent, message{})
 	c.endLease(id)
 	return err
 }
 
 // Ends the request that holds lease id, if it is still open, so the agent
-// removes the lease.
+// deletes the lease.
 func (c *Client) endLease(id agent.LeaseID) {
 	c.mu.Lock()
 	end, ok := c.leases[id]
@@ -81,7 +81,7 @@ func readLease(resp *http.Response, l *agent.Lease) error {
 	if err != nil {
 		return crex.From(crex.Explain(err)).
 			Is(ErrAgent).
-			Description("cannot read the agent's answer").
+			Description("failed to read the agent's answer").
 			Err()
 	}
 	if err := codec.Decode(line, l, codec.JSON); err != nil {

@@ -82,9 +82,9 @@ func (s *Server) commitContainer(w http.ResponseWriter, r *http.Request) {
 	_ = xhttp.Write(w, agent.MediaTypeImage, agent.BodyFormat, http.StatusCreated, agent.Image{ID: id})
 }
 
-// Removes the container and its writable snapshot.
-func (s *Server) removeContainer(w http.ResponseWriter, r *http.Request) {
-	if err := s.agent.RemoveContainer(r.Context(), containerID(r)); err != nil {
+// Deletes the container and its writable snapshot.
+func (s *Server) deleteContainer(w http.ResponseWriter, r *http.Request) {
+	if err := s.agent.DeleteContainer(r.Context(), containerID(r)); err != nil {
 		fail(w, r, err)
 		return
 	}

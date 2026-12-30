@@ -2,13 +2,9 @@ package containerd
 
 import (
 	"context"
-	"crypto/rand"
-	"fmt"
 	"io"
 
-	"github.com/containerd/containerd/v2/core/content"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
-	"github.com/containerd/errdefs"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/cruciblehq/crux/agent"
@@ -18,7 +14,7 @@ import (
 
 // Applies an uncompressed tar archive to the container's writable snapshot.
 func (a *Agent) ImportContainerFiles(ctx context.Context, id agent.ContainerID, r io.Reader) (err error) {
-	defer describe(&err, "cannot import files into container %s", id)
+	defer describe(&err, "failed to import files into container %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -71,36 +67,4 @@ func (c *container) importFiles(ctx context.Context, r io.Reader) error {
 	}
 
 	return nil
-}
-
-// Writes the layer write produces into the content store, and returns a
-// descriptor of it with mediaType.
-//
-// The digest and size are computed while the layer is written, so the caller
-// need not know them in advance. An existing blob with the same digest is
-// treated as success.
-func writeLayerBlob(ctx context.Context, cs content.Store, mediaType string, write func(io.Writer) error) (ocispec.Descriptor, error) {
-	ref := fmt.Sprintf("layer-%s", rand.Text())
-	w, err := content.OpenWriter(ctx, cs, content.WithRef(ref))
-	if err != nil {
-		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not open content writer")
-	}
-	defer w.Close()
-
-	if err := write(w); err != nil {
-		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not write layer blob")
-	}
-	st, err := w.Status()
-	if err != nil {
-		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not read the layer blob's size")
-	}
-	if err := w.Commit(ctx, st.Offset, ""); err != nil && !errdefs.IsAlreadyExists(err) {
-		return ocispec.Descriptor{}, crex.Wrapf(ErrContainer, err, "could not commit layer blob")
-	}
-
-	return ocispec.Descriptor{
-		MediaType: mediaType,
-		Digest:    w.Digest(),
-		Size:      st.Offset,
-	}, nil
 }

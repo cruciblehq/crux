@@ -2,8 +2,12 @@ package containerd
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,6 +35,34 @@ func testAgent(t *testing.T) *Agent {
 		containers:   make(map[agent.ContainerID]*container),
 		blueprints:   make(map[bundle.BlueprintID]*blueprint),
 	}
+}
+
+// The agent works in a containerd namespace of its own, which the test deletes
+// with everything in it, so tests never touch the instance's own agent.
+func testContainerdAgent(t *testing.T) *Agent {
+	t.Helper()
+	if os.Geteuid() != 0 {
+		t.Skip("containerd serves only root")
+	}
+	if _, err := os.Stat(DefaultContainerdSocket); err != nil {
+		t.Skip("containerd is not running on this machine")
+	}
+	a := testAgent(t)
+	a.namespace = fmt.Sprintf("crux-test-%s", strings.ToLower(rand.Text()))
+	conn, archives, err := openAllStores(DefaultContainerdSocket, a.namespace, t.TempDir())
+	if err != nil {
+		t.Fatalf("openAllStores() = %v", err)
+	}
+	a.conn = conn
+	a.cache = archives
+	t.Cleanup(func() {
+		if err := a.deleteBlueprintNamespace(context.Background(), a.namespace); err != nil {
+			t.Errorf("deleteBlueprintNamespace() = %v", err)
+		}
+		_ = archives.Close()
+		_ = conn.Close()
+	})
+	return a
 }
 
 func TestCheckOpen(t *testing.T) {

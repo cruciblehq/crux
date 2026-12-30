@@ -15,7 +15,7 @@ import (
 // the proof the agent sends with its certificate request instead, and no
 // handshake is made. The client only enrolls: [Client.Enroll] and
 // [Client.Certify].
-func DialEnrollment(addr string, cfg *tls.Config) *Client {
+func NewEnrollmentClient(addr string, cfg *tls.Config) *Client {
 	return newClient(addr, cfg)
 }
 

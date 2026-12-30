@@ -1,6 +1,9 @@
 package agent
 
-import "github.com/cruciblehq/crux/crex"
+import (
+	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest/bundle"
+)
 
 // Identifies a container.
 //
@@ -18,9 +21,9 @@ type Container struct {
 
 // Describes a container to create.
 type ContainerInfo struct {
-	Image   ImageID     `codec:"image"`             // Image the container is created from.
-	Profile Profile     `codec:"profile,omitempty"` // What the container's baseline is relaxed for; none when empty.
-	Options ExecOptions `codec:"options"`           // The main process's options.
+	Image   ImageID        `codec:"image"`             // Image the container is created from.
+	Profile bundle.Profile `codec:"profile,omitempty"` // What the container's baseline is relaxed for; none when empty.
+	Options ExecOptions    `codec:"options"`           // The main process's options.
 }
 
 // Requests an image from a container's current state.
@@ -40,7 +43,7 @@ func (c Container) Validate() error {
 
 // Checks the description.
 //
-// Image must not be empty, and Profile ([Profile.Validate]) and Options
+// Image must not be empty, and Profile ([bundle.Profile.Validate]) and Options
 // ([ExecOptions.Validate]) must be valid. Fails with [ErrInvalidContainerInfo].
 func (c ContainerInfo) Validate() error {
 	if c.Image == "" {

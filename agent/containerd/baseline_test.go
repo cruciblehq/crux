@@ -35,7 +35,7 @@ func TestBaselineRootIsReadOnly(t *testing.T) {
 
 func TestBaselineUserIsOverflow(t *testing.T) {
 	u := baselineSpec(t).Process.User
-	uid, gid, err := overflowIDs()
+	uid, gid, err := overflowUserAndGroup()
 	if err != nil {
 		t.Fatal(err)
 	}

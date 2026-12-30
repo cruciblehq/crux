@@ -13,8 +13,8 @@ import (
 	"github.com/cruciblehq/crux/crex"
 )
 
-// Recovery of the failures of removing leases that their clients ended.
-const recoveryLease = "Restart cruxd, which removes the containers and images that leases left behind."
+// Recovery of the failures of deleting leases that their clients ended.
+const recoveryLease = "Restart cruxd, which deletes the containers and images that leases left behind."
 
 // The images and containers of one piece of work.
 //
@@ -24,15 +24,15 @@ type lease struct {
 	containers map[agent.ContainerID]struct{} // Containers created into the lease.
 	images     map[agent.ImageID]struct{}     // Images imported, committed, or used to create containers in the lease.
 	inUse      int                            // Requests in progress that use the lease.
-	ended      bool                           // Whether the context that created the lease ended, so it is removed once not in use.
+	ended      bool                           // Whether the context that created the lease ended, so it is deleted once not in use.
 }
 
-// Creates a lease that lasts until [Agent.RemoveLease] removes it or ctx ends.
+// Creates a lease that lasts until [Agent.DeleteLease] deletes it or ctx ends.
 //
-// When ctx ends, the lease is removed at once, or, while requests use it,
+// When ctx ends, the lease is deleted at once, or, while requests use it,
 // when the last of them ends.
 func (a *Agent) CreateLease(ctx context.Context) (_ agent.LeaseID, err error) {
-	defer describe(&err, "cannot create a lease")
+	defer describe(&err, "failed to create a lease")
 	if err := a.checkOpen(); err != nil {
 		return "", err
 	}
@@ -50,14 +50,14 @@ func (a *Agent) CreateLease(ctx context.Context) (_ agent.LeaseID, err error) {
 	return id, nil
 }
 
-// Removes the lease with its containers and images.
+// Deletes the lease with its containers and images.
 //
 // Running containers are stopped first. An image that another lease also
 // holds stays. Every container and image is attempted, and every failure is
 // returned. Fails with [agent.ErrLeaseNotFound] when there
 // is no such lease.
-func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
-	defer describe(&err, "cannot remove lease %s", id)
+func (a *Agent) DeleteLease(ctx context.Context, id agent.LeaseID) (err error) {
+	defer describe(&err, "failed to delete lease %s", id)
 	defer tagUnavailable(&err)
 	if err := a.checkOpen(); err != nil {
 		return err
@@ -68,7 +68,7 @@ func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 	}
 	var errs []error
 	for _, ctr := range ctrs {
-		errs = append(errs, ctr.remove(ctx))
+		errs = append(errs, ctr.delete(ctx))
 	}
 	nsCtx := namespaces.WithNamespace(ctx, a.namespace)
 	for _, img := range imgs {
@@ -79,7 +79,7 @@ func (a *Agent) RemoveLease(ctx context.Context, id agent.LeaseID) (err error) {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	slog.DebugContext(ctx, "lease removed",
+	slog.DebugContext(ctx, "lease deleted",
 		"lease", id,
 		"containers", len(ctrs),
 		"images", len(imgs),
@@ -161,16 +161,16 @@ func (a *Agent) useImage(img agent.ImageID) func() {
 }
 
 // Marks l, the lease id, in use until the returned function is called. The
-// last request to use a lease that ended removes it. The caller holds a.mu.
+// last request to use a lease that ended deletes it. The caller holds a.mu.
 func (a *Agent) use(id agent.LeaseID, l *lease) func() {
 	l.inUse++
 	return func() {
 		a.mu.Lock()
 		l.inUse--
-		remove := l.ended && l.inUse == 0
+		deleteNow := l.ended && l.inUse == 0
 		a.mu.Unlock()
-		if remove {
-			a.removeEndedLease(id)
+		if deleteNow {
+			a.deleteEndedLease(id)
 		}
 	}
 }
@@ -185,34 +185,34 @@ func (a *Agent) holdImage(id agent.LeaseID, img agent.ImageID) {
 }
 
 // Marks the lease id ended, since the context that created it ended, and
-// removes it unless a request uses it. The last such request removes it then.
+// deletes it unless a request uses it. The last such request deletes it then.
 func (a *Agent) endLease(id agent.LeaseID) {
 	a.mu.Lock()
 	l, ok := a.leases[id]
 	if ok {
 		l.ended = true
 	}
-	remove := ok && l.inUse == 0
+	deleteNow := ok && l.inUse == 0
 	a.mu.Unlock()
-	if remove {
-		a.removeEndedLease(id)
+	if deleteNow {
+		a.deleteEndedLease(id)
 	}
 }
 
-// Removes the lease id, which ended, logging a failure.
+// Deletes the lease id, which ended, logging a failure.
 //
-// A lease removed meanwhile, or an agent closed meanwhile, is not a failure:
-// cruxd removes what is left at its next start.
-func (a *Agent) removeEndedLease(id agent.LeaseID) {
+// A lease deleted meanwhile, or an agent closed meanwhile, is not a failure:
+// cruxd deletes what is left at its next start.
+func (a *Agent) deleteEndedLease(id agent.LeaseID) {
 	ctx := crex.WithLogAttrs(context.Background(), "lease", id)
 	err := crex.Catch(func() error {
-		return a.RemoveLease(ctx, id)
+		return a.DeleteLease(ctx, id)
 	})
 	switch {
 	case err == nil:
-		slog.InfoContext(ctx, "lease removed after its client ended it")
+		slog.InfoContext(ctx, "lease deleted after its client ended it")
 	case errors.Is(err, agent.ErrLeaseNotFound), errors.Is(err, agent.ErrClosed):
 	default:
-		logFailure(ctx, "cannot remove a lease its client ended", recoveryLease, err)
+		logFailure(ctx, "failed to delete a lease its client ended", recoveryLease, err)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xhttp"
 )
 
@@ -13,7 +14,7 @@ func TestCreateContainer(t *testing.T) {
 
 	w := serveMessage(t, newServer(t, a), http.MethodPost, agent.LeaseContainerListPath("l1"), agent.MediaTypeContainerInfo, agent.ContainerInfo{
 		Image:   "sha256:aaa",
-		Profile: agent.ProfileBuild,
+		Profile: bundle.ProfileBuild,
 		Options: agent.ExecOptions{
 			Workdir: "/app",
 		},
@@ -38,8 +39,8 @@ func TestCreateContainer(t *testing.T) {
 	if a.opts.Workdir != "/app" {
 		t.Errorf("Workdir = %q, want %q", a.opts.Workdir, "/app")
 	}
-	if a.profile != agent.ProfileBuild {
-		t.Errorf("profile = %q, want %q", a.profile, agent.ProfileBuild)
+	if a.profile != bundle.ProfileBuild {
+		t.Errorf("profile = %q, want %q", a.profile, bundle.ProfileBuild)
 	}
 }
 
@@ -117,22 +118,22 @@ func TestCommitContainer(t *testing.T) {
 	}
 }
 
-func TestRemoveContainer(t *testing.T) {
+func TestDeleteContainer(t *testing.T) {
 	a := &fakeAgent{}
 
 	w := serve(newServer(t, a), http.MethodDelete, agent.ContainerPath("c1"), "", nil)
 	if w.Code != http.StatusNoContent {
 		t.Errorf("status = %d, want %d", w.Code, http.StatusNoContent)
 	}
-	if a.called != "RemoveContainer" {
-		t.Errorf("called = %q, want %q", a.called, "RemoveContainer")
+	if a.called != "DeleteContainer" {
+		t.Errorf("called = %q, want %q", a.called, "DeleteContainer")
 	}
 	if a.container != "c1" {
 		t.Errorf("container = %q, want %q", a.container, "c1")
 	}
 }
 
-func TestRemoveContainerNotFound(t *testing.T) {
+func TestDeleteContainerNotFound(t *testing.T) {
 	w := serve(newServer(t, &fakeAgent{err: agent.ErrContainerNotFound}), http.MethodDelete, agent.ContainerPath("c1"), "", nil)
 	checkError(t, w, agent.ErrorCodeContainerNotFound)
 }

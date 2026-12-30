@@ -4,12 +4,15 @@ package netns
 
 import (
 	"errors"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -28,8 +31,8 @@ func resetDir(t *testing.T) string {
 		t.Fatalf("ResetDir() = %v", err)
 	}
 	t.Cleanup(func() {
-		if err := RemoveAll(dir); err != nil {
-			t.Errorf("RemoveAll() = %v", err)
+		if err := DeleteAll(dir); err != nil {
+			t.Errorf("DeleteAll() = %v", err)
 		}
 		if err := unix.Unmount(dir, unix.MNT_DETACH); err != nil {
 			t.Errorf("Unmount() = %v", err)
@@ -220,6 +223,19 @@ func TestEnableForwarding(t *testing.T) {
 	}
 }
 
+func TestDisableForwarding(t *testing.T) {
+	requireRoot(t)
+	path := filepath.Join(resetDir(t), "a")
+	if err := Create(path); err != nil {
+		t.Fatalf("Create() = %v", err)
+	}
+	inNamespace(t, path, EnableForwarding)
+	inNamespace(t, path, DisableForwarding)
+	if got := sysctlValue(t, path, "net/ipv6/conf/all/forwarding"); got != "0" {
+		t.Errorf("all/forwarding = %q, want %q", got, "0")
+	}
+}
+
 func TestWriteSysctlMissingSetting(t *testing.T) {
 	requireRoot(t)
 	path := filepath.Join(resetDir(t), "a")
@@ -263,42 +279,42 @@ func TestCreateExistingFails(t *testing.T) {
 	}
 }
 
-func TestRemove(t *testing.T) {
+func TestDelete(t *testing.T) {
 	requireRoot(t)
 	path := filepath.Join(resetDir(t), "a")
 	if err := Create(path); err != nil {
 		t.Fatalf("Create() = %v", err)
 	}
-	if err := Remove(path); err != nil {
-		t.Fatalf("Remove() = %v", err)
+	if err := Delete(path); err != nil {
+		t.Fatalf("Delete() = %v", err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Stat() = %v, want %v", err, os.ErrNotExist)
 	}
 }
 
-func TestRemoveMissing(t *testing.T) {
+func TestDeleteMissing(t *testing.T) {
 	requireRoot(t)
-	if err := Remove(filepath.Join(t.TempDir(), "a")); err != nil {
-		t.Errorf("Remove() = %v, want nil", err)
+	if err := Delete(filepath.Join(t.TempDir(), "a")); err != nil {
+		t.Errorf("Delete() = %v, want nil", err)
 	}
 }
 
-func TestRemoveUnmountedFile(t *testing.T) {
+func TestDeleteUnmountedFile(t *testing.T) {
 	requireRoot(t)
 	path := filepath.Join(t.TempDir(), "a")
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := Remove(path); err != nil {
-		t.Fatalf("Remove() = %v, want nil", err)
+	if err := Delete(path); err != nil {
+		t.Fatalf("Delete() = %v, want nil", err)
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Stat() = %v, want %v", err, os.ErrNotExist)
 	}
 }
 
-func TestRemoveAll(t *testing.T) {
+func TestDeleteAll(t *testing.T) {
 	requireRoot(t)
 	dir := resetDir(t)
 	for _, name := range []string{"a", "b"} {
@@ -306,8 +322,8 @@ func TestRemoveAll(t *testing.T) {
 			t.Fatalf("Create(%s) = %v", name, err)
 		}
 	}
-	if err := RemoveAll(dir); err != nil {
-		t.Fatalf("RemoveAll() = %v", err)
+	if err := DeleteAll(dir); err != nil {
+		t.Fatalf("DeleteAll() = %v", err)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -318,9 +334,9 @@ func TestRemoveAll(t *testing.T) {
 	}
 }
 
-func TestRemoveAllMissingDir(t *testing.T) {
-	if err := RemoveAll(filepath.Join(t.TempDir(), "missing")); err != nil {
-		t.Errorf("RemoveAll() = %v, want nil", err)
+func TestDeleteAllMissingDir(t *testing.T) {
+	if err := DeleteAll(filepath.Join(t.TempDir(), "missing")); err != nil {
+		t.Errorf("DeleteAll() = %v, want nil", err)
 	}
 }
 
@@ -346,7 +362,7 @@ func TestCreateMountsOnce(t *testing.T) {
 	}
 }
 
-func TestResetDirRemovesNamespaces(t *testing.T) {
+func TestResetDirDeletesNamespaces(t *testing.T) {
 	requireRoot(t)
 	dir := resetDir(t)
 	if err := Create(filepath.Join(dir, "a")); err != nil {
@@ -369,5 +385,93 @@ func TestResetDirTwice(t *testing.T) {
 	dir := resetDir(t)
 	if err := ResetDir(dir); err != nil {
 		t.Errorf("ResetDir() again = %v, want nil", err)
+	}
+}
+
+func namespaceWithLoopback(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(resetDir(t), "a")
+	if err := Create(path); err != nil {
+		t.Fatalf("Create() = %v", err)
+	}
+	if err := EnableLoopback(path); err != nil {
+		t.Fatalf("EnableLoopback() = %v", err)
+	}
+	return path
+}
+
+var loopbackAny = netip.AddrPortFrom(netip.IPv6Loopback(), 0)
+
+func TestListenUDP(t *testing.T) {
+	requireRoot(t)
+	path := namespaceWithLoopback(t)
+	conn, err := ListenUDP(path, loopbackAny)
+	if err != nil {
+		t.Fatalf("ListenUDP() = %v", err)
+	}
+	defer conn.Close()
+	inNamespace(t, path, func() error {
+		c, err := net.Dial("udp", conn.LocalAddr().String())
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		_, err = c.Write([]byte("x"))
+		return err
+	})
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := conn.ReadFrom(make([]byte, 1)); err != nil {
+		t.Errorf("ReadFrom() = %v, want the datagram sent in the namespace", err)
+	}
+}
+
+func TestListenTCP(t *testing.T) {
+	requireRoot(t)
+	path := namespaceWithLoopback(t)
+	ln, err := ListenTCP(path, loopbackAny)
+	if err != nil {
+		t.Fatalf("ListenTCP() = %v", err)
+	}
+	defer ln.Close()
+	inNamespace(t, path, func() error {
+		c, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			return err
+		}
+		return c.Close()
+	})
+	if c, err := net.Dial("tcp", ln.Addr().String()); err == nil {
+		c.Close()
+		t.Error("Dial() from the test's namespace succeeded, want it refused")
+	}
+}
+
+func TestListenTCPLoopbackDown(t *testing.T) {
+	requireRoot(t)
+	path := filepath.Join(resetDir(t), "a")
+	if err := Create(path); err != nil {
+		t.Fatalf("Create() = %v", err)
+	}
+	if ln, err := ListenTCP(path, loopbackAny); err == nil {
+		ln.Close()
+		t.Error("ListenTCP() = nil, want an error while loopback is down")
+	}
+}
+
+func TestListenUDPLeavesTestNamespace(t *testing.T) {
+	requireRoot(t)
+	path := namespaceWithLoopback(t)
+	before := inode(t, "/proc/self/ns/net")
+	for range runtime.NumCPU() * 4 {
+		conn, err := ListenUDP(path, loopbackAny)
+		if err != nil {
+			t.Fatalf("ListenUDP() = %v", err)
+		}
+		conn.Close()
+	}
+	if after := inode(t, "/proc/self/ns/net"); after != before {
+		t.Errorf("namespace of the main thread = %d, want %d", after, before)
 	}
 }

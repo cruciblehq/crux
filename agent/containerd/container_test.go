@@ -9,6 +9,7 @@ import (
 
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 type runningTask struct {
@@ -43,14 +44,14 @@ func TestContainerNotFound(t *testing.T) {
 func TestCreateContainerClosed(t *testing.T) {
 	c := testAgent(t)
 	c.closed.Store(true)
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:def", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:def", bundle.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrClosed) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrClosed)
 	}
 }
 
 func TestCreateContainerLeaseNotFound(t *testing.T) {
 	c := testAgent(t)
-	if _, err := c.CreateContainer(context.Background(), "missing", "sha256:def", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrLeaseNotFound) {
+	if _, err := c.CreateContainer(context.Background(), "missing", "sha256:def", bundle.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrLeaseNotFound) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrLeaseNotFound)
 	}
 }
@@ -72,24 +73,24 @@ func TestContainerUsesItsLease(t *testing.T) {
 	}
 }
 
-func TestRemoveContainerRunning(t *testing.T) {
+func TestDeleteContainerRunning(t *testing.T) {
 	c := testAgent(t)
 	id := addContainer(t, c, true)
-	err := c.RemoveContainer(context.Background(), id)
+	err := c.DeleteContainer(context.Background(), id)
 	if !errors.Is(err, ErrContainer) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, ErrContainer)
+		t.Errorf("DeleteContainer() = %v, want %v", err, ErrContainer)
 	}
 	if got := crex.BlameOf(err); got != crex.BlameDeveloper {
 		t.Errorf("blame = %q, want %q", got, crex.BlameDeveloper)
 	}
 	if _, _, err := c.container(id); err != nil {
-		t.Errorf("container() after a refused removal = %v, want nil", err)
+		t.Errorf("container() after a refused deletion = %v, want nil", err)
 	}
 }
 
-func TestRemoveContainerNotFound(t *testing.T) {
+func TestDeleteContainerNotFound(t *testing.T) {
 	c := testAgent(t)
-	if err := c.RemoveContainer(context.Background(), "missing"); !errors.Is(err, agent.ErrContainerNotFound) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerNotFound)
+	if err := c.DeleteContainer(context.Background(), "missing"); !errors.Is(err, agent.ErrContainerNotFound) {
+		t.Errorf("DeleteContainer() = %v, want %v", err, agent.ErrContainerNotFound)
 	}
 }

@@ -59,9 +59,9 @@ func writeLease(w http.ResponseWriter, r *http.Request, id agent.LeaseID) error 
 	return nil
 }
 
-// Removes the lease with its containers and images.
-func (s *Server) removeLease(w http.ResponseWriter, r *http.Request) {
-	if err := s.agent.RemoveLease(r.Context(), leaseID(r)); err != nil {
+// Deletes the lease with its containers and images.
+func (s *Server) deleteLease(w http.ResponseWriter, r *http.Request) {
+	if err := s.agent.DeleteLease(r.Context(), leaseID(r)); err != nil {
 		fail(w, r, err)
 		return
 	}

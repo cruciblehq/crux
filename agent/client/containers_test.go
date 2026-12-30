@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/xhttp"
 )
 
@@ -47,15 +48,15 @@ func TestCreateContainer(t *testing.T) {
 		if info.Image != "sha256:1" {
 			t.Errorf("Image = %q, want %q", info.Image, "sha256:1")
 		}
-		if info.Profile != agent.ProfileBuild {
-			t.Errorf("Profile = %q, want %q", info.Profile, agent.ProfileBuild)
+		if info.Profile != bundle.ProfileBuild {
+			t.Errorf("Profile = %q, want %q", info.Profile, bundle.ProfileBuild)
 		}
 		w.Header().Set(xhttp.HeaderLocation, agent.ContainerPath("c1"))
 		writeBody(t, w, http.StatusCreated, agent.MediaTypeContainer, agent.Container{ID: "c1"})
 	})
 	c := serveClient(t, mux)
 
-	id, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileBuild, agent.ExecOptions{})
+	id, err := c.CreateContainer(context.Background(), "l1", "sha256:1", bundle.ProfileBuild, agent.ExecOptions{})
 	if err != nil {
 		t.Fatalf("CreateContainer() = %v, want nil", err)
 	}
@@ -71,7 +72,7 @@ func TestCreateContainerImageNotFound(t *testing.T) {
 	})
 	c := serveClient(t, mux)
 
-	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", agent.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrImageNotFound) {
+	if _, err := c.CreateContainer(context.Background(), "l1", "sha256:1", bundle.ProfileNone, agent.ExecOptions{}); !errors.Is(err, agent.ErrImageNotFound) {
 		t.Errorf("CreateContainer() = %v, want %v", err, agent.ErrImageNotFound)
 	}
 }
@@ -262,22 +263,22 @@ func TestCommitContainer(t *testing.T) {
 	}
 }
 
-func TestRemoveContainer(t *testing.T) {
+func TestDeleteContainer(t *testing.T) {
 	c := serveContainerNoContent(t, http.MethodDelete, agent.PatternContainer)
 
-	if err := c.RemoveContainer(context.Background(), "c1"); err != nil {
-		t.Errorf("RemoveContainer() = %v, want nil", err)
+	if err := c.DeleteContainer(context.Background(), "c1"); err != nil {
+		t.Errorf("DeleteContainer() = %v, want nil", err)
 	}
 }
 
-func TestRemoveContainerNotFound(t *testing.T) {
+func TestDeleteContainerNotFound(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternContainer), func(w http.ResponseWriter, r *http.Request) {
 		writeError(t, w, agent.ErrorCodeContainerNotFound, "container not found")
 	})
 	c := serveClient(t, mux)
 
-	if err := c.RemoveContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerNotFound) {
-		t.Errorf("RemoveContainer() = %v, want %v", err, agent.ErrContainerNotFound)
+	if err := c.DeleteContainer(context.Background(), "c1"); !errors.Is(err, agent.ErrContainerNotFound) {
+		t.Errorf("DeleteContainer() = %v, want %v", err, agent.ErrContainerNotFound)
 	}
 }

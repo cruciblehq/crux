@@ -157,22 +157,22 @@ func TestListBlueprints(t *testing.T) {
 	}
 }
 
-func TestRemoveBlueprint(t *testing.T) {
+func TestDeleteBlueprint(t *testing.T) {
 	c := serveBlueprintNoContent(t, http.MethodDelete, agent.PatternBlueprint)
 
-	if err := c.RemoveBlueprint(context.Background(), shop); err != nil {
-		t.Errorf("RemoveBlueprint() = %v, want nil", err)
+	if err := c.DeleteBlueprint(context.Background(), shop); err != nil {
+		t.Errorf("DeleteBlueprint() = %v, want nil", err)
 	}
 }
 
-func TestRemoveBlueprintRunning(t *testing.T) {
+func TestDeleteBlueprintRunning(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(route(http.MethodDelete, agent.PatternBlueprint), func(w http.ResponseWriter, r *http.Request) {
 		writeError(t, w, agent.ErrorCodeBlueprintRunning, "blueprint running")
 	})
 	c := serveClient(t, mux)
 
-	if err := c.RemoveBlueprint(context.Background(), shop); !errors.Is(err, agent.ErrBlueprintRunning) {
-		t.Errorf("RemoveBlueprint() = %v, want %v", err, agent.ErrBlueprintRunning)
+	if err := c.DeleteBlueprint(context.Background(), shop); !errors.Is(err, agent.ErrBlueprintRunning) {
+		t.Errorf("DeleteBlueprint() = %v, want %v", err, agent.ErrBlueprintRunning)
 	}
 }

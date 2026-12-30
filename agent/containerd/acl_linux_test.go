@@ -3,6 +3,7 @@
 package containerd
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"os"
@@ -10,6 +11,9 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/cruciblehq/crux/agent"
+	"github.com/cruciblehq/crux/crex"
 )
 
 // An access list version 2 with the owner, group 9, the mask, and others.
@@ -71,5 +75,35 @@ func TestFindACLNone(t *testing.T) {
 func TestFindACLMissingDir(t *testing.T) {
 	if _, err := findACL(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, ErrContainer) {
 		t.Errorf("findACL() = %v, want %v", err, ErrContainer)
+	}
+}
+
+func TestRefuseAllACLs(t *testing.T) {
+	a := testContainerdAgent(t)
+	ctr := testContainer(t, a, map[string]string{"hello": "hi"})
+	ctx := context.Background()
+	upper, err := ctr.upperDir(ctx)
+	if err != nil {
+		t.Fatalf("upperDir() = %v", err)
+	}
+	shared := filepath.Join(upper, "shared")
+	writeFile(t, shared)
+	if err := unix.Setxattr(shared, "system.posix_acl_access", groupACL(), 0); err != nil {
+		t.Fatal(err)
+	}
+	err = ctr.refuseAllACLs(ctx)
+	if !errors.Is(err, agent.ErrUnsupportedFile) {
+		t.Errorf("refuseAllACLs() = %v, want %v", err, agent.ErrUnsupportedFile)
+	}
+	if got := crex.BlameOf(err); got != crex.BlameUser {
+		t.Errorf("blame = %q, want %q", got, crex.BlameUser)
+	}
+}
+
+func TestRefuseAllACLsNone(t *testing.T) {
+	a := testContainerdAgent(t)
+	ctr := testContainer(t, a, map[string]string{"hello": "hi"})
+	if err := ctr.refuseAllACLs(context.Background()); err != nil {
+		t.Errorf("refuseAllACLs() = %v, want nil", err)
 	}
 }

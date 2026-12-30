@@ -1,11 +1,11 @@
 package agent
 
 import (
+	"github.com/cruciblehq/crux/companion"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
 	"github.com/cruciblehq/crux/manifest/bundle"
 	"github.com/cruciblehq/crux/reference"
-	"github.com/cruciblehq/crux/worker"
 )
 
 // Describes a blueprint to create on the instance.
@@ -50,11 +50,11 @@ type ReplicaState struct {
 // the main process runs, as the agent observes it. Readiness is what the
 // worker reported about serving since its container last started.
 type WorkerState struct {
-	Name      string                `codec:"name"`      // The worker's name.
-	Image     ImageID               `codec:"image"`     // Image the worker runs.
-	Running   bool                  `codec:"running"`   // Whether the worker's main process is running.
-	Readiness worker.ReadinessState `codec:"readiness"` // What the worker reported about serving; starting until it reports.
-	Restarts  int                   `codec:"restarts"`  // Times the agent restarted the worker since the blueprint started.
+	Name      string                         `codec:"name"`      // The worker's name.
+	Image     ImageID                        `codec:"image"`     // Image the worker runs.
+	Running   bool                           `codec:"running"`   // Whether the worker's main process is running.
+	Readiness companion.WorkerReadinessState `codec:"readiness"` // What the worker reported about serving; starting until it reports.
+	Restarts  int                            `codec:"restarts"`  // Times the agent restarted the worker since the blueprint started.
 }
 
 // Checks the blueprint's state.
@@ -110,9 +110,9 @@ func (r ReplicaState) Validate() error {
 
 // Checks the worker's state.
 //
-// Name and Image must not be empty, Readiness must be a state the worker
-// protocol defines ([worker.ReadinessState.Validate]), and Restarts must not
-// be negative. Fails with [ErrInvalidWorkerState].
+// Name and Image must not be empty, Readiness must be a state defined by the
+// worker protocol ([companion.WorkerReadinessState.Validate]), and Restarts
+// must not be negative. Fails with [ErrInvalidWorkerState].
 func (w WorkerState) Validate() error {
 	if w.Name == "" {
 		return crex.Newf(ErrInvalidWorkerState, "the worker has no name")

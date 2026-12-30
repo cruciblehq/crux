@@ -115,8 +115,8 @@ var baselineSysctls = map[string]string{
 }
 
 // Sets the specification every container starts from, which allows nothing,
-// so that a container cannot even start. [withRelaxationsToRun] lifts what
-// containers cannot run without.
+// so that a container cannot even start. The container's profile ([profile])
+// relaxes it.
 func withNothingAllowed() oci.SpecOpts {
 	return oci.Compose(
 		withEmptySpec(),
@@ -188,7 +188,7 @@ func withPrivateRootPropagation() oci.SpecOpts {
 // shows for an ID that maps to none, with no other group.
 func withOverflowUser() oci.SpecOpts {
 	return func(_ context.Context, _ oci.Client, _ *containers.Container, s *specs.Spec) error {
-		uid, gid, err := overflowIDs()
+		uid, gid, err := overflowUserAndGroup()
 		if err != nil {
 			return err
 		}
@@ -333,12 +333,12 @@ func withMinimalCgroupLimits() oci.SpecOpts {
 // Returns the kernel's overflow user and group IDs.
 //
 // A system without the files (e.g., not Linux) uses the kernel's default.
-func overflowIDs() (uint32, uint32, error) {
-	uid, err := overflowID(overflowUIDFile)
+func overflowUserAndGroup() (uint32, uint32, error) {
+	uid, err := readOverflowID(overflowUIDFile)
 	if err != nil {
 		return 0, 0, err
 	}
-	gid, err := overflowID(overflowGIDFile)
+	gid, err := readOverflowID(overflowGIDFile)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -347,7 +347,7 @@ func overflowIDs() (uint32, uint32, error) {
 
 // Returns the ID in the kernel file at path, or [kernelOverflowID] when the
 // file does not exist.
-func overflowID(path string) (uint32, error) {
+func readOverflowID(path string) (uint32, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return kernelOverflowID, nil

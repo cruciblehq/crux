@@ -15,17 +15,17 @@ import (
 
 // The bundle cache's limits.
 const (
-	cacheHighWatermark = 0.85             // Disk usage at which unused cache entries start to be removed.
-	cacheLowWatermark  = 0.80             // Disk usage at which their removal stops.
-	cacheMinAge        = 10 * time.Minute // Time since its last use before an entry may be removed.
+	cacheHighWatermark = 0.85             // Disk usage at which unused cache entries start to be deleted.
+	cacheLowWatermark  = 0.80             // Disk usage at which their deletion stops.
+	cacheMinAge        = 10 * time.Minute // Time since its last use before an entry may be deleted.
 )
 
 // Description and recovery of the failures of trimming the bundle cache.
 const (
-	descTrimCache = "cannot trim the bundle cache"
+	descTrimCache = "failed to trim the bundle cache"
 )
 
-// Removes unused entries from the bundle cache, least recently used first,
+// Deletes unused entries from the bundle cache, least recently used first,
 // while the disk holding it is above [cacheHighWatermark], until it is below
 // [cacheLowWatermark].
 //
@@ -53,10 +53,10 @@ func (a *Agent) trimCache(ctx context.Context) {
 			return
 		}
 		if err := a.cache.Delete(e.Digest); err != nil {
-			logHandledFailure(ctx, "cannot remove a bundle from the cache", err, "digest", e.Digest)
+			logHandledFailure(ctx, "failed to delete a bundle from the cache", err, "digest", e.Digest)
 			continue
 		}
-		slog.InfoContext(ctx, "unused bundle removed from the cache",
+		slog.InfoContext(ctx, "unused bundle deleted from the cache",
 			"digest", e.Digest,
 			"reference", e.Reference,
 		)

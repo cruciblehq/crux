@@ -30,11 +30,11 @@ func containerCgroup(parent, id string) string {
 	return path.Join(parent, id)
 }
 
-// Removes the cgroup of the blueprint whose containerd namespace is ns, and
+// Deletes the cgroup of the blueprint whose containerd namespace is ns, and
 // every cgroup below it.
 //
 // A missing cgroup is not an error. A cgroup that still has processes cannot
-// be removed.
-func removeNamespaceCgroup(ns string) error {
-	return crex.Wrap(ErrBlueprint, cgroup.Remove(namespaceCgroup(ns)))
+// be deleted.
+func deleteNamespaceCgroup(ns string) error {
+	return crex.Wrap(ErrBlueprint, cgroup.Delete(namespaceCgroup(ns)))
 }
