@@ -38,9 +38,8 @@ type Builder struct {
 // directory that services named by a relative directory are resolved against.
 // env selects the blueprint environment to resolve. resource is the blueprint
 // resource, which goes into the plan. compute is the plan's default compute.
-// When its type is empty, it defaults to the local provider on localhost.
-// Fails with [ErrInvalidBuilder] when resource is not a valid blueprint
-// resource.
+// When its type is empty, it defaults to the local provider on localhost. Fails
+// with [ErrInvalidBuilder] when resource is not a valid blueprint resource.
 func NewBuilder(src registry.Source, dir, env string, resource manifest.Resource, compute bundle.Compute) (*Builder, error) {
 	if compute.Type == "" {
 		compute = defaultCompute()
@@ -91,11 +90,11 @@ func (b *Builder) Plan(ctx context.Context, cfg *manifest.Blueprint) (*bundle.Pl
 		return nil, err
 	}
 	interfaces := make(interfaceSet)
-	results, err := b.resolveAllServices(ctx, cfg.Services, env, interfaces)
+	services, err := b.resolveAllServices(ctx, cfg.Services, env, interfaces)
 	if err != nil {
 		return nil, err
 	}
-	bindings, err := newBinder(b.src, results, interfaces).bindAll(ctx, cfg.Services)
+	bindings, err := newBinder(b.src, services, interfaces).bindAll(ctx, cfg.Services)
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +112,8 @@ func (b *Builder) Plan(ctx context.Context, cfg *manifest.Blueprint) (*bundle.Pl
 		Slices:  make(map[string]bundle.Slice),
 		Gateway: cfg.Gateway,
 	}
-	addAllServices(p, results, bindings)
-	addAllSlices(p, env.ID, results, defaultComputeID)
+	addAllServices(p, services, bindings)
+	addAllSlices(p, env.ID, services, defaultComputeID)
 	if err := p.Validate(); err != nil {
 		return nil, crex.Wrap(ErrBuildPlan, err)
 	}
@@ -123,8 +122,7 @@ func (b *Builder) Plan(ctx context.Context, cfg *manifest.Blueprint) (*bundle.Pl
 
 // Validates the builder.
 //
-// The resource must be a valid blueprint resource. Fails with
-// [ErrInvalidBuilder].
+// The resource must be a valid blueprint resource. Fails with [ErrInvalidBuilder].
 func (b *Builder) Validate() error {
 	if err := b.resource.Validate(); err != nil {
 		return crex.Wrap(ErrInvalidBuilder, err)
@@ -156,94 +154,90 @@ func defaultCompute() bundle.Compute {
 	}
 }
 
-// Resolves every service in services against env, pulling the interfaces
-// they implement into interfaces.
-func (b *Builder) resolveAllServices(ctx context.Context, services []manifest.ServiceRef, env *manifest.Env, interfaces interfaceSet) ([]serviceResult, error) {
-	results := make([]serviceResult, 0, len(services))
-	for _, service := range services {
-		r, err := b.resolveService(ctx, service, env, interfaces)
+// Loads each service the blueprint refers to in refs, checks it against env,
+// and pulls the interfaces it implements into interfaces.
+func (b *Builder) resolveAllServices(ctx context.Context, refs []manifest.ServiceRef, env *manifest.Env, interfaces interfaceSet) ([]service, error) {
+	services := make([]service, 0, len(refs))
+	for _, ref := range refs {
+		s, err := b.resolveService(ctx, ref, env, interfaces)
 		if err != nil {
 			return nil, err
 		}
-		results = append(results, r)
+		services = append(services, s)
 	}
-	return results, nil
+	return services, nil
 }
 
-// Adds each result's service to p, with its bindings from bindings, by
-// service ID.
-func addAllServices(p *bundle.Plan, results []serviceResult, bindings map[string]map[string]bundle.Binding) {
-	for _, r := range results {
-		s := r.service
-		s.Bindings = bindings[s.ID]
-		p.Services = append(p.Services, s)
+// Adds each of services to p, with its bindings from bindings, by service ID.
+func addAllServices(p *bundle.Plan, services []service, bindings map[string]map[string]bundle.Binding) {
+	for _, s := range services {
+		desc := s.desc
+		desc.Bindings = bindings[desc.ID]
+		p.Services = append(p.Services, desc)
 	}
 }
 
-// Gives every service one replica in a slice of its own, on the compute with
-// ID computeID.
+// Gives each of services one replica in a slice of its own, on the compute
+// with ID computeID.
 //
-// The slices are numbered in the order of results. Each replica gets an ID
-// ([replicaID]) and one worker, and gets the selected environment.
-func addAllSlices(p *bundle.Plan, envID string, results []serviceResult, computeID string) {
-	for i, r := range results {
+// The slices are numbered in the order of services. Each replica gets an ID
+// ([replicaID]) and one worker with the worker profile, and gets the selected
+// environment.
+func addAllSlices(p *bundle.Plan, envID string, services []service, computeID string) {
+	for i, s := range services {
 		p.Slices[fmt.Sprintf("slice-%d", i+1)] = bundle.Slice{
 			Compute: computeID,
 			Replicas: []bundle.Replica{{
-				ID:      replicaID(r.service.ID),
-				Service: r.service.ID,
+				ID:      replicaID(s.desc.ID),
+				Service: s.desc.ID,
 				Env:     envID,
 				Workers: []bundle.Worker{
-					{Name: mainWorker},
+					{
+						Name:    mainWorker,
+						Profile: bundle.ProfileWorker,
+					},
 				},
 			}},
 		}
 	}
 }
 
-// Returns a new ID for a replica of the service with ID service.
+// Returns a new ID for a replica of the service with ID serviceID.
 //
 // The ID is the service ID and a random suffix, joined by a hyphen. The service
 // ID is shortened when needed, so the ID fits [bundle.MaxReplicaIDLength].
-func replicaID(service string) string {
+func replicaID(serviceID string) string {
 	suffix := strings.ToLower(rand.Text()[:replicaSuffixLength])
-	prefix := service[:min(len(service), bundle.MaxReplicaIDLength-replicaSuffixLength-1)]
+	prefix := serviceID[:min(len(serviceID), bundle.MaxReplicaIDLength-replicaSuffixLength-1)]
 	return fmt.Sprintf("%s-%s", strings.TrimRight(prefix, "-"), suffix)
 }
 
-// Resolved planning data for a single service.
-type serviceResult struct {
-	service  bundle.Service    // Service as the plan holds it, with its reference frozen and its ingress.
-	resource manifest.Resource // The service manifest's resource.
-	cfg      *manifest.Service // The service's manifest.
-}
-
-// Resolves a single service reference into a serviceResult.
+// Loads the service the blueprint refers to in ref.
 //
 // Loads the service manifest ([Builder.loadService]), validates the variables
 // of env, checks that the service has an output stage, and combines its ingress
 // with that of the interfaces it implements, which it pulls into interfaces.
-func (b *Builder) resolveService(ctx context.Context, service manifest.ServiceRef, env *manifest.Env, interfaces interfaceSet) (serviceResult, error) {
-	r, err := b.loadService(ctx, service)
+func (b *Builder) resolveService(ctx context.Context, ref manifest.ServiceRef, env *manifest.Env, interfaces interfaceSet) (service, error) {
+	s, err := b.loadService(ctx, ref)
 	if err != nil {
-		return serviceResult{}, err
+		return service{}, err
 	}
 
-	if err := validateEnv(r.cfg.Schema, env); err != nil {
-		return serviceResult{}, err
+	if err := validateEnv(s.cfg.Schema, env); err != nil {
+		return service{}, err
 	}
 
-	if r.cfg.Stages.OutputStage() == nil {
-		return serviceResult{}, crex.Newf(ErrBuildPlan, "service %s has no output stage", service.ID)
+	if s.cfg.Stages.OutputStage() == nil {
+		return service{}, crex.Newf(ErrBuildPlan, "service %s has no output stage", ref.ID)
 	}
 
-	ingress, err := interfaces.serviceIngress(ctx, b.src, service.ID, r.cfg)
+	ingress, err := interfaces.serviceIngress(ctx, b.src, ref.ID, s.cfg)
 	if err != nil {
-		return serviceResult{}, err
+		return service{}, err
 	}
 
-	r.service.Ingress = ingress
-	return r, nil
+	s.desc.Ingress = ingress
+	return s, nil
 }
 
 // Locates the selected environment in the blueprint.
@@ -289,28 +283,28 @@ func validateEnv(schema *manifest.Schema, env *manifest.Env) error {
 // copying the local bundle it names, resolved against the builder's directory
 // when relative. Its reference in the plan is frozen to the digest of what was
 // pulled, and to the version for a registry.
-func (b *Builder) loadService(ctx context.Context, service manifest.ServiceRef) (serviceResult, error) {
-	ref, err := b.src.Parse(string(manifest.TypeService), service.Ref.Ref)
+func (b *Builder) loadService(ctx context.Context, ref manifest.ServiceRef) (service, error) {
+	parsed, err := b.src.Parse(string(manifest.TypeService), ref.Ref.Ref)
 	if err != nil {
-		return serviceResult{}, errService(service.ID, err)
+		return service{}, errService(ref.ID, err)
 	}
-	result, err := b.src.Pull(ctx, ref.Resolve(b.dir))
+	result, err := b.src.Pull(ctx, parsed.Resolve(b.dir))
 	if err != nil {
-		return serviceResult{}, errService(service.ID, err)
+		return service{}, errService(ref.ID, err)
 	}
 	m, err := readManifest(result.Extracted)
 	if err != nil {
-		return serviceResult{}, errServiceAt(service.ID, result.Extracted, err)
+		return service{}, errServiceAt(ref.ID, result.Extracted, err)
 	}
 	cfg, err := manifest.As[*manifest.Service](m)
 	if err != nil {
-		return serviceResult{}, errServiceAt(service.ID, result.Extracted, err)
+		return service{}, errServiceAt(ref.ID, result.Extracted, err)
 	}
-	return serviceResult{
-		service: bundle.Service{
-			ID:   service.ID,
+	return service{
+		desc: bundle.Service{
+			ID:   ref.ID,
 			Ref:  result.Reference,
-			Args: service.Args,
+			Args: ref.Args,
 		},
 		resource: m.Resource,
 		cfg:      cfg,

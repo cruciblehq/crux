@@ -24,9 +24,9 @@ func testBinder(t *testing.T, req, typ string) (*binder, []manifest.ServiceRef) 
 	}
 	b := &binder{
 		src: src,
-		services: map[string]serviceResult{
+		services: map[string]service{
 			"database": {
-				service: bundle.Service{
+				desc: bundle.Service{
 					ID: "database",
 					Ingress: manifest.Ingress{
 						"sql":     {Number: 5432, Protocol: manifest.ProtocolTCP},
@@ -43,7 +43,7 @@ func testBinder(t *testing.T, req, typ string) (*binder, []manifest.ServiceRef) 
 				},
 			},
 			"app": {
-				service: bundle.Service{
+				desc: bundle.Service{
 					ID: "app",
 				},
 				cfg: &manifest.Service{

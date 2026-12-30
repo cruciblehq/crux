@@ -17,12 +17,6 @@ const (
 	keptOutputLines = 40       // Lines of output kept to show when a step fails.
 )
 
-// One line of step output.
-type outputLine struct {
-	stream string // Stream the line came from.
-	text   string // Line without its newline.
-}
-
 // Output of a Run step.
 //
 // Every line is logged at debug level as it arrives. The last lines are kept

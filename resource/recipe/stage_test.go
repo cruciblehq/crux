@@ -11,6 +11,7 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 // Only the methods a stage calls are implemented; any other call panics on the nil interface.
@@ -19,7 +20,7 @@ type fakeAgent struct {
 	imported  []byte
 	importErr error
 	lease     agent.LeaseID
-	profile   agent.Profile
+	profile   bundle.Profile
 	exitCode  int
 	createdBy string
 	commitErr error
@@ -39,7 +40,7 @@ func (f *fakeAgent) ImportImage(_ context.Context, lease agent.LeaseID, r io.Rea
 	return "img", nil
 }
 
-func (f *fakeAgent) CreateContainer(_ context.Context, _ agent.LeaseID, _ agent.ImageID, profile agent.Profile, _ agent.ExecOptions) (agent.ContainerID, error) {
+func (f *fakeAgent) CreateContainer(_ context.Context, _ agent.LeaseID, _ agent.ImageID, profile bundle.Profile, _ agent.ExecOptions) (agent.ContainerID, error) {
 	f.profile = profile
 	return "ctr", nil
 }
@@ -56,7 +57,7 @@ func (f *fakeAgent) CommitContainer(_ context.Context, _ agent.ContainerID, crea
 	return "committed", nil
 }
 
-func (f *fakeAgent) RemoveContainer(_ context.Context, id agent.ContainerID) error {
+func (f *fakeAgent) DeleteContainer(_ context.Context, id agent.ContainerID) error {
 	f.removed = append(f.removed, id)
 	return nil
 }
@@ -75,8 +76,8 @@ func TestRunStageScratch(t *testing.T) {
 	if a.lease != "lease" {
 		t.Errorf("lease = %q, want %q", a.lease, "lease")
 	}
-	if a.profile != agent.ProfileBuild {
-		t.Errorf("profile = %q, want %q", a.profile, agent.ProfileBuild)
+	if a.profile != bundle.ProfileBuild {
+		t.Errorf("profile = %q, want %q", a.profile, bundle.ProfileBuild)
 	}
 	if len(images) != 0 || len(a.removed) != 0 {
 		t.Errorf("images = %v, removed = %v, want neither", images, a.removed)

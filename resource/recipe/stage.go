@@ -15,6 +15,7 @@ import (
 	"github.com/cruciblehq/crux/agent"
 	"github.com/cruciblehq/crux/crex"
 	"github.com/cruciblehq/crux/manifest"
+	"github.com/cruciblehq/crux/manifest/bundle"
 )
 
 // Persistent mutable build state within a single stage.
@@ -35,7 +36,7 @@ type stageState struct {
 // Imports the base image and executes each step in order. stageImages is
 // updated with the final committed image ref under the stage name when the
 // stage has a name, making it available as a copy source for later stages.
-// The caller is responsible for removing the returned container.
+// The caller is responsible for deleting the returned container.
 func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, stage *manifest.Stage, stageImages map[string]agent.ImageID) (agent.ContainerID, error) {
 	// The agent's build profile gives the steps what building takes, such as
 	// network access to fetch packages and acting as root on the image's files.
@@ -53,7 +54,7 @@ func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, st
 	for j := range stage.Steps {
 		step := &stage.Steps[j]
 		if err := b.executeStep(ctx, ctr, step, state, stageImages); err != nil {
-			b.agent.RemoveContainer(ctx, ctr)
+			b.agent.DeleteContainer(ctx, ctr)
 			return "", stepError(err, state.name, step)
 		}
 	}
@@ -61,8 +62,8 @@ func (b *Builder) runStage(ctx context.Context, lease agent.LeaseID, num int, st
 	if stage.Name != "" {
 		img, err := b.agent.CommitContainer(ctx, ctr, fmt.Sprintf("crux: stage %s", stage.Name))
 		if err != nil {
-			b.agent.RemoveContainer(ctx, ctr)
-			return "", crex.At(crex.Wrap(ErrBuild, err), "stage", num)
+			b.agent.DeleteContainer(ctx, ctr)
+			return "", crex.At(commitError(err), "stage", num)
 		}
 		stageImages[stage.Name] = img
 		slog.DebugContext(ctx, "stage committed",
@@ -119,7 +120,7 @@ func (b *Builder) importBase(ctx context.Context, lease agent.LeaseID, stage *ma
 	if err != nil {
 		return "", err
 	}
-	return b.agent.CreateContainer(ctx, lease, img, agent.ProfileBuild, agent.ExecOptions{})
+	return b.agent.CreateContainer(ctx, lease, img, bundle.ProfileBuild, agent.ExecOptions{})
 }
 
 // Creates and imports a minimal empty (scratch) OCI image into the lease.
@@ -136,5 +137,5 @@ func (b *Builder) importScratch(ctx context.Context, lease agent.LeaseID) (agent
 	if err != nil {
 		return "", err
 	}
-	return b.agent.CreateContainer(ctx, lease, img, agent.ProfileBuild, agent.ExecOptions{})
+	return b.agent.CreateContainer(ctx, lease, img, bundle.ProfileBuild, agent.ExecOptions{})
 }

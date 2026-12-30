@@ -13,8 +13,8 @@ import (
 
 // Descriptions of failures of a project's manifest.
 const (
-	descReadManifest  = "cannot read manifest"
-	descWriteManifest = "cannot write manifest"
+	descReadManifest  = "failed to read manifest"
+	descWriteManifest = "failed to write manifest"
 )
 
 // Locations in a resource project.

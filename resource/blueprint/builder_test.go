@@ -313,19 +313,22 @@ func TestValidateEnv(t *testing.T) {
 }
 
 func TestAddAllSlices(t *testing.T) {
-	results := []serviceResult{
-		{service: bundle.Service{ID: "a"}},
-		{service: bundle.Service{ID: "b"}},
+	services := []service{
+		{desc: bundle.Service{ID: "a"}},
+		{desc: bundle.Service{ID: "b"}},
 	}
 	p := &bundle.Plan{Slices: make(map[string]bundle.Slice)}
 
-	addAllSlices(p, "prod", results, "only")
+	addAllSlices(p, "prod", services, "only")
 	if len(p.Slices) != 2 {
 		t.Fatalf("slices = %d, want 2, one for each service", len(p.Slices))
 	}
 	for id, s := range p.Slices {
 		if s.Compute != "only" {
 			t.Errorf("slice %s compute = %q, want \"only\"", id, s.Compute)
+		}
+		if w := s.Replicas[0].Workers[0]; w.Profile != bundle.ProfileWorker {
+			t.Errorf("slice %s worker profile = %q, want %q", id, w.Profile, bundle.ProfileWorker)
 		}
 	}
 }
@@ -348,11 +351,11 @@ func TestReplicaID(t *testing.T) {
 }
 
 func TestReplicaID_LongService(t *testing.T) {
-	service := fmt.Sprintf("a%s", strings.Repeat("-b", 31))
-	id := replicaID(service)
+	serviceID := fmt.Sprintf("a%s", strings.Repeat("-b", 31))
+	id := replicaID(serviceID)
 	r := bundle.Replica{
 		ID:      id,
-		Service: service,
+		Service: serviceID,
 		Workers: []bundle.Worker{
 			{Name: "main"},
 		},

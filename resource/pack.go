@@ -51,7 +51,7 @@ func ensureOutputDir(outputPath string) error {
 // output extension, and the archive appears at outputPath only once it is
 // complete.
 func createArchive(outputPath, buildDir string) error {
-	const description = "cannot create bundle"
+	const description = "failed to create bundle"
 
 	format, err := archive.FormatOfName(outputPath)
 	if err != nil {

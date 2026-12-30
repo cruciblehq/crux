@@ -19,22 +19,22 @@ import (
 // that service at a version the dependency accepts. The registry determines
 // which of the two a dependency names.
 type binder struct {
-	src        registry.Source          // Registry access for reading the resources dependencies name.
-	services   map[string]serviceResult // Planned services, by ID.
-	interfaces interfaceSet             // Interfaces the planned services implement.
-	resources  resourceSet              // Registry resources the dependencies name.
+	src        registry.Source    // Registry access for reading the resources dependencies name.
+	services   map[string]service // Planned services, by ID.
+	interfaces interfaceSet       // Interfaces the planned services implement.
+	resources  resourceSet        // Registry resources the dependencies name.
 }
 
-// Returns a binder for the services of results, which implement the interfaces
-// in interfaces, reading resources through src.
-func newBinder(src registry.Source, results []serviceResult, interfaces interfaceSet) *binder {
-	services := make(map[string]serviceResult, len(results))
-	for _, r := range results {
-		services[r.service.ID] = r
+// Returns a binder for services, which implement the interfaces in interfaces,
+// reading resources through src.
+func newBinder(src registry.Source, services []service, interfaces interfaceSet) *binder {
+	byID := make(map[string]service, len(services))
+	for _, s := range services {
+		byID[s.desc.ID] = s
 	}
 	return &binder{
 		src:        src,
-		services:   services,
+		services:   byID,
 		interfaces: interfaces,
 		resources:  make(resourceSet),
 	}
@@ -122,14 +122,14 @@ func (b *binder) bind(ctx context.Context, s manifest.ServiceRef, name string, r
 //
 // Fails with [ErrBuildPlan] when the dependency is not bound, or is bound to
 // a service that is not planned.
-func (b *binder) boundService(s manifest.ServiceRef, name string) (serviceResult, error) {
+func (b *binder) boundService(s manifest.ServiceRef, name string) (service, error) {
 	binding, ok := s.Bindings[name]
 	if !ok {
-		return serviceResult{}, crex.Newf(ErrBuildPlan, "dependency %q of service %q is not bound", name, s.ID)
+		return service{}, crex.Newf(ErrBuildPlan, "dependency %q of service %q is not bound", name, s.ID)
 	}
 	target, ok := b.services[binding.Service]
 	if !ok {
-		return serviceResult{}, crex.Newf(ErrBuildPlan, "dependency %q of service %q is bound to service %q, which the blueprint does not have", name, s.ID, binding.Service)
+		return service{}, crex.Newf(ErrBuildPlan, "dependency %q of service %q is bound to service %q, which the blueprint does not have", name, s.ID, binding.Service)
 	}
 	return target, nil
 }
@@ -140,8 +140,8 @@ func (b *binder) boundService(s manifest.ServiceRef, name string) (serviceResult
 // The binding gives the dependent the ports of the interface target implements.
 // Fails with [ErrBuildPlan] when target implements no version of the interface
 // req accepts.
-func (b *binder) bindInterface(s manifest.ServiceRef, name string, req manifest.Requirement, target serviceResult) (bundle.Binding, error) {
-	id := target.service.ID
+func (b *binder) bindInterface(s manifest.ServiceRef, name string, req manifest.Requirement, target service) (bundle.Binding, error) {
+	id := target.desc.ID
 	impl, err := implementation(req.Ref, target.cfg.Implements)
 	if err != nil {
 		return bundle.Binding{}, errService(id, err)
@@ -161,8 +161,8 @@ func (b *binder) bindInterface(s manifest.ServiceRef, name string, req manifest.
 // The binding gives the dependent all of target's ports. Fails with
 // [ErrBuildPlan] when target is another resource than the one ref
 // names, or has a version ref does not accept.
-func bindService(s manifest.ServiceRef, name string, ref *reference.Reference, target serviceResult) (bundle.Binding, error) {
-	id := target.service.ID
+func bindService(s manifest.ServiceRef, name string, ref *reference.Reference, target service) (bundle.Binding, error) {
+	id := target.desc.ID
 	if target.resource.Name != ref.Identifier.Path() {
 		return bundle.Binding{}, crex.Newf(ErrBuildPlan, "service %q, bound to dependency %q of service %q, is %s where %s is required", id, name, s.ID, target.resource.Name, ref.Identifier.Path())
 	}
@@ -171,14 +171,14 @@ func bindService(s manifest.ServiceRef, name string, ref *reference.Reference, t
 	}
 	return bundle.Binding{
 		Service: id,
-		Ports:   slices.Sorted(maps.Keys(target.service.Ingress)),
+		Ports:   slices.Sorted(maps.Keys(target.desc.Ingress)),
 	}, nil
 }
 
 // Fails with [ErrBuildPlan] when target, bound to the service's dependency
 // name, has a version ref does not accept.
-func checkVersion(s manifest.ServiceRef, name string, ref *reference.Reference, target serviceResult) error {
-	id := target.service.ID
+func checkVersion(s manifest.ServiceRef, name string, ref *reference.Reference, target service) error {
+	id := target.desc.ID
 	v, err := reference.ParseVersion(target.resource.Version)
 	if err != nil {
 		return errService(id, err)
