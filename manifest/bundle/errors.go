@@ -14,5 +14,6 @@ var (
 	ErrInvalidSliceID        = crex.New("invalid slice ID")
 	ErrInvalidWorker         = crex.New("invalid worker")
 	ErrInvalidWorkerName     = crex.New("invalid worker name")
+	ErrInvalidProfile        = crex.New("invalid profile")
 	ErrInvalidBlueprintID    = crex.New("invalid blueprint identifier")
 )

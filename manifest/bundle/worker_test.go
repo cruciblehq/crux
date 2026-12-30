@@ -35,3 +35,14 @@ func TestWorkerValidate_LongName(t *testing.T) {
 		t.Errorf("Validate() = %v, want %v", err, ErrInvalidWorker)
 	}
 }
+
+func TestWorkerValidate_UnknownProfile(t *testing.T) {
+	w := Worker{
+		Name:    "main",
+		Profile: "privileged",
+	}
+	err := w.Validate()
+	if !errors.Is(err, ErrInvalidWorker) || !errors.Is(err, ErrInvalidProfile) {
+		t.Errorf("Validate() = %v, want %v from %v", err, ErrInvalidWorker, ErrInvalidProfile)
+	}
+}
