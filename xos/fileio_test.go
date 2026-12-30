@@ -1,10 +1,28 @@
 package xos
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestCloseAll(t *testing.T) {
+	var files []*os.File
+	for range 2 {
+		f, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	CloseAll(files)
+	for i, f := range files {
+		if err := f.Close(); !errors.Is(err, os.ErrClosed) {
+			t.Errorf("Close() of file %d = %v, want %v", i, err, os.ErrClosed)
+		}
+	}
+}
 
 func TestPathExists(t *testing.T) {
 	dir := t.TempDir()

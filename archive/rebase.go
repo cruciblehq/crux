@@ -12,7 +12,7 @@ import (
 )
 
 // Description of errors from writing a rebased archive.
-const descWriteArchive = "cannot write archive"
+const descWriteArchive = "failed to write archive"
 
 // Copies every entry of the uncompressed tar stream r to w, renaming the
 // entries at from so they sit at to instead.

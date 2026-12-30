@@ -60,7 +60,7 @@ func Recover(h http.Handler, fail func(http.ResponseWriter, *http.Request, error
 			return nil
 		})
 		if err != nil {
-			fail(w, r, crex.From(err).Description("cannot handle the request").Err())
+			fail(w, r, crex.From(err).Description("failed to handle the request").Err())
 		}
 	})
 }

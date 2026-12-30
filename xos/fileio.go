@@ -113,3 +113,15 @@ func PathExists(path string) (bool, error) {
 	}
 	return true, nil
 }
+
+// Closes each of files, whose close can lose nothing.
+//
+// Meant for descriptors that were only passed along or received, such as
+// sockets handed to another process, where nothing was written that a failed
+// close could lose. Files written to are closed one at a time, and their
+// errors checked.
+func CloseAll(files []*os.File) {
+	for _, f := range files {
+		_ = f.Close()
+	}
+}

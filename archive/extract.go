@@ -14,7 +14,7 @@ import (
 )
 
 // Description of errors from extracting an archive.
-const descExtractArchive = "cannot extract archive"
+const descExtractArchive = "failed to extract archive"
 
 // Extracts the archive r in format f into the new directory dest.
 //

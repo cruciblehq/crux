@@ -64,7 +64,7 @@ func DetectFormat(r io.Reader) (Format, io.Reader, error) {
 	head, err := br.Peek(len(zstdMagic))
 	if err != nil && !errors.Is(err, io.EOF) {
 		return "", br, crex.From(err).
-			Description("cannot detect archive format").
+			Description("failed to detect archive format").
 			Reason("the start of the stream could not be read").
 			Err()
 	}

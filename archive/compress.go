@@ -7,17 +7,8 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xio"
 )
-
-// Writer with a Close method that does nothing.
-type nopWriteCloser struct {
-	io.Writer
-}
-
-// Does nothing and returns nil.
-func (nopWriteCloser) Close() error {
-	return nil
-}
 
 // Returns a writer that compresses what is written to it into w in format f.
 //
@@ -26,7 +17,7 @@ func (nopWriteCloser) Close() error {
 func Compress(w io.Writer, f Format) (io.WriteCloser, error) {
 	switch f {
 	case Tar:
-		return nopWriteCloser{w}, nil
+		return xio.NopWriteCloser(w), nil
 	case Gzip:
 		return gzip.NewWriter(w), nil
 	case Zstd:

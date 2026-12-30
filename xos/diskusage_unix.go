@@ -17,7 +17,7 @@ func DiskUsage(path string) (float64, error) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(path, &st); err != nil {
 		return 0, crex.From(err).
-			Description("cannot read disk usage").
+			Description("failed to read disk usage").
 			Reason("the file system holding %s could not be read", path).
 			Err()
 	}

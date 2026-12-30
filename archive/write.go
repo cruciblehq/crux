@@ -36,7 +36,7 @@ func Write(w io.Writer, src, name string, f Format) error {
 		err = closeErr
 	}
 	return crex.From(crex.Explain(err)).
-		Description("cannot write archive").
+		Description("failed to write archive").
 		Err()
 }
 
