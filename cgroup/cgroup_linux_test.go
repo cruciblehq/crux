@@ -41,9 +41,9 @@ func TestCreateInvalid(t *testing.T) {
 	}
 }
 
-func TestRemoveRoot(t *testing.T) {
-	if err := Remove("/"); !errors.Is(err, ErrInvalidCgroup) {
-		t.Errorf("Remove() = %v, want %v", err, ErrInvalidCgroup)
+func TestDeleteRoot(t *testing.T) {
+	if err := Delete("/"); !errors.Is(err, ErrInvalidCgroup) {
+		t.Errorf("Delete() = %v, want %v", err, ErrInvalidCgroup)
 	}
 }
 
@@ -66,7 +66,7 @@ func testCgroup(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := Remove(cg); err != nil {
+		if err := Delete(cg); err != nil {
 			t.Error(err)
 		}
 	})
@@ -146,7 +146,7 @@ func TestStartAfterKillInNewCgroup(t *testing.T) {
 	if err := Kill(context.Background(), cg); err != nil {
 		t.Fatal(err)
 	}
-	if err := Remove(cg); err != nil {
+	if err := Delete(cg); err != nil {
 		t.Fatal(err)
 	}
 	if err := Create(cg); err != nil {

@@ -18,11 +18,11 @@ import (
 	"github.com/cruciblehq/crux/xos"
 )
 
-// Descriptions of errors from [Remove], [Start], and [Kill].
+// Descriptions of errors from [Delete], [Start], and [Kill].
 const (
-	descRemove = "cannot remove cgroup"
-	descStart  = "cannot start a process in a cgroup"
-	descKill   = "cannot kill a cgroup's processes"
+	descDelete = "failed to delete cgroup"
+	descStart  = "failed to start a process in a cgroup"
+	descKill   = "failed to kill a cgroup's processes"
 )
 
 // A cgroup's interface files, in its directory.
@@ -47,26 +47,26 @@ const emptyValue = "0"
 func Create(cgroup string) error {
 	if err := Validate(cgroup); err != nil {
 		return crex.From(err).
-			Description("cannot create cgroup").
+			Description("failed to create cgroup").
 			Err()
 	}
 	if err := os.MkdirAll(filepath.Join(Root, cgroup), xos.DefaultDirMode); err != nil {
 		return crex.From(crex.Explain(err)).
-			Description("cannot create cgroup").
+			Description("failed to create cgroup").
 			Detail("cgroup", cgroup).
 			Err()
 	}
 	return nil
 }
 
-// Removes cgroup and every cgroup below it. A missing cgroup is not an error,
-// and a cgroup that still has processes cannot be removed.
+// Deletes cgroup and every cgroup below it. A missing cgroup is not an error,
+// and a cgroup that still has processes cannot be deleted.
 //
 // Fails with [ErrInvalidCgroup] when cgroup is not valid ([Validate]).
-func Remove(cgroup string) error {
+func Delete(cgroup string) error {
 	if err := Validate(cgroup); err != nil {
 		return crex.From(err).
-			Description(descRemove).
+			Description(descDelete).
 			Err()
 	}
 	return removeDir(filepath.Join(Root, cgroup))
@@ -81,7 +81,7 @@ func removeDir(dir string) error {
 	}
 	if err != nil {
 		return crex.From(crex.Explain(err)).
-			Description(descRemove).
+			Description(descDelete).
 			Reason("cgroup %s could not be read", dir).
 			Err()
 	}
@@ -95,8 +95,8 @@ func removeDir(dir string) error {
 	}
 	if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return crex.From(crex.Explain(err)).
-			Description(descRemove).
-			Reason("cgroup %s could not be removed", dir).
+			Description(descDelete).
+			Reason("cgroup %s could not be deleted", dir).
 			Err()
 	}
 	return nil
@@ -143,7 +143,7 @@ func Start(cmd *exec.Cmd, cgroup string) error {
 // error. Fails with [ErrInvalidCgroup] when cgroup is not valid ([Validate]).
 //
 // A killed cgroup must take no new process: some kernels, such as Linux 6.8,
-// kill every process [Start] puts into it afterwards. Remove it and create it
+// kill every process [Start] puts into it afterwards. Delete it and create it
 // again first.
 func Kill(ctx context.Context, cgroup string) error {
 	if err := Validate(cgroup); err != nil {
@@ -246,7 +246,7 @@ func checkEmpty(cgroup string, empty chan<- struct{}) error {
 }
 
 // Whether cgroup or a cgroup below it has a process, from the [populatedKey]
-// of its [eventsFile]. A cgroup removed meanwhile has none.
+// of its [eventsFile]. A cgroup deleted meanwhile has none.
 func populated(cgroup string) (bool, error) {
 	data, err := os.ReadFile(filepath.Join(Root, cgroup, eventsFile))
 	if errors.Is(err, os.ErrNotExist) {

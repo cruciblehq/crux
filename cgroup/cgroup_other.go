@@ -19,9 +19,9 @@ func Create(_ string) error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoCgroups, crex.Safe(runtime.GOOS))
 }
 
-// Removes cgroup. Only Linux has cgroups, so this fails with
+// Deletes cgroup. Only Linux has cgroups, so this fails with
 // [ErrUnsupportedPlatform].
-func Remove(_ string) error {
+func Delete(_ string) error {
 	return crex.Newf(ErrUnsupportedPlatform, reasonNoCgroups, crex.Safe(runtime.GOOS))
 }
 

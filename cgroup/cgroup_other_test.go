@@ -15,9 +15,9 @@ func TestCreateUnsupported(t *testing.T) {
 	}
 }
 
-func TestRemoveUnsupported(t *testing.T) {
-	if err := Remove("/worker"); !errors.Is(err, ErrUnsupportedPlatform) {
-		t.Errorf("Remove() = %v, want %v", err, ErrUnsupportedPlatform)
+func TestDeleteUnsupported(t *testing.T) {
+	if err := Delete("/worker"); !errors.Is(err, ErrUnsupportedPlatform) {
+		t.Errorf("Delete() = %v, want %v", err, ErrUnsupportedPlatform)
 	}
 }
 

@@ -13,10 +13,11 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/cruciblehq/crux/crex"
+	"github.com/cruciblehq/crux/xnet"
 )
 
 // Description of errors from [Peer].
-const descPeer = "cannot read the peer's cgroup"
+const descPeer = "failed to read the peer's cgroup"
 
 // Files of the proc file system that [Peer] reads.
 const (
@@ -86,34 +87,24 @@ func checkAlive(pidfd int) error {
 }
 
 // Returns a pidfd of the process that opened conn, or -1 and its process ID
-// when the kernel has no SO_PEERPIDFD.
+// when the kernel gives no pidfd of a socket's peer.
 func peerProcess(conn syscall.Conn) (int, int, error) {
-	raw, err := conn.SyscallConn()
+	pidfd, err := xnet.PeerPidfd(conn)
+	if err == nil {
+		return pidfd, 0, nil
+	}
+	if !errors.Is(err, xnet.ErrUnsupportedPlatform) {
+		return -1, 0, crex.From(err).
+			Description(descPeer).
+			Err()
+	}
+	pid, err := xnet.PeerPid(conn)
 	if err != nil {
 		return -1, 0, crex.From(err).
 			Description(descPeer).
 			Err()
 	}
-	pidfd, pid := -1, 0
-	var sockErr error
-	ctrlErr := raw.Control(func(fd uintptr) {
-		pidfd, sockErr = unix.GetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_PEERPIDFD)
-		if !errors.Is(sockErr, unix.ENOPROTOOPT) {
-			return
-		}
-		var cred *unix.Ucred
-		cred, sockErr = unix.GetsockoptUcred(int(fd), unix.SOL_SOCKET, unix.SO_PEERCRED)
-		if sockErr == nil {
-			pidfd, pid = -1, int(cred.Pid)
-		}
-	})
-	if err := errors.Join(ctrlErr, sockErr); err != nil {
-		return -1, 0, crex.From(crex.Explain(err)).
-			Description(descPeer).
-			Reason("the kernel did not report the connection's peer").
-			Err()
-	}
-	return pidfd, pid, nil
+	return -1, pid, nil
 }
 
 // Returns the process ID pidfd refers to, from the pidfd's fdinfo.

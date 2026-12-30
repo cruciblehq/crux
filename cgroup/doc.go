@@ -1,4 +1,4 @@
-// Package cgroup creates, kills, and removes cgroups, starts processes in them,
+// Package cgroup creates, kills, and deletes cgroups, starts processes in them,
 // and tells which cgroup the process at the other end of a Unix socket is in.
 //
 // Cgroups are named by their path from the root of the cgroup v2 hierarchy,
